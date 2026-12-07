@@ -13,3 +13,5 @@ coverage/
 logs/
 *.log
 npm-debug.log*
+# Temporary student document uploads
+/uploads/
