@@ -1,14 +1,15 @@
-/* Manager Follow-ups Management Styling */
 .fu-container {
   display: flex;
   flex-direction: column;
   gap: 22px;
   width: 100%;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  color: #1e293b;
   box-sizing: border-box;
 }
 
 .fu-title {
-  font-size: 24px;
+  font-size: 30px;
   font-weight: 900;
   color: #0f172a;
   letter-spacing: -0.4px;
@@ -16,22 +17,28 @@
 }
 
 .fu-breadcrumb {
-  font-size: 12px;
+  font-size: 15px;
   font-weight: 600;
   color: #94a3b8;
-  margin: 4px 0 0 0;
+  margin: 5px 0 0 0;
 }
 
-/* 4 Stat Cards */
+/* 4 Stat Metrics */
 .fu-metrics-grid {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
   gap: 18px;
 }
 
-@media (max-width: 1024px) {
+@media (max-width: 1100px) {
   .fu-metrics-grid {
     grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (max-width: 580px) {
+  .fu-metrics-grid {
+    grid-template-columns: 1fr;
   }
 }
 
@@ -39,36 +46,75 @@
   background-color: #ffffff;
   border: 1px solid #e2e8f0;
   border-radius: 18px;
-  padding: 20px;
+  padding: 22px 24px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   box-shadow: 0 4px 15px rgba(0, 0, 0, 0.02);
+  box-sizing: border-box;
 }
 
 .fu-metric-label {
-  font-size: 12px;
+  font-size: 13.5px;
   font-weight: 700;
-  color: #64748b;
+  color: #a5124a;
   margin: 0;
 }
 
 .fu-metric-val {
-  font-size: 28px;
+  font-size: 34px;
   font-weight: 900;
-  margin: 4px 0 0 0;
+  margin: 6px 0 0 0;
+  line-height: 1.05;
+}
+
+.fu-metric-val.val-blue {
+  color: #0066ff;
+}
+
+.fu-metric-val.val-green {
+  color: #10b981;
+}
+
+.fu-metric-val.val-amber {
+  color: #f59e0b;
+}
+
+.fu-metric-val.val-red {
+  color: #ef4444;
 }
 
 .fu-metric-icon {
-  width: 46px;
-  height: 46px;
-  border-radius: 50%;
+  width: 50px;
+  height: 50px;
+  border-radius: 14px;
   display: flex;
   align-items: center;
   justify-content: center;
+  flex-shrink: 0;
 }
 
-/* Filter Card */
+.fu-metric-icon.icon-blue {
+  background-color: #eff6ff;
+  color: #0066ff;
+}
+
+.fu-metric-icon.icon-green {
+  background-color: #ecfdf5;
+  color: #10b981;
+}
+
+.fu-metric-icon.icon-amber {
+  background-color: #fffbeb;
+  color: #f59e0b;
+}
+
+.fu-metric-icon.icon-red {
+  background-color: #fef2f2;
+  color: #ef4444;
+}
+
+/* Filter Bar */
 .fu-filter-card {
   background-color: #ffffff;
   border: 1px solid #e2e8f0;
@@ -76,14 +122,15 @@
   padding: 14px 18px;
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
   gap: 12px;
+  align-items: center;
   box-shadow: 0 4px 15px rgba(0, 0, 0, 0.02);
+  box-sizing: border-box;
 }
 
 .fu-search-box {
   flex: 1;
-  min-width: 220px;
+  min-width: 240px;
   position: relative;
   display: flex;
   align-items: center;
@@ -98,13 +145,14 @@
 
 .fu-search-input {
   width: 100%;
-  padding: 9px 14px 9px 38px;
+  height: 40px;
+  padding: 0 14px 0 38px;
   border: 1.5px solid #e2e8f0;
-  border-radius: 12px;
-  font-size: 12px;
-  outline: none;
-  background-color: #ffffff;
+  border-radius: 11px;
+  font-size: 13.5px;
   color: #1e293b;
+  background-color: #ffffff;
+  outline: none;
   box-sizing: border-box;
 }
 
@@ -113,45 +161,47 @@
 }
 
 .fu-select {
-  padding: 9px 14px;
+  height: 40px;
+  padding: 0 14px;
   border: 1.5px solid #e2e8f0;
-  border-radius: 12px;
-  font-size: 12px;
-  font-weight: 700;
-  color: #1e293b;
+  border-radius: 11px;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: #334155;
   background-color: #ffffff;
   outline: none;
   cursor: pointer;
+  box-sizing: border-box;
 }
 
 .fu-select:focus {
   border-color: #0066ff;
 }
 
-/* Date Picker Button & Calendar Popover */
+/* Date Picker & Calendar Popover */
 .fu-date-wrapper {
   position: relative;
-  display: inline-block;
+  flex-shrink: 0;
 }
 
 .fu-date-btn {
-  display: flex;
+  height: 40px;
+  padding: 0 14px;
+  display: inline-flex;
   align-items: center;
   gap: 8px;
-  padding: 9px 14px;
   border: 1.5px solid #e2e8f0;
-  border-radius: 12px;
-  font-size: 12px;
-  font-weight: 700;
-  color: #1e293b;
+  border-radius: 11px;
   background-color: #ffffff;
+  color: #334155;
+  font-size: 13.5px;
+  font-weight: 700;
   cursor: pointer;
   white-space: nowrap;
-  transition: all 0.15s ease;
+  box-sizing: border-box;
 }
 
 .fu-date-btn:hover {
-  border-color: #0066ff;
   background-color: #f8fafc;
 }
 
@@ -161,65 +211,47 @@
   color: #0066ff;
 }
 
-/* Calendar Popover */
 .fu-calendar-popover {
   position: absolute;
-  top: calc(100% + 10px);
-  right: 0;
-  width: 280px;
+  top: calc(100% + 8px);
+  left: 0;
+  width: 286px;
   background-color: #ffffff;
   border: 1px solid #e2e8f0;
   border-radius: 16px;
   padding: 14px;
   box-shadow: 0 14px 32px rgba(15, 23, 42, 0.14);
-  z-index: 100;
+  z-index: 60;
   box-sizing: border-box;
-  animation: fuCalFadeIn 0.15s ease-out;
-}
-
-@keyframes fuCalFadeIn {
-  from {
-    opacity: 0;
-    transform: translateY(-6px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
 }
 
 .fu-cal-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 12px;
-}
-
-.fu-cal-month-title {
-  font-size: 13px;
-  font-weight: 800;
-  color: #0f172a;
+  margin-bottom: 10px;
 }
 
 .fu-cal-nav-btn {
-  width: 28px;
-  height: 28px;
+  width: 30px;
+  height: 30px;
   border-radius: 8px;
   border: 1px solid #e2e8f0;
   background-color: #ffffff;
   color: #334155;
   font-size: 16px;
   font-weight: 700;
-  line-height: 1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
   cursor: pointer;
 }
 
 .fu-cal-nav-btn:hover {
   background-color: #f1f5f9;
-  color: #0066ff;
+}
+
+.fu-cal-month-title {
+  font-size: 14px;
+  font-weight: 800;
+  color: #0f172a;
 }
 
 .fu-cal-weekdays {
@@ -230,16 +262,17 @@
 }
 
 .fu-cal-weekday {
-  font-size: 10px;
-  font-weight: 800;
+  font-size: 12px;
+  font-weight: 700;
   color: #94a3b8;
-  text-transform: uppercase;
+  padding: 4px 0;
 }
 
 .fu-cal-grid {
   display: grid;
   grid-template-columns: repeat(7, 1fr);
-  gap: 4px;
+  gap: 3px;
+  text-align: center;
 }
 
 .fu-cal-empty {
@@ -251,14 +284,10 @@
   border: none;
   border-radius: 8px;
   background-color: transparent;
-  color: #1e293b;
-  font-size: 12px;
-  font-weight: 700;
+  color: #334155;
+  font-size: 13px;
+  font-weight: 600;
   cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  transition: all 0.12s ease;
 }
 
 .fu-cal-day:hover {
@@ -267,17 +296,16 @@
 }
 
 .fu-cal-day.today {
-  border: 1.5px solid #bfdbfe;
-  color: #0066ff;
+  border: 1px solid #93c5fd;
+  font-weight: 700;
 }
 
 .fu-cal-day.selected {
   background-color: #0066ff;
   color: #ffffff;
-  box-shadow: 0 3px 8px rgba(0, 102, 255, 0.3);
+  font-weight: 800;
 }
 
-/* Calendar Footer */
 .fu-cal-footer {
   display: flex;
   align-items: center;
@@ -289,75 +317,51 @@
 
 .fu-cal-footer-left {
   display: flex;
-  align-items: center;
   gap: 6px;
 }
 
-.fu-cal-today-btn {
-  padding: 5px 10px;
-  border: none;
-  background-color: #eff6ff;
-  color: #0066ff;
-  border-radius: 8px;
-  font-size: 11px;
-  font-weight: 800;
-  cursor: pointer;
-}
-
-.fu-cal-today-btn:hover {
-  background-color: #dbeafe;
-}
-
+.fu-cal-today-btn,
 .fu-cal-clear-btn {
-  padding: 5px 9px;
+  padding: 6px 10px;
+  border-radius: 8px;
   border: 1px solid #e2e8f0;
   background-color: #ffffff;
-  color: #64748b;
-  border-radius: 8px;
-  font-size: 11px;
+  color: #475569;
+  font-size: 12px;
   font-weight: 700;
   cursor: pointer;
-}
-
-.fu-cal-clear-btn:hover {
-  background-color: #f8fafc;
-  color: #0f172a;
 }
 
 .fu-cal-apply-btn {
   padding: 6px 14px;
+  border-radius: 8px;
   border: none;
   background-color: #0066ff;
   color: #ffffff;
-  border-radius: 8px;
-  font-size: 11px;
-  font-weight: 800;
+  font-size: 12.5px;
+  font-weight: 700;
   cursor: pointer;
-  box-shadow: 0 3px 8px rgba(0, 102, 255, 0.25);
 }
 
-.fu-cal-apply-btn:hover {
-  background-color: #0052cc;
-}
-
-/* Main Filter Bar Apply & Reset Buttons */
+/* Filter Actions */
 .fu-filter-actions {
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
+  flex-shrink: 0;
 }
 
 .fu-btn-apply {
-  padding: 9px 20px;
+  height: 40px;
+  padding: 0 18px;
+  border-radius: 11px;
+  border: none;
   background-color: #0066ff;
   color: #ffffff;
-  border: none;
-  border-radius: 12px;
-  font-size: 12px;
+  font-size: 13.5px;
   font-weight: 700;
   cursor: pointer;
-  box-shadow: 0 4px 12px rgba(0, 102, 255, 0.22);
-  transition: background-color 0.15s ease;
+  box-shadow: 0 3px 10px rgba(0, 102, 255, 0.22);
 }
 
 .fu-btn-apply:hover {
@@ -365,42 +369,43 @@
 }
 
 .fu-btn-reset {
-  padding: 9px 18px;
+  height: 40px;
+  padding: 0 16px;
+  border-radius: 11px;
+  border: 1.5px solid #e2e8f0;
   background-color: #ffffff;
   color: #475569;
-  border: 1.5px solid #e2e8f0;
-  border-radius: 12px;
-  font-size: 12px;
+  font-size: 13.5px;
   font-weight: 700;
   cursor: pointer;
 }
 
 .fu-btn-reset:hover {
   background-color: #f8fafc;
-  color: #0f172a;
 }
 
-/* Follow-up Table Card */
+/* Table Card & Scroll */
 .fu-table-card {
   background-color: #ffffff;
   border: 1px solid #e2e8f0;
   border-radius: 20px;
   box-shadow: 0 4px 15px rgba(0, 0, 0, 0.02);
   overflow: hidden;
-  display: flex;
-  flex-direction: column;
+  width: 100%;
 }
 
 .fu-table-scroll {
   width: 100%;
   overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
 }
 
 .fu-table {
   width: 100%;
+  min-width: 920px;
   border-collapse: collapse;
   text-align: left;
-  font-size: 12px;
+  font-size: 14px;
 }
 
 .fu-table thead {
@@ -409,43 +414,97 @@
 }
 
 .fu-table th {
-  padding: 14px 16px;
-  font-size: 11px;
+  padding: 14px 18px;
+  font-size: 12.5px;
   font-weight: 800;
   color: #64748b;
-  letter-spacing: 0.4px;
+  letter-spacing: 0.35px;
   white-space: nowrap;
 }
 
-.fu-table td {
-  padding: 14px 16px;
-  border-bottom: 1px solid #f1f5f9;
-  color: #334155;
-  font-weight: 600;
+.fu-th-first {
+  padding-left: 24px !important;
 }
 
-.fu-table tbody tr:hover {
+.fu-th-last {
+  text-align: right !important;
+  padding-right: 24px !important;
+}
+
+.fu-tr {
+  border-bottom: 1px solid #f1f5f9;
+  transition: background-color 0.15s ease;
+}
+
+.fu-tr:hover {
   background-color: #f8fafc;
 }
 
-/* Status Pill Badges */
-.fu-badge {
-  display: inline-block;
-  padding: 4px 12px;
-  border-radius: 999px;
-  font-size: 11px;
-  font-weight: 700;
+.fu-td {
+  padding: 14px 18px;
+  font-size: 14px;
+  color: #334155;
+  vertical-align: middle;
   white-space: nowrap;
 }
 
-.fu-badge.pending {
-  background-color: #fef3c7;
-  color: #b45309;
+.fu-td-first {
+  padding-left: 24px !important;
+}
+
+.fu-td-last {
+  text-align: right !important;
+  padding-right: 24px !important;
+}
+
+.fu-td-id {
+  font-weight: 800;
+  color: #0f172a;
+}
+
+.fu-td-name {
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.fu-td-mono {
+  font-family: monospace;
+  font-size: 13.5px;
+}
+
+.fu-td-tc {
+  color: #0066ff;
+  font-weight: 700;
+}
+
+.fu-td-muted {
+  color: #64748b;
+}
+
+.fu-td-notes {
+  color: #475569;
+  max-width: 280px;
+  white-space: normal !important;
+  line-height: 1.4;
+}
+
+/* Badges */
+.fu-badge {
+  display: inline-block;
+  padding: 5px 13px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
 }
 
 .fu-badge.completed {
   background-color: #dcfce7;
   color: #15803d;
+}
+
+.fu-badge.pending {
+  background-color: #fef3c7;
+  color: #b45309;
 }
 
 .fu-badge.overdue {
@@ -454,63 +513,84 @@
 }
 
 .fu-badge.rescheduled {
-  background-color: #dbeafe;
-  color: #1d4ed8;
+  background-color: #f3e8ff;
+  color: #7e22ce;
 }
 
-/* Row Action Button */
+/* Action Button */
 .fu-action-btn {
   padding: 6px 14px;
+  border-radius: 9px;
+  border: 1.5px solid #dbeafe;
   background-color: #eff6ff;
   color: #0066ff;
-  border: 1px solid #bfdbfe;
-  border-radius: 10px;
-  font-size: 11px;
+  font-size: 13px;
   font-weight: 700;
   cursor: pointer;
-  white-space: nowrap;
   transition: all 0.15s ease;
 }
 
 .fu-action-btn:hover {
-  background-color: #dbeafe;
+  background-color: #0066ff;
+  border-color: #0066ff;
+  color: #ffffff;
 }
 
 .fu-action-btn.is-completed {
   background-color: #f8fafc;
+  border-color: #cbd5e1;
   color: #475569;
-  border-color: #e2e8f0;
 }
 
-/* Footer Pagination */
+.fu-action-btn.is-completed:hover {
+  background-color: #e2e8f0;
+  color: #0f172a;
+}
+
+.fu-empty-cell {
+  text-align: center;
+  padding: 44px;
+  font-size: 14px;
+  color: #94a3b8;
+  font-weight: 600;
+}
+
+/* Pagination */
 .fu-pagination {
   padding: 14px 24px;
   border-top: 1px solid #f1f5f9;
   display: flex;
-  align-items: center;
   justify-content: space-between;
-  font-size: 12px;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  font-size: 13px;
   font-weight: 600;
   color: #64748b;
 }
 
+.fu-pagination-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
 .fu-page-btn {
-  width: 28px;
-  height: 28px;
+  min-width: 32px;
+  height: 32px;
+  padding: 0 8px;
   border-radius: 8px;
   border: 1px solid #e2e8f0;
   background-color: #ffffff;
-  color: #475569;
-  font-size: 12px;
-  font-weight: 700;
+  color: #334155;
+  font-size: 13px;
+  font-weight: 600;
   cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
 }
 
 .fu-page-btn.active {
+  border: none;
   background-color: #0066ff;
-  border-color: #0066ff;
   color: #ffffff;
+  font-weight: 700;
 }

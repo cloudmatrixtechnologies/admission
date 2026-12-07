@@ -1,0 +1,380 @@
+.caap-wrapper {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  width: 100%;
+  max-width: 1020px;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  color: #1e293b;
+  box-sizing: border-box;
+}
+
+
+
+.caap-back-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  background: none;
+  border: none;
+  color: #0066ff;
+  font-size: 13.5px;
+  font-weight: 700;
+  cursor: pointer;
+  padding: 0 0 10px 0;
+}
+
+.caap-back-btn:hover {
+  text-decoration: underline;
+}
+
+.ca-card {
+  background-color: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 20px;
+  padding: 24px 26px;
+  box-shadow: 0 4px 15px rgba(0, 0, 0, 0.02);
+  box-sizing: border-box;
+}
+
+.ca-header {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.ca-header-split {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+
+.ca-header-left {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.ca-icon-box {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  background-color: #eff6ff;
+  color: #0066ff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.ca-section-title {
+  font-size: 17px;
+  font-weight: 800;
+  color: #0f172a;
+  margin: 0;
+}
+
+.ca-section-sub {
+  font-size: 13px;
+  color: #64748b;
+  margin: 3px 0 0 0;
+}
+
+.ca-switch-role-btn {
+  padding: 8px 15px;
+  border-radius: 10px;
+  border: 1.5px solid #dbeafe;
+  background-color: #eff6ff;
+  color: #0066ff;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.ca-switch-role-btn:hover {
+  background-color: #dbeafe;
+}
+
+/* Role Selector Cards */
+.ca-split-selector {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 18px;
+  margin-top: 24px;
+}
+
+@media (max-width: 720px) {
+  .ca-split-selector {
+    grid-template-columns: 1fr;
+  }
+}
+
+.ca-split-card {
+  border: 1.5px solid #e2e8f0;
+  border-radius: 16px;
+  padding: 22px;
+  cursor: pointer;
+  transition: all 0.18s ease;
+  background-color: #ffffff;
+}
+
+.ca-split-card.college:hover {
+  border-color: #0066ff;
+  background-color: #f8fbff;
+}
+
+.ca-split-card.consult:hover {
+  border-color: #9333ea;
+  background-color: #fdfaff;
+}
+
+.ca-split-badge {
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  font-size: 14px;
+  font-weight: 900;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 12px;
+}
+
+.ca-split-badge.college {
+  background-color: #eff6ff;
+  color: #0066ff;
+}
+
+.ca-split-badge.consult {
+  background-color: #faf5ff;
+  color: #9333ea;
+}
+
+.ca-split-title {
+  font-size: 17px;
+  font-weight: 800;
+  color: #0f172a;
+  margin: 0;
+}
+
+.ca-split-desc {
+  font-size: 13px;
+  color: #64748b;
+  margin: 6px 0 14px 0;
+  line-height: 1.45;
+}
+
+.ca-split-cta {
+  font-size: 13.5px;
+  font-weight: 700;
+}
+
+.ca-split-cta.college {
+  color: #0066ff;
+}
+
+.ca-split-cta.consult {
+  color: #9333ea;
+}
+
+/* Form Layout & Typography */
+.caap-form {
+  margin-top: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  font-size: 14px;
+}
+
+.ca-role-box {
+  border-radius: 14px;
+  padding: 18px;
+  border: 1.5px solid #e2e8f0;
+}
+
+.ca-role-box.college {
+  background-color: #f8fbff;
+  border-color: #dbeafe;
+}
+
+.ca-role-box.consult {
+  background-color: #fdfaff;
+  border-color: #f3e8ff;
+}
+
+.ca-role-box-title {
+  font-size: 14px;
+  font-weight: 800;
+  color: #0f172a;
+  margin: 0 0 12px 0;
+}
+
+.caap-row-2,
+.ca-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 16px;
+}
+
+@media (max-width: 720px) {
+  .caap-row-2,
+  .ca-grid-2 {
+    grid-template-columns: 1fr;
+  }
+}
+
+.caap-align-center {
+  align-items: center;
+}
+
+.ca-label {
+  display: block;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: #334155;
+  margin-bottom: 6px;
+}
+
+.ca-input {
+  width: 100%;
+  padding: 10px 14px;
+  border: 1.5px solid #e2e8f0;
+  border-radius: 11px;
+  font-size: 14px;
+  color: #0f172a;
+  background-color: #ffffff;
+  outline: none;
+  box-sizing: border-box;
+}
+
+.ca-input:focus {
+  border-color: #0066ff;
+}
+
+.caap-hint-muted {
+  margin: 5px 0 0 2px;
+  font-size: 12px;
+  color: #94a3b8;
+}
+
+.caap-hint-primary {
+  margin: 5px 0 0 2px;
+  font-size: 12px;
+  color: #0066ff;
+  font-weight: 600;
+}
+
+.caap-pass-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.caap-pass-input {
+  background-color: #f8fafc;
+  padding-right: 42px;
+  font-family: monospace;
+  font-size: 14px;
+}
+
+.caap-pass-refresh-btn {
+  position: absolute;
+  right: 10px;
+  background: none;
+  border: none;
+  cursor: pointer;
+  color: #64748b;
+  display: flex;
+  align-items: center;
+}
+
+.caap-pass-refresh-btn:hover {
+  color: #0066ff;
+}
+
+.caap-role-readonly {
+  background-color: #f8fafc;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.caap-status-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-top: 4px;
+}
+
+.caap-toggle-btn {
+  width: 44px;
+  height: 25px;
+  border-radius: 13px;
+  background-color: #cbd5e1;
+  border: none;
+  cursor: pointer;
+  position: relative;
+  padding: 2px;
+  transition: all 0.2s ease;
+}
+
+.caap-toggle-btn.active {
+  background-color: #0066ff;
+}
+
+.caap-toggle-knob {
+  width: 21px;
+  height: 21px;
+  border-radius: 50%;
+  background-color: #ffffff;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
+  transform: translateX(0);
+  transition: transform 0.2s ease;
+}
+
+.caap-toggle-knob.active {
+  transform: translateX(19px);
+}
+
+.caap-status-text {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: #334155;
+}
+
+.caap-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 12px;
+  padding-top: 18px;
+  border-top: 1px solid #f1f5f9;
+}
+
+.caap-cancel-btn {
+  padding: 10px 20px;
+  border: 1.5px solid #e2e8f0;
+  border-radius: 10px;
+  background-color: #ffffff;
+  color: #64748b;
+  font-size: 13.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.caap-cancel-btn:hover {
+  background-color: #f8fafc;
+}
+
+.caap-submit-btn {
+  padding: 10px 22px;
+  border: none;
+  border-radius: 10px;
+  background-color: #0066ff;
+  color: #ffffff;
+  font-size: 13.5px;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 4px 14px rgba(0, 102, 255, 0.25);
+}
+
+.caap-submit-btn:hover {
+  background-color: #0052cc;
+}

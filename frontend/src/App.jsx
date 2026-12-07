@@ -14,13 +14,11 @@ import CollegesPage from './pages/CollegesPage';
 import CoursesPage from './pages/CoursesPage';
 import AboutPage from './pages/AboutPage';
 import ContactPage from './pages/ContactPage';
-import CollegeDetailsPage from './pages/CollegeDetailsPage'; // <-- Integrated College Details View
+import CollegeDetailsPage from './pages/CollegeDetailsPage';
 import CollegeCoursesPage from './pages/CollegeCoursesPage';
 import WishlistPage from './pages/WishlistPage';
-import StudentSignInPage from './pages/auth/StudentSignInPage'; // <-- Added Student Sign-In Page
+import StudentSignInPage from './pages/auth/StudentSignInPage';
 import StudentProfilePage from './pages/StudentProfilePage';
-
-
 
 // 2. Dhanush: Admin Auth Components
 import AdminLoginPage from './pages/auth/AdminLoginPage';
@@ -30,10 +28,8 @@ import ForgotPasswordPage from './pages/auth/ForgotPasswordPage';
 import SuperAdminDashboard from './pages/super-admin/SuperAdminDashboard';
 import ManagerDashboard from './pages/manager/ManagerDashboard';
 import TelecallerDashboard from './pages/telecaller/TelecallerDashboard';
-
-
-import CollegeAdminDashboard from './pages/college-admin/CollegeAdminDashboard'; // <--- College Admin Import
-
+import CollegeAdminDashboard from './pages/college-admin/CollegeAdminDashboard';
+import ConsultationDashboard from './pages/consultation/ConsultationDashboard';
 
 // ==========================================
 // Role Wrappers with Router Logout Handlers
@@ -48,16 +44,19 @@ function ManagerAdminWrapper() {
   return <ManagerDashboard onLogout={() => navigate('/login')} />;
 }
 
-// Telecaller Logout Wrapper
 function TelecallerWrapper() {
   const navigate = useNavigate();
   return <TelecallerDashboard onLogout={() => navigate('/login')} />;
 }
 
-// College Admin Logout Wrapper
 function CollegeAdminWrapper() {
   const navigate = useNavigate();
-  return <CollegeAdminDashboard onLogout={() => navigate('/login')} />; // <--- College Admin Wrapper
+  return <CollegeAdminDashboard onLogout={() => navigate('/login')} />;
+}
+
+function ConsultationAdminWrapper() {
+  const navigate = useNavigate();
+  return <ConsultationDashboard onLogout={() => navigate('/login')} />;
 }
 
 function SessionWarningOverlay() {
@@ -115,7 +114,6 @@ export default function App() {
             }
           />
 
-          {/* Global Explore Courses Route: Matches "/courses" */}
           <Route
             path="/courses"
             element={
@@ -129,7 +127,6 @@ export default function App() {
             }
           />
 
-          {/* About Us Route: Matches "/about" */}
           <Route
             path="/about"
             element={
@@ -143,7 +140,6 @@ export default function App() {
             }
           />
 
-          {/* Contact Us Route: Matches "/contact" */}
           <Route
             path="/contact"
             element={
@@ -157,7 +153,6 @@ export default function App() {
             }
           />
 
-          {/* Dynamic Detail Route */}
           <Route
             path="/colleges/:id"
             element={
@@ -171,7 +166,6 @@ export default function App() {
             }
           />
 
-          {/* Dedicated View Courses Route: Matches "/colleges/:collegeId/courses" */}
           <Route
             path="/colleges/:collegeId/courses"
             element={
@@ -185,7 +179,6 @@ export default function App() {
             }
           />
 
-          {/* Dedicated Student Sign In & Register Page */}
           <Route
             path="/student/login"
             element={
@@ -213,17 +206,17 @@ export default function App() {
           />
 
           <Route
-          path="/student/profile"
-          element={
-            <div className="app-shell">
-              <Navbar wishlistCount={wishlistCount} />
-              <main className="main-content">
-                <StudentProfilePage wishlistCount={wishlistCount} />
-              </main>
-              <Footer />
-            </div>
-          }
-        />
+            path="/student/profile"
+            element={
+              <div className="app-shell">
+                <Navbar wishlistCount={wishlistCount} />
+                <main className="main-content">
+                  <StudentProfilePage wishlistCount={wishlistCount} />
+                </main>
+                <Footer />
+              </div>
+            }
+          />
 
           {/* ======================================================== */}
           {/* 2. Dhanush: Admin Authentication (Login & Recovery)      */}
@@ -257,6 +250,12 @@ export default function App() {
           {/* ======================================================== */}
           <Route path="/college-admin" element={<CollegeAdminWrapper />} />
           <Route path="/college-admin/dashboard" element={<CollegeAdminWrapper />} />
+
+          {/* ======================================================== */}
+          {/* 7. Dhanush: Consultation Admin Portal Routes             */}
+          {/* ======================================================== */}
+          <Route path="/consultation" element={<ConsultationAdminWrapper />} />
+          <Route path="/consultation/dashboard" element={<ConsultationAdminWrapper />} />
 
           {/* Fallback route */}
           <Route path="*" element={<AdminLoginPage />} />
