@@ -38,7 +38,7 @@ router.get("/:collegeId", getCollegeByIdController);
 router.post(
   "/",
   requireAuth,
-  allowRoles("college_admin"),
+  allowRoles("collegeAdmin"),
   createCollegeController
 );
 
@@ -54,12 +54,14 @@ router.patch(
   requireAuth,
   allowRoles("super_admin"),
   rejectCollegeController
+  allowRoles("collegeAdmin"),
+  getMyCollegesController
 );
 
 router.patch(
   "/:collegeId",
   requireAuth,
-  allowRoles("college_admin"),
+  allowRoles("collegeAdmin"),
   updateCollegeController
 );
 
