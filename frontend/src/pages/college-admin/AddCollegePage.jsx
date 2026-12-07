@@ -1,784 +1,595 @@
-import React, { useRef, useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import './AddCollegePage.css';
+import CoursesOfferedPage from './CoursesOfferedPage';
+import PlacementSupportPage from './PlacementSupportPage';
+import FacilitiesPage from './FacilitiesPage';
+import UploadImagesPage from './UploadImagesPage';
+import CollegeViewDetailsPage from './CollegeViewDetailsPage';
 
-const DEFAULT_COVER_IMAGE =
-  'https://images.unsplash.com/photo-1562774053-701939374585?auto=format&fit=crop&w=900&q=80';
+const TOTAL_STEPS = 5;
 
-const DEFAULT_GALLERY_IMAGES = [
-  'https://images.unsplash.com/photo-1562774053-701939374585?auto=format&fit=crop&w=300&q=75',
-  'https://images.unsplash.com/photo-1521587760476-6c12a4b040da?auto=format&fit=crop&w=300&q=75',
-  'https://images.unsplash.com/photo-1517245386807-bb43f82c33c4?auto=format&fit=crop&w=300&q=75',
-  'https://images.unsplash.com/photo-1546519638-68e109498ffc?auto=format&fit=crop&w=300&q=75',
-];
-
-const FACILITIES_LIST = [
-  'Hostel (Boys & Girls)',
-  'Transport Facility',
-  'Library',
-  'Cafeteria',
-  'Sports Facilities',
-  'Wi-Fi Campus',
-];
-
-const APPROVALS_LIST = [
-  'Affiliated to Anna University',
-  'Approved by AICTE',
-  'Recognized by UGC',
-  'NAAC Accredited',
-  'NBA Accredited (Select Departments)',
-];
-
-const INITIAL_FORM_STATE = {
+const INITIAL_FORM = {
   collegeName: '',
   collegeCode: '',
+  collegeType: 'Private',
   establishedYear: '',
-  institutionType: 'Private',
   affiliatedUniversity: '',
-  approvedBy: '',
+  approvedBy: 'AICTE',
   collegeLocation: '',
   shortDescription: '',
-  coverImage: DEFAULT_COVER_IMAGE,
   collegePhone: '',
   officialEmail: '',
   website: '',
   fullAddress: '',
-  aboutCollege: '',
-  totalStudents: '',
-  facultyCount: '',
-  totalDepartments: '',
-  placementSupport: '',
-  facilities: ['Hostel (Boys & Girls)', 'Transport Facility', 'Library', 'Wi-Fi Campus'],
-  coursesOffered: [
-    {
-      id: 1,
-      courseName: '',
-      courseLevel: 'B.E',
-      duration: '4 Years',
-      seats: '60',
-    },
-  ],
-  accreditations: [
-    'Affiliated to Anna University',
-    'Approved by AICTE',
-    'Recognized by UGC',
-    'NAAC Accredited',
-  ],
   socialLinks: {
     instagram: '',
     facebook: '',
-    youtube: '',
     linkedin: '',
+    youtube: '',
   },
-  galleryImages: DEFAULT_GALLERY_IMAGES,
-  extraGalleryCount: 8,
+  courses: [
+    {
+      id: 1,
+      degree: 'B.E',
+      courseName: 'Computer Science and Engineering',
+      duration: '4 Years',
+      seats: 60,
+      courseDescription:
+        'Core computer science, algorithms, software engineering, and system design curriculum.',
+      eligibilityCriteria: '10+2 with Physics, Chemistry & Mathematics (minimum 50% marks).',
+      totalCourseFee: '56500',
+      feeFrequency: 'Per Year',
+    },
+    {
+      id: 2,
+      degree: 'B.Tech',
+      courseName: 'Information Technology',
+      duration: '4 Years',
+      seats: 60,
+      courseDescription:
+        'Focuses on cloud computing, networks, full-stack systems, and enterprise IT.',
+      eligibilityCriteria: '10+2 with Mathematics & Science (minimum 50% aggregate).',
+      totalCourseFee: '55000',
+      feeFrequency: 'Per Year',
+    },
+    {
+      id: 3,
+      degree: 'MBA',
+      courseName: 'Master of Business Administration',
+      duration: '2 Years',
+      seats: 120,
+      courseDescription:
+        'Management program covering finance, marketing, operations, and analytics.',
+      eligibilityCriteria: 'Any UG degree (3-year or 4-year) with valid entrance/merit score.',
+      totalCourseFee: '120000',
+      feeFrequency: 'Per Year',
+    },
+  ],
+  placementData: null,
+  facilitiesData: null,
+  imagesData: null,
+  placementSupport: '',
+  totalStudents: '',
+  facultyCount: '',
+  totalDepartments: '',
+  facilities: {
+    hostelBoysGirls: true,
+    transportFacility: true,
+    library: true,
+    cafeteria: false,
+    sportsFacilities: false,
+    wifiCampus: true,
+  },
+  coverImageUrl: '',
+  galleryUrlsText: '',
 };
 
-export default function AddCollegePage({ onCollegeSaved }) {
-  const [formState, setFormState] = useState(INITIAL_FORM_STATE);
-  const [savedMessage, setSavedMessage] = useState('');
+export default function AddCollegePage({
+  initialStep = 1,
+  onStepChange,
+  onCancel,
+  onCollegeSaved,
+  onSetAdminBackground,
+}) {
+  const [activeStep, setActiveStep] = useState(initialStep);
+  const [formData, setFormData] = useState(INITIAL_FORM);
+  const [isEditMode, setIsEditMode] = useState(false);
+  const [savedProfileView, setSavedProfileView] = useState(null);
 
-  const coverInputRef = useRef(null);
-  const galleryInputRef = useRef(null);
+  useEffect(() => {
+    setActiveStep(initialStep);
+  }, [initialStep]);
 
-  const handleFieldChange = (key, value) => {
-    setFormState((prev) => ({ ...prev, [key]: value }));
+  const goToStep = (stepNumber) => {
+    setActiveStep(stepNumber);
+    if (typeof onStepChange === 'function') {
+      onStepChange(stepNumber);
+    }
   };
 
-  const handleSocialChange = (key, value) => {
-    setFormState((prev) => ({
+  const handleFieldChange = (field, value) => {
+    setFormData((prev) => ({ ...prev, [field]: value }));
+  };
+
+  const handleSocialChange = (platform, value) => {
+    setFormData((prev) => ({
       ...prev,
-      socialLinks: { ...prev.socialLinks, [key]: value },
+      socialLinks: {
+        ...prev.socialLinks,
+        [platform]: value,
+      },
     }));
   };
 
-  const toggleFacility = (facility) => {
-    setFormState((prev) => {
-      const exists = prev.facilities.includes(facility);
-      return {
-        ...prev,
-        facilities: exists
-          ? prev.facilities.filter((item) => item !== facility)
-          : [...prev.facilities, facility],
-      };
-    });
-  };
-
-  const toggleAccreditation = (item) => {
-    setFormState((prev) => {
-      const exists = prev.accreditations.includes(item);
-      return {
-        ...prev,
-        accreditations: exists
-          ? prev.accreditations.filter((acc) => acc !== item)
-          : [...prev.accreditations, item],
-      };
-    });
-  };
-
-  const handleAddCourseRow = () => {
-    setFormState((prev) => ({
+  const handleSetAdminBg = (bgUrl) => {
+    setFormData((prev) => ({
       ...prev,
-      coursesOffered: [
-        ...prev.coursesOffered,
-        {
-          id: Date.now(),
-          courseName: '',
-          courseLevel: 'B.E',
-          duration: '4 Years',
-          seats: '60',
-        },
-      ],
+      imagesData: {
+        ...(prev.imagesData || {}),
+        adminBackgroundImage: bgUrl,
+      },
     }));
+
+    if (typeof onSetAdminBackground === 'function') {
+      onSetAdminBackground(bgUrl);
+    }
+
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(
+        new CustomEvent('setCollegeAdminBackground', { detail: bgUrl })
+      );
+    }
   };
 
-  const handleCourseChange = (id, key, value) => {
-    setFormState((prev) => ({
-      ...prev,
-      coursesOffered: prev.coursesOffered.map((course) =>
-        course.id === id ? { ...course, [key]: value } : course
-      ),
-    }));
+  const handleResetOrCancel = () => {
+    setFormData(INITIAL_FORM);
+    setIsEditMode(false);
+    setSavedProfileView(null);
+    goToStep(1);
+    if (typeof onCancel === 'function') {
+      onCancel();
+    }
   };
 
-  const handleRemoveCourseRow = (id) => {
-    setFormState((prev) => {
-      if (prev.coursesOffered.length === 1) return prev;
-      return {
-        ...prev,
-        coursesOffered: prev.coursesOffered.filter((course) => course.id !== id),
-      };
-    });
-  };
-
-  const handleCoverUpload = (e) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const objectUrl = URL.createObjectURL(file);
-    setFormState((prev) => ({ ...prev, coverImage: objectUrl }));
-  };
-
-  const handleGalleryUpload = (e) => {
-    const files = Array.from(e.target.files || []);
-    if (files.length === 0) return;
-    const urls = files.map((file) => URL.createObjectURL(file));
-    setFormState((prev) => ({
-      ...prev,
-      galleryImages: [...urls, ...prev.galleryImages].slice(0, 4),
-      extraGalleryCount: prev.extraGalleryCount + files.length,
-    }));
-  };
-
-  const handleReset = () => {
-    setFormState(INITIAL_FORM_STATE);
-    setSavedMessage('');
-  };
-
-  const handleSubmit = (e) => {
-    e.preventDefault();
-    const parts = formState.collegeLocation.split(',').map((s) => s.trim());
+  const persistCollegeData = (openViewPage = true, nextData = formData) => {
     const payload = {
-      ...formState,
-      collegeCode: formState.collegeCode.trim().toUpperCase(),
-      city: parts[0] || '',
-      state: parts[1] || '',
+      ...nextData,
+      collegeName: (nextData.collegeName || '').trim(),
+      collegeCode: (nextData.collegeCode || '').trim().toUpperCase(),
+      totalStudents: Number(nextData.totalStudents) || 0,
+      facultyCount: Number(nextData.facultyCount) || 0,
+      totalDepartments: Number(nextData.totalDepartments) || 0,
     };
 
-    setSavedMessage(
-      `Saved "${payload.collegeName || payload.collegeCode || 'New College'}" to portal state.`
-    );
-    if (onCollegeSaved) {
+    setFormData(payload);
+    setIsEditMode(false);
+
+    if (openViewPage) {
+      setSavedProfileView(payload);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    if (typeof onCollegeSaved === 'function') {
       onCollegeSaved(payload);
     }
   };
 
+  const handleSaveCollege = (e) => {
+    e.preventDefault();
+    persistCollegeData(true, formData);
+  };
+
+  const handleEditFromView = () => {
+    if (savedProfileView) {
+      setFormData({
+        ...INITIAL_FORM,
+        ...savedProfileView,
+        socialLinks: {
+          ...INITIAL_FORM.socialLinks,
+          ...(savedProfileView.socialLinks || {}),
+        },
+        facilities: {
+          ...INITIAL_FORM.facilities,
+          ...(savedProfileView.facilities || {}),
+        },
+      });
+    }
+    setSavedProfileView(null);
+    setIsEditMode(true);
+    goToStep(1);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  // Save pannina udane College View Details Page show aagum
+  if (savedProfileView) {
+    return (
+      <CollegeViewDetailsPage
+        collegeData={savedProfileView}
+        onEditCollege={handleEditFromView}
+        onBackToDashboard={onCancel}
+      />
+    );
+  }
+
+  const descLength = (formData.shortDescription || '').length;
+
   return (
-    <form className="acp-container" onSubmit={handleSubmit}>
-      <div className="acp-page-header">
+    <div className="anc-container">
+      {/* Header + Top Edit Button */}
+      <div className="anc-top-header">
         <div>
-          <h1 className="acp-title">Add New College</h1>
-          <p className="acp-subtitle">Enter college information to add a college to the portal</p>
+          <h1 className="anc-title">
+            {isEditMode ? 'Edit College Profile' : 'Add New College'}
+          </h1>
+          <p className="anc-subtitle">
+            Create a new college profile by completing the following sections.
+          </p>
         </div>
 
-        {savedMessage && <div className="acp-toast">✓ {savedMessage}</div>}
+        <button
+          type="button"
+          onClick={() => setIsEditMode((prev) => !prev)}
+          className={`anc-edit-profile-btn ${isEditMode ? 'active' : ''}`}
+        >
+          <span>✎</span>
+          <span>{isEditMode ? 'Editing Mode' : 'Edit'}</span>
+        </button>
       </div>
 
-      {/* ROW 1: College Basic Information + College Cover Image */}
-      <div className="acp-top-grid">
-        <div className="acp-card">
-          <div className="acp-card-header">
-            <div className="acp-card-title-wrap">
-              <span className="acp-card-icon">🏛</span>
-              <h2 className="acp-card-title">College Basic Information</h2>
-            </div>
-          </div>
-
-          <div className="acp-field-grid-2">
-            <div className="acp-field">
-              <label className="acp-label">
-                College Name <span className="acp-req">*</span>
-              </label>
-              <input
-                type="text"
-                className="acp-input"
-                placeholder="Enter college name"
-                value={formState.collegeName}
-                onChange={(e) => handleFieldChange('collegeName', e.target.value)}
-                required
-              />
-            </div>
-
-            <div className="acp-field">
-              <label className="acp-label">
-                College Code <span className="acp-req">*</span>
-              </label>
-              <input
-                type="text"
-                className="acp-input"
-                placeholder="e.g. SVC001"
-                value={formState.collegeCode}
-                onChange={(e) => handleFieldChange('collegeCode', e.target.value)}
-                required
-              />
-            </div>
-
-            <div className="acp-field">
-              <label className="acp-label">
-                Established Year <span className="acp-req">*</span>
-              </label>
-              <input
-                type="text"
-                className="acp-input"
-                placeholder="e.g. 2004"
-                value={formState.establishedYear}
-                onChange={(e) => handleFieldChange('establishedYear', e.target.value)}
-                required
-              />
-            </div>
-
-            <div className="acp-field">
-              <label className="acp-label">
-                College Type <span className="acp-req">*</span>
-              </label>
-              <div className="acp-radio-row">
-                <label className="acp-radio-label">
-                  <input
-                    type="radio"
-                    name="institutionType"
-                    value="Private"
-                    checked={formState.institutionType === 'Private'}
-                    onChange={(e) => handleFieldChange('institutionType', e.target.value)}
-                  />
-                  <span>Private</span>
-                </label>
-
-                <label className="acp-radio-label">
-                  <input
-                    type="radio"
-                    name="institutionType"
-                    value="Government"
-                    checked={formState.institutionType === 'Government'}
-                    onChange={(e) => handleFieldChange('institutionType', e.target.value)}
-                  />
-                  <span>Government</span>
-                </label>
+      <form onSubmit={handleSaveCollege} className="anc-form-stack">
+        {/* STEP 1: COLLEGE INFORMATION */}
+        {activeStep === 1 && (
+          <>
+            <div className="anc-section-intro">
+              <div className="anc-section-intro-icon">🏛️</div>
+              <div>
+                <h2 className="anc-section-main-title">College Information</h2>
+                <p className="anc-section-main-sub">
+                  Enter the basic and contact details of the college.
+                </p>
               </div>
             </div>
 
-            <div className="acp-field">
-              <label className="acp-label">
-                Affiliated University <span className="acp-req">*</span>
-              </label>
-              <select
-                className="acp-select"
-                value={formState.affiliatedUniversity}
-                onChange={(e) => handleFieldChange('affiliatedUniversity', e.target.value)}
-                required
-              >
-                <option value="">Select university</option>
-                <option value="Anna University">Anna University</option>
-                <option value="Periyar University">Periyar University</option>
-                <option value="Bharathiar University">Bharathiar University</option>
-                <option value="Autonomous">Autonomous</option>
-              </select>
+            <section className="anc-card">
+              <h3 className="anc-card-heading">
+                <span className="anc-heading-icon">📄</span>
+                <span>Basic Information</span>
+              </h3>
+
+              <div className="anc-grid-3">
+                <div className="anc-field">
+                  <label className="anc-label">College Name *</label>
+                  <input
+                    type="text"
+                    value={formData.collegeName}
+                    onChange={(e) => handleFieldChange('collegeName', e.target.value)}
+                    placeholder="Enter college name"
+                    className="anc-input"
+                  />
+                </div>
+
+                <div className="anc-field">
+                  <label className="anc-label">College Code *</label>
+                  <input
+                    type="text"
+                    value={formData.collegeCode}
+                    onChange={(e) => handleFieldChange('collegeCode', e.target.value)}
+                    placeholder="e.g. SVC001"
+                    className="anc-input"
+                  />
+                </div>
+
+                <div className="anc-field">
+                  <label className="anc-label">College Type *</label>
+                  <div className="anc-radio-group">
+                    <label className="anc-radio-item">
+                      <input
+                        type="radio"
+                        name="collegeType"
+                        checked={formData.collegeType === 'Private'}
+                        onChange={() => handleFieldChange('collegeType', 'Private')}
+                      />
+                      <span>Private</span>
+                    </label>
+                    <label className="anc-radio-item">
+                      <input
+                        type="radio"
+                        name="collegeType"
+                        checked={formData.collegeType === 'Government'}
+                        onChange={() => handleFieldChange('collegeType', 'Government')}
+                      />
+                      <span>Government</span>
+                    </label>
+                  </div>
+                </div>
+              </div>
+
+              <div className="anc-grid-2-split">
+                <div className="anc-left-col-stack">
+                  <div className="anc-field">
+                    <label className="anc-label">Established Year *</label>
+                    <input
+                      type="text"
+                      value={formData.establishedYear}
+                      onChange={(e) => handleFieldChange('establishedYear', e.target.value)}
+                      placeholder="e.g. 2004"
+                      className="anc-input"
+                    />
+                  </div>
+
+                  <div className="anc-field">
+                    <label className="anc-label">Affiliated University *</label>
+                    <select
+                      value={formData.affiliatedUniversity}
+                      onChange={(e) => handleFieldChange('affiliatedUniversity', e.target.value)}
+                      className="anc-select"
+                    >
+                      <option value="">Select university</option>
+                      <option value="Anna University">Anna University</option>
+                      <option value="Periyar University">Periyar University</option>
+                      <option value="Bharathiar University">Bharathiar University</option>
+                      <option value="Autonomous">Autonomous</option>
+                    </select>
+                  </div>
+
+                  <div className="anc-field">
+                    <label className="anc-label">College Location *</label>
+                    <input
+                      type="text"
+                      value={formData.collegeLocation}
+                      onChange={(e) => handleFieldChange('collegeLocation', e.target.value)}
+                      placeholder="Enter location (City, State)"
+                      className="anc-input"
+                    />
+                  </div>
+                </div>
+
+                <div className="anc-field anc-desc-col">
+                  <label className="anc-label">Short Description *</label>
+                  <textarea
+                    maxLength={500}
+                    value={formData.shortDescription}
+                    onChange={(e) => handleFieldChange('shortDescription', e.target.value)}
+                    placeholder="Brief description about the college (vision, mission, infrastructure, etc.)"
+                    className="anc-textarea"
+                  />
+                  <span className="anc-char-count">{descLength} / 500</span>
+                </div>
+              </div>
+            </section>
+
+            <div className="anc-bottom-grid-2">
+              <section className="anc-card">
+                <h3 className="anc-card-heading">
+                  <span className="anc-heading-icon">📞</span>
+                  <span>Contact Information</span>
+                </h3>
+
+                <div className="anc-grid-2">
+                  <div className="anc-field">
+                    <label className="anc-label">College Phone *</label>
+                    <input
+                      type="text"
+                      value={formData.collegePhone}
+                      onChange={(e) => handleFieldChange('collegePhone', e.target.value)}
+                      placeholder="0427-1234567"
+                      className="anc-input"
+                    />
+                  </div>
+
+                  <div className="anc-field">
+                    <label className="anc-label">Official Email *</label>
+                    <input
+                      type="email"
+                      value={formData.officialEmail}
+                      onChange={(e) => handleFieldChange('officialEmail', e.target.value)}
+                      placeholder="info@college.edu.in"
+                      className="anc-input"
+                    />
+                  </div>
+                </div>
+
+                <div className="anc-grid-2 anc-mt-14">
+                  <div className="anc-field">
+                    <label className="anc-label">Website</label>
+                    <input
+                      type="text"
+                      value={formData.website}
+                      onChange={(e) => handleFieldChange('website', e.target.value)}
+                      placeholder="www.college.edu.in"
+                      className="anc-input"
+                    />
+                  </div>
+
+                  <div className="anc-field">
+                    <label className="anc-label">Full Address *</label>
+                    <input
+                      type="text"
+                      value={formData.fullAddress}
+                      onChange={(e) => handleFieldChange('fullAddress', e.target.value)}
+                      placeholder="Enter full address with pincode"
+                      className="anc-input"
+                    />
+                  </div>
+                </div>
+              </section>
+
+              <section className="anc-card">
+                <h3 className="anc-card-heading">
+                  <span className="anc-heading-icon">🔗</span>
+                  <span>Social Media Links</span>
+                </h3>
+
+                <div className="anc-social-list">
+                  <div className="anc-social-row">
+                    <span className="anc-social-logo-badge ig" title="Instagram" aria-label="Instagram">
+                      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+                        <rect width="20" height="20" x="2" y="2" rx="5" ry="5" />
+                        <path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z" />
+                        <line x1="17.5" x2="17.51" y1="6.5" y2="6.5" />
+                      </svg>
+                    </span>
+                    <input
+                      type="text"
+                      value={formData.socialLinks.instagram}
+                      onChange={(e) => handleSocialChange('instagram', e.target.value)}
+                      placeholder="https://instagram.com/yourcollege"
+                      className="anc-input"
+                    />
+                  </div>
+
+                  <div className="anc-social-row">
+                    <span className="anc-social-logo-badge fb" title="Facebook" aria-label="Facebook">
+                      <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
+                        <path d="M14 13.5h2.5l1-4H14v-2c0-1.03 0-2 2-2h1.5V2.14c-.326-.043-1.557-.14-2.857-.14C11.928 2 10 3.657 10 6.7v2.8H7v4h3V22h4v-8.5z" />
+                      </svg>
+                    </span>
+                    <input
+                      type="text"
+                      value={formData.socialLinks.facebook}
+                      onChange={(e) => handleSocialChange('facebook', e.target.value)}
+                      placeholder="https://facebook.com/yourcollege"
+                      className="anc-input"
+                    />
+                  </div>
+
+                  <div className="anc-social-row">
+                    <span className="anc-social-logo-badge li" title="LinkedIn" aria-label="LinkedIn">
+                      <svg width="19" height="19" viewBox="0 0 24 24" fill="currentColor">
+                        <path d="M6.94 8.5H3.56V19.5H6.94V8.5ZM5.25 3.5C4.14 3.5 3.25 4.39 3.25 5.5C3.25 6.6 4.14 7.5 5.25 7.5C6.35 7.5 7.25 6.6 7.25 5.5C7.25 4.39 6.35 3.5 5.25 3.5ZM20.44 13.02C20.44 9.88 18.76 8.22 16.16 8.22C14.37 8.22 13.48 9.2 13.02 9.93V8.5H9.65C9.7 9.48 9.65 19.5 9.65 19.5H13.02V13.36C13.02 13.02 13.05 12.69 13.15 12.45C13.42 11.78 14.03 11.09 15.07 11.09C16.41 11.09 17.06 12.11 17.06 13.6V19.5H20.44V13.02Z" />
+                      </svg>
+                    </span>
+                    <input
+                      type="text"
+                      value={formData.socialLinks.linkedin}
+                      onChange={(e) => handleSocialChange('linkedin', e.target.value)}
+                      placeholder="https://linkedin.com/company/yourcollege"
+                      className="anc-input"
+                    />
+                  </div>
+
+                  <div className="anc-social-row">
+                    <span className="anc-social-logo-badge yt" title="YouTube" aria-label="YouTube">
+                      <svg width="21" height="21" viewBox="0 0 24 24" fill="currentColor">
+                        <path d="M21.58 7.19a2.75 2.75 0 0 0-1.94-1.95C17.93 4.78 12 4.78 12 4.78s-5.93 0-7.64.46A2.75 2.75 0 0 0 2.42 7.19 28.8 28.8 0 0 0 2 12a28.8 28.8 0 0 0 .42 4.81 2.75 2.75 0 0 0 1.94 1.95c1.71.46 7.64.46 7.64.46s5.93 0 7.64-.46a2.75 2.75 0 0 0 1.94-1.95A28.8 28.8 0 0 0 22 12a28.8 28.8 0 0 0-.42-4.81ZM10 15.02V8.98L15.2 12 10 15.02Z" />
+                      </svg>
+                    </span>
+                    <input
+                      type="text"
+                      value={formData.socialLinks.youtube}
+                      onChange={(e) => handleSocialChange('youtube', e.target.value)}
+                      placeholder="https://youtube.com/@yourcollege"
+                      className="anc-input"
+                    />
+                  </div>
+                </div>
+              </section>
             </div>
+          </>
+        )}
 
-            <div className="acp-field">
-              <label className="acp-label">
-                Approved By <span className="acp-req">*</span>
-              </label>
-              <select
-                className="acp-select"
-                value={formState.approvedBy}
-                onChange={(e) => handleFieldChange('approvedBy', e.target.value)}
-                required
-              >
-                <option value="">Select approval body</option>
-                <option value="AICTE">AICTE</option>
-                <option value="UGC">UGC</option>
-                <option value="DOTE">DOTE</option>
-              </select>
-            </div>
+        {/* STEP 2: COURSES OFFERED */}
+        {activeStep === 2 && (
+          <CoursesOfferedPage
+            courses={formData.courses}
+            onCoursesChange={(updatedCourses) =>
+              handleFieldChange('courses', updatedCourses)
+            }
+            onBack={() => goToStep(1)}
+            onPrevious={() => goToStep(1)}
+            onNext={() => goToStep(3)}
+          />
+        )}
 
-            <div className="acp-field">
-              <label className="acp-label">
-                College Location <span className="acp-req">*</span>
-              </label>
-              <input
-                type="text"
-                className="acp-input"
-                placeholder="Enter location (City, State)"
-                value={formState.collegeLocation}
-                onChange={(e) => handleFieldChange('collegeLocation', e.target.value)}
-                required
-              />
-            </div>
+        {/* STEP 3: PLACEMENT SUPPORT */}
+        {activeStep === 3 && (
+          <PlacementSupportPage
+            placementData={formData.placementData}
+            onPlacementChange={(updatedPlacement) =>
+              handleFieldChange('placementData', updatedPlacement)
+            }
+            onSave={() => persistCollegeData(true, formData)}
+            onBack={() => goToStep(2)}
+            onCancel={handleResetOrCancel}
+            onNext={() => goToStep(4)}
+          />
+        )}
 
-            <div className="acp-field">
-              <label className="acp-label">
-                Short Description <span className="acp-req">*</span>
-              </label>
-              <textarea
-                className="acp-textarea"
-                placeholder="Brief description about the college..."
-                value={formState.shortDescription}
-                onChange={(e) => handleFieldChange('shortDescription', e.target.value)}
-                required
-              />
-            </div>
-          </div>
-        </div>
+        {/* STEP 4: FACILITIES */}
+        {activeStep === 4 && (
+          <FacilitiesPage
+            facilitiesData={formData.facilitiesData}
+            onFacilitiesChange={(updatedFacilities) =>
+              handleFieldChange('facilitiesData', updatedFacilities)
+            }
+            onSave={() => persistCollegeData(true, formData)}
+            onBack={() => goToStep(3)}
+            onNext={() => goToStep(5)}
+          />
+        )}
 
-        {/* College Cover Image */}
-        <div className="acp-card">
-          <div className="acp-card-title-wrap">
-            <span className="acp-card-icon">🖼</span>
-            <h2 className="acp-card-title">College Cover Image</h2>
-          </div>
+        {/* STEP 5: UPLOAD IMAGES */}
+        {activeStep === 5 && (
+          <UploadImagesPage
+            imagesData={formData.imagesData}
+            collegeName={formData.collegeName}
+            onImagesChange={(updatedImages) =>
+              handleFieldChange('imagesData', updatedImages)
+            }
+            onSetAdminBackground={handleSetAdminBg}
+            onSave={(updatedImages) => {
+              const nextForm = { ...formData, imagesData: updatedImages };
+              persistCollegeData(true, nextForm);
+            }}
+            onBack={() => goToStep(4)}
+            onCancel={handleResetOrCancel}
+            onSaveAndNext={(updatedImages) => {
+              const nextForm = { ...formData, imagesData: updatedImages };
+              persistCollegeData(true, nextForm);
+            }}
+          />
+        )}
 
-          <div className="acp-cover-grid">
-            <div className="acp-upload-box">
-              <div style={{ fontSize: '24px', color: '#0066ff' }}>☁↑</div>
-              <p className="acp-upload-title">Upload College Cover Image</p>
-              <p className="acp-upload-hint">JPG, PNG up to 5MB</p>
-              <input
-                ref={coverInputRef}
-                type="file"
-                accept="image/png,image/jpeg,image/jpg"
-                onChange={handleCoverUpload}
-                style={{ display: 'none' }}
-              />
+        {/* Footer Buttons (Steps 2, 3, 4, 5 have their own footers) */}
+        {activeStep !== 2 &&
+          activeStep !== 3 &&
+          activeStep !== 4 &&
+          activeStep !== 5 && (
+            <div className="anc-footer-actions">
               <button
                 type="button"
-                className="acp-choose-btn"
-                onClick={() => coverInputRef.current?.click()}
+                onClick={() => goToStep(Math.max(1, activeStep - 1))}
+                disabled={activeStep === 1}
+                className="anc-cancel-btn"
               >
-                Choose File
+                ← Previous
               </button>
-            </div>
 
-            <div className="acp-cover-preview">
-              <img
-                src={formState.coverImage}
-                alt="College Cover Preview"
-                className="acp-cover-img"
-              />
-            </div>
-          </div>
-        </div>
-      </div>
+              <button
+                type="button"
+                onClick={() => persistCollegeData(true, formData)}
+                className="anc-save-btn"
+              >
+                Save
+              </button>
 
-      {/* ROW 2: Contact Information + College Overview + Quick Highlights */}
-      <div className="acp-mid-grid">
-        <div className="acp-card">
-          <div className="acp-card-title-wrap">
-            <span className="acp-card-icon">📞</span>
-            <h2 className="acp-card-title">Contact Information</h2>
-          </div>
-
-          <div className="acp-field-grid-2">
-            <div className="acp-field">
-              <label className="acp-label">
-                College Phone <span className="acp-req">*</span>
-              </label>
-              <input
-                type="text"
-                className="acp-input"
-                placeholder="0427-1234567"
-                value={formState.collegePhone}
-                onChange={(e) => handleFieldChange('collegePhone', e.target.value)}
-              />
-            </div>
-
-            <div className="acp-field">
-              <label className="acp-label">
-                Official Email <span className="acp-req">*</span>
-              </label>
-              <input
-                type="email"
-                className="acp-input"
-                placeholder="info@college.edu.in"
-                value={formState.officialEmail}
-                onChange={(e) => handleFieldChange('officialEmail', e.target.value)}
-              />
-            </div>
-
-            <div className="acp-field">
-              <label className="acp-label">Website</label>
-              <input
-                type="text"
-                className="acp-input"
-                placeholder="www.college.edu.in"
-                value={formState.website}
-                onChange={(e) => handleFieldChange('website', e.target.value)}
-              />
-            </div>
-
-            <div className="acp-field">
-              <label className="acp-label">
-                Full Address <span className="acp-req">*</span>
-              </label>
-              <textarea
-                className="acp-textarea"
-                style={{ minHeight: '58px' }}
-                placeholder="Enter full address with pincode..."
-                value={formState.fullAddress}
-                onChange={(e) => handleFieldChange('fullAddress', e.target.value)}
-              />
-            </div>
-          </div>
-        </div>
-
-        <div className="acp-card">
-          <div className="acp-card-title-wrap">
-            <span className="acp-card-icon">📄</span>
-            <h2 className="acp-card-title">College Overview</h2>
-          </div>
-
-          <div className="acp-field">
-            <label className="acp-label">
-              About College <span className="acp-req">*</span>
-            </label>
-            <textarea
-              className="acp-overview-textarea"
-              placeholder="Write about the college, vision, mission, infrastructure, etc..."
-              value={formState.aboutCollege}
-              onChange={(e) => handleFieldChange('aboutCollege', e.target.value)}
-            />
-          </div>
-        </div>
-
-        <div className="acp-card">
-          <div className="acp-card-title-wrap">
-            <span className="acp-card-icon">📊</span>
-            <h2 className="acp-card-title">Quick Highlights</h2>
-          </div>
-
-          <div className="acp-highlights-grid">
-            <div className="acp-highlight-box blue">
-              <label className="acp-highlight-lbl">🎓 Total Students</label>
-              <input
-                type="text"
-                className="acp-highlight-input"
-                placeholder="e.g. 5000"
-                value={formState.totalStudents}
-                onChange={(e) => handleFieldChange('totalStudents', e.target.value)}
-              />
-            </div>
-
-            <div className="acp-highlight-box green">
-              <label className="acp-highlight-lbl">👥 Faculty Members</label>
-              <input
-                type="text"
-                className="acp-highlight-input"
-                placeholder="e.g. 300"
-                value={formState.facultyCount}
-                onChange={(e) => handleFieldChange('facultyCount', e.target.value)}
-              />
-            </div>
-
-            <div className="acp-highlight-box amber">
-              <label className="acp-highlight-lbl">🏫 Departments</label>
-              <input
-                type="text"
-                className="acp-highlight-input"
-                placeholder="e.g. 10"
-                value={formState.totalDepartments}
-                onChange={(e) => handleFieldChange('totalDepartments', e.target.value)}
-              />
-            </div>
-
-            <div className="acp-highlight-box purple">
-              <label className="acp-highlight-lbl">🏆 Placement Support</label>
-              <input
-                type="text"
-                className="acp-highlight-input"
-                placeholder="e.g. 100%"
-                value={formState.placementSupport}
-                onChange={(e) => handleFieldChange('placementSupport', e.target.value)}
-              />
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* ROW 3: Facilities + Courses Offered + Approvals & Affiliations */}
-      <div className="acp-facilities-courses-grid">
-        <div className="acp-card">
-          <div className="acp-card-title-wrap">
-            <span className="acp-card-icon">⚙</span>
-            <h2 className="acp-card-title">Facilities</h2>
-          </div>
-
-          <div className="acp-facilities-grid">
-            {FACILITIES_LIST.map((fac) => {
-              const active = formState.facilities.includes(fac);
-              return (
-                <button
-                  key={fac}
-                  type="button"
-                  onClick={() => toggleFacility(fac)}
-                  className={`acp-facility-btn ${active ? 'selected' : ''}`}
-                >
-                  {fac}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        <div className="acp-card">
-          <div className="acp-card-header">
-            <div className="acp-card-title-wrap">
-              <span className="acp-card-icon">📖</span>
-              <h2 className="acp-card-title">Courses Offered</h2>
-            </div>
-            <button
-              type="button"
-              onClick={handleAddCourseRow}
-              className="acp-add-course-btn"
-            >
-              + Add Course
-            </button>
-          </div>
-
-          <div className="acp-courses-scroll">
-            <table className="acp-courses-table">
-              <thead>
-                <tr>
-                  <th>#</th>
-                  <th>Course Name</th>
-                  <th>Degree</th>
-                  <th>Duration</th>
-                  <th>Seats</th>
-                  <th>Action</th>
-                </tr>
-              </thead>
-              <tbody>
-                {formState.coursesOffered.map((course, idx) => (
-                  <tr key={course.id}>
-                    <td>{idx + 1}</td>
-                    <td>
-                      <input
-                        type="text"
-                        className="acp-input"
-                        placeholder="e.g. Computer Science"
-                        value={course.courseName}
-                        onChange={(e) =>
-                          handleCourseChange(course.id, 'courseName', e.target.value)
-                        }
-                      />
-                    </td>
-                    <td>
-                      <select
-                        className="acp-select"
-                        value={course.courseLevel}
-                        onChange={(e) =>
-                          handleCourseChange(course.id, 'courseLevel', e.target.value)
-                        }
-                      >
-                        <option value="B.E">B.E</option>
-                        <option value="B.Tech">B.Tech</option>
-                        <option value="M.E">M.E</option>
-                        <option value="MBA">MBA</option>
-                      </select>
-                    </td>
-                    <td>
-                      <select
-                        className="acp-select"
-                        value={course.duration}
-                        onChange={(e) =>
-                          handleCourseChange(course.id, 'duration', e.target.value)
-                        }
-                      >
-                        <option value="4 Years">4 Years</option>
-                        <option value="3 Years">3 Years</option>
-                        <option value="2 Years">2 Years</option>
-                      </select>
-                    </td>
-                    <td style={{ width: '68px' }}>
-                      <input
-                        type="number"
-                        className="acp-input"
-                        value={course.seats}
-                        onChange={(e) =>
-                          handleCourseChange(course.id, 'seats', e.target.value)
-                        }
-                      />
-                    </td>
-                    <td>
-                      <button
-                        type="button"
-                        onClick={() => handleRemoveCourseRow(course.id)}
-                        className="acp-del-btn"
-                        title="Remove Course"
-                      >
-                        🗑
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-
-        <div className="acp-card">
-          <div className="acp-card-title-wrap">
-            <span className="acp-card-icon">🛡</span>
-            <h2 className="acp-card-title">Approvals & Affiliations</h2>
-          </div>
-
-          <div className="acp-checks-list">
-            {APPROVALS_LIST.map((item) => (
-              <label key={item} className="acp-check-item">
-                <input
-                  type="checkbox"
-                  checked={formState.accreditations.includes(item)}
-                  onChange={() => toggleAccreditation(item)}
-                />
-                <span>{item}</span>
-              </label>
-            ))}
-          </div>
-        </div>
-      </div>
-
-      {/* ROW 4: Social Media Links + Gallery Images & Save Action */}
-      <div className="acp-bottom-grid">
-        <div className="acp-card">
-          <div className="acp-card-title-wrap">
-            <span className="acp-card-icon">🔗</span>
-            <h2 className="acp-card-title">Social Media Links</h2>
-          </div>
-
-          <div className="acp-social-list">
-            <div className="acp-social-row">
-              <span className="acp-social-badge" style={{ backgroundColor: '#e1306c' }}>
-                IG
-              </span>
-              <input
-                type="text"
-                className="acp-input"
-                placeholder="https://instagram.com/yourcollege"
-                value={formState.socialLinks.instagram}
-                onChange={(e) => handleSocialChange('instagram', e.target.value)}
-              />
-            </div>
-
-            <div className="acp-social-row">
-              <span className="acp-social-badge" style={{ backgroundColor: '#1877f2' }}>
-                f
-              </span>
-              <input
-                type="text"
-                className="acp-input"
-                placeholder="https://facebook.com/yourcollege"
-                value={formState.socialLinks.facebook}
-                onChange={(e) => handleSocialChange('facebook', e.target.value)}
-              />
-            </div>
-
-            <div className="acp-social-row">
-              <span className="acp-social-badge" style={{ backgroundColor: '#ff0000' }}>
-                ▶
-              </span>
-              <input
-                type="text"
-                className="acp-input"
-                placeholder="https://youtube.com/@yourcollege"
-                value={formState.socialLinks.youtube}
-                onChange={(e) => handleSocialChange('youtube', e.target.value)}
-              />
-            </div>
-
-            <div className="acp-social-row">
-              <span className="acp-social-badge" style={{ backgroundColor: '#0a66c2' }}>
-                in
-              </span>
-              <input
-                type="text"
-                className="acp-input"
-                placeholder="https://linkedin.com/company/yourcollege"
-                value={formState.socialLinks.linkedin}
-                onChange={(e) => handleSocialChange('linkedin', e.target.value)}
-              />
-            </div>
-          </div>
-        </div>
-
-        <div className="acp-card" style={{ justifyContent: 'space-between' }}>
-          <div>
-            <div className="acp-card-title-wrap" style={{ marginBottom: '12px' }}>
-              <span className="acp-card-icon">🖼</span>
-              <h2 className="acp-card-title">Gallery Images</h2>
-            </div>
-
-            <div className="acp-gallery-row">
-              <div className="acp-gallery-upload">
-                <div style={{ fontSize: '18px', color: '#0066ff' }}>☁↑</div>
-                <p className="acp-upload-title">Upload Gallery Images</p>
-                <p className="acp-upload-hint">JPG, PNG up to 5MB</p>
-                <input
-                  ref={galleryInputRef}
-                  type="file"
-                  accept="image/png,image/jpeg,image/jpg"
-                  multiple
-                  onChange={handleGalleryUpload}
-                  style={{ display: 'none' }}
-                />
+              {activeStep < TOTAL_STEPS ? (
                 <button
                   type="button"
-                  className="acp-choose-btn"
-                  onClick={() => galleryInputRef.current?.click()}
+                  onClick={() => goToStep(activeStep + 1)}
+                  className="anc-next-btn"
                 >
-                  Choose Files
+                  <span>Next</span>
+                  <span>→</span>
                 </button>
-              </div>
-
-              <div className="acp-gallery-thumbs">
-                {formState.galleryImages.map((imgUrl, idx) => (
-                  <img
-                    key={idx}
-                    src={imgUrl}
-                    alt={`Gallery ${idx + 1}`}
-                    className="acp-gallery-thumb"
-                  />
-                ))}
-                <div className="acp-gallery-more">+{formState.extraGalleryCount} More Photos</div>
-              </div>
+              ) : (
+                <button type="submit" className="anc-next-btn">
+                  <span>Save College</span>
+                </button>
+              )}
             </div>
-          </div>
-
-          <div className="acp-footer-actions">
-            <button type="button" onClick={handleReset} className="acp-cancel-btn">
-              Cancel
-            </button>
-            <button type="submit" className="acp-save-btn">
-              <span>💾 Save College</span>
-            </button>
-          </div>
-        </div>
-      </div>
-    </form>
+          )}
+      </form>
+    </div>
   );
 }

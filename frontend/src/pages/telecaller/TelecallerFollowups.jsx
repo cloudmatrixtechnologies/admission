@@ -2,13 +2,13 @@ import React, { useState } from 'react';
 import './TelecallerFollowups.css';
 
 const INITIAL_FOLLOWUPS = [
-  { id: 'FU-301', leadId: 'AP-1001', studentName: 'Arun Kumar', mobile: '9876543210', scheduledTime: 'Today, 10:30 AM', timeSlot: 'Morning', notes: 'Need fee concession details for B.E CSE; father requested evening callback', status: 'Pending' },
-  { id: 'FU-302', leadId: 'AP-1004', studentName: 'Kavya M', mobile: '9876501234', scheduledTime: 'Today, 11:45 AM', timeSlot: 'Morning', notes: 'Parent consultation discussion regarding AI & DS cutoff criteria', status: 'Completed' },
-  { id: 'FU-303', leadId: 'AP-1006', studentName: 'Divya S', mobile: '9567812345', scheduledTime: 'Today, 01:15 PM', timeSlot: 'Afternoon', notes: 'B.Sc CS scholarship percentage verified; requested PDF brochure', status: 'Completed' },
+  { id: 'FU-301', leadId: 'AP-1001', studentName: 'Arun Kumar', mobile: '9876543210', scheduledTime: 'Today, 10:30 AM', timeSlot: 'Morning', notes: 'Need fee concession details for B.E CSE; ', status: 'Pending' },
+  { id: 'FU-302', leadId: 'AP-1004', studentName: 'Kavya M', mobile: '9876501234', scheduledTime: 'Today, 11:45 AM', timeSlot: 'Morning', notes: 'Parent consultation discussion regardi', status: 'Completed' },
+  { id: 'FU-303', leadId: 'AP-1006', studentName: 'Divya S', mobile: '9567812345', scheduledTime: 'Today, 01:15 PM', timeSlot: 'Afternoon', notes: 'B.Sc CS scholarship percentage verified; ', status: 'Completed' },
   { id: 'FU-304', leadId: 'AP-1008', studentName: 'Hari Prasath', mobile: '9156784321', scheduledTime: 'Today, 02:30 PM', timeSlot: 'Afternoon', notes: 'Seat reservation confirmation call for B.Tech IT', status: 'Pending' },
   { id: 'FU-305', leadId: 'AP-1009', studentName: 'Keerthana S', mobile: '9443218765', scheduledTime: 'Today, 04:00 PM', timeSlot: 'Evening', notes: 'Hostel accommodation and bus route clarity requested', status: 'Pending' },
-  { id: 'FU-306', leadId: 'AP-1011', studentName: 'Surya R', mobile: '9123451122', scheduledTime: 'Yesterday, 04:30 PM', timeSlot: 'Evening', notes: 'Ringing not answered; reschedule needed urgently', status: 'Overdue' },
-  { id: 'FU-307', leadId: 'AP-1012', studentName: 'Sneha P', mobile: '9988776655', scheduledTime: 'Yesterday, 05:00 PM', timeSlot: 'Evening', notes: 'Comparing with Anna University affiliated colleges', status: 'Overdue' },
+  { id: 'FU-306', leadId: 'AP-1011', studentName: 'Surya R', mobile: '9123451122', scheduledTime: 'Yesterday, 04:30 PM', timeSlot: 'Evening', notes: 'Ringing not answered; reschedule ', status: 'Overdue' },
+  { id: 'FU-307', leadId: 'AP-1012', studentName: 'Sneha P', mobile: '9988776655', scheduledTime: 'Yesterday, 05:00 PM', timeSlot: 'Evening', notes: 'Comparing with Anna University affiliated ', status: 'Overdue' },
 ];
 
 export default function TelecallerFollowups() {

@@ -1,14 +1,15 @@
-/* Telecaller Activity Page Styling */
 .ta-container {
   display: flex;
   flex-direction: column;
   gap: 22px;
   width: 100%;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  color: #1e293b;
   box-sizing: border-box;
 }
 
 .ta-title {
-  font-size: 24px;
+  font-size: 30px;
   font-weight: 900;
   color: #0f172a;
   letter-spacing: -0.4px;
@@ -16,22 +17,28 @@
 }
 
 .ta-breadcrumb {
-  font-size: 12px;
+  font-size: 13.5px;
   font-weight: 600;
   color: #94a3b8;
-  margin: 4px 0 0 0;
+  margin: 5px 0 0 0;
 }
 
-/* 4 Metrics Cards */
+/* 4 Metrics Grid */
 .ta-metrics-grid {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
   gap: 18px;
 }
 
-@media (max-width: 1024px) {
+@media (max-width: 1100px) {
   .ta-metrics-grid {
     grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (max-width: 580px) {
+  .ta-metrics-grid {
+    grid-template-columns: 1fr;
   }
 }
 
@@ -39,34 +46,57 @@
   background-color: #ffffff;
   border: 1px solid #e2e8f0;
   border-radius: 18px;
-  padding: 20px;
+  padding: 22px 24px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   box-shadow: 0 4px 15px rgba(0, 0, 0, 0.02);
+  box-sizing: border-box;
 }
 
 .ta-metric-label {
-  font-size: 12px;
+  font-size: 13.5px;
   font-weight: 700;
-  color: #64748b;
+  color: #850c34;
   margin: 0;
 }
 
 .ta-metric-val {
-  font-size: 28px;
+  font-size: 34px;
   font-weight: 900;
   color: #0f172a;
-  margin: 4px 0 0 0;
+  margin: 6px 0 0 0;
+  line-height: 1.05;
 }
 
 .ta-metric-icon {
-  width: 46px;
-  height: 46px;
-  border-radius: 50%;
+  width: 50px;
+  height: 50px;
+  border-radius: 14px;
   display: flex;
   align-items: center;
   justify-content: center;
+  flex-shrink: 0;
+}
+
+.ta-metric-icon.icon-blue {
+  background-color: #eff6ff;
+  color: #0066ff;
+}
+
+.ta-metric-icon.icon-sky {
+  background-color: #f0f9ff;
+  color: #0284c7;
+}
+
+.ta-metric-icon.icon-green {
+  background-color: #ecfdf5;
+  color: #10b981;
+}
+
+.ta-metric-icon.icon-amber {
+  background-color: #fffbeb;
+  color: #f59e0b;
 }
 
 /* Filter Bar */
@@ -74,41 +104,75 @@
   background-color: #ffffff;
   border: 1px solid #e2e8f0;
   border-radius: 16px;
-  padding: 14px 20px;
+  padding: 15px 18px;
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
   justify-content: space-between;
   gap: 14px;
+  align-items: center;
   box-shadow: 0 4px 15px rgba(0, 0, 0, 0.02);
+  box-sizing: border-box;
 }
 
 .ta-filter-left {
   display: flex;
   flex-wrap: wrap;
+  gap: 14px;
   align-items: center;
-  gap: 18px;
+  flex: 1;
 }
 
 .ta-filter-group {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
 }
 
 .ta-filter-label {
-  font-size: 12px;
+  font-size: 13.5px;
   font-weight: 700;
   color: #64748b;
+  white-space: nowrap;
+}
+
+.ta-search-box {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-width: 195px;
+}
+
+.ta-search-icon {
+  position: absolute;
+  left: 12px;
+  color: #94a3b8;
+  pointer-events: none;
+}
+
+.ta-search-input {
+  width: 100%;
+  padding: 9px 12px 9px 36px;
+  border: 1.5px solid #e2e8f0;
+  border-radius: 11px;
+  font-size: 13.5px;
+  font-weight: 500;
+  color: #1e293b;
+  background-color: #ffffff;
+  outline: none;
+  box-sizing: border-box;
+}
+
+.ta-search-input:focus {
+  border-color: #0066ff;
 }
 
 .ta-select {
-  padding: 8px 14px;
+  padding: 9px 14px;
   border: 1.5px solid #e2e8f0;
-  border-radius: 12px;
-  font-size: 12px;
-  font-weight: 700;
-  color: #1e293b;
+  border-radius: 11px;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: #334155;
   background-color: #ffffff;
   outline: none;
   cursor: pointer;
@@ -118,30 +182,29 @@
   border-color: #0066ff;
 }
 
-/* Date Picker Button & Calendar Popover */
+/* Date Picker & Calendar Popover */
 .ta-date-wrapper {
   position: relative;
-  display: inline-block;
 }
 
 .ta-date-btn {
-  display: flex;
+  display: inline-flex;
   align-items: center;
   gap: 8px;
-  padding: 8px 14px;
+  padding: 9px 14px;
   border: 1.5px solid #e2e8f0;
-  border-radius: 12px;
-  font-size: 12px;
-  font-weight: 700;
-  color: #1e293b;
+  border-radius: 11px;
   background-color: #ffffff;
+  color: #475569;
+  font-size: 13.5px;
+  font-weight: 700;
   cursor: pointer;
-  transition: all 0.15s ease;
+  white-space: nowrap;
 }
 
 .ta-date-btn:hover {
-  border-color: #0066ff;
   background-color: #f8fafc;
+  border-color: #cbd5e1;
 }
 
 .ta-date-btn.active {
@@ -150,65 +213,47 @@
   color: #0066ff;
 }
 
-/* Calendar Popup Box */
 .ta-calendar-popover {
   position: absolute;
-  top: calc(100% + 10px);
+  top: calc(100% + 8px);
   left: 0;
-  width: 280px;
+  width: 286px;
   background-color: #ffffff;
   border: 1px solid #e2e8f0;
   border-radius: 16px;
   padding: 14px;
   box-shadow: 0 14px 32px rgba(15, 23, 42, 0.14);
-  z-index: 100;
+  z-index: 60;
   box-sizing: border-box;
-  animation: taCalFadeIn 0.15s ease-out;
-}
-
-@keyframes taCalFadeIn {
-  from {
-    opacity: 0;
-    transform: translateY(-6px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
 }
 
 .ta-cal-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 12px;
-}
-
-.ta-cal-month-title {
-  font-size: 13px;
-  font-weight: 800;
-  color: #0f172a;
+  margin-bottom: 10px;
 }
 
 .ta-cal-nav-btn {
-  width: 28px;
-  height: 28px;
+  width: 30px;
+  height: 30px;
   border-radius: 8px;
   border: 1px solid #e2e8f0;
   background-color: #ffffff;
   color: #334155;
   font-size: 16px;
   font-weight: 700;
-  line-height: 1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
   cursor: pointer;
 }
 
 .ta-cal-nav-btn:hover {
   background-color: #f1f5f9;
-  color: #0066ff;
+}
+
+.ta-cal-month-title {
+  font-size: 14px;
+  font-weight: 800;
+  color: #0f172a;
 }
 
 .ta-cal-weekdays {
@@ -219,16 +264,17 @@
 }
 
 .ta-cal-weekday {
-  font-size: 10px;
-  font-weight: 800;
+  font-size: 12px;
+  font-weight: 700;
   color: #94a3b8;
-  text-transform: uppercase;
+  padding: 4px 0;
 }
 
 .ta-cal-grid {
   display: grid;
   grid-template-columns: repeat(7, 1fr);
-  gap: 4px;
+  gap: 3px;
+  text-align: center;
 }
 
 .ta-cal-empty {
@@ -240,14 +286,10 @@
   border: none;
   border-radius: 8px;
   background-color: transparent;
-  color: #1e293b;
-  font-size: 12px;
-  font-weight: 700;
+  color: #334155;
+  font-size: 13px;
+  font-weight: 600;
   cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  transition: all 0.12s ease;
 }
 
 .ta-cal-day:hover {
@@ -256,17 +298,16 @@
 }
 
 .ta-cal-day.today {
-  border: 1.5px solid #bfdbfe;
-  color: #0066ff;
+  border: 1px solid #93c5fd;
+  font-weight: 700;
 }
 
 .ta-cal-day.selected {
   background-color: #0066ff;
   color: #ffffff;
-  box-shadow: 0 3px 8px rgba(0, 102, 255, 0.3);
+  font-weight: 800;
 }
 
-/* Calendar Footer with Apply Button */
 .ta-cal-footer {
   display: flex;
   align-items: center;
@@ -278,58 +319,37 @@
 
 .ta-cal-footer-left {
   display: flex;
-  align-items: center;
   gap: 6px;
 }
 
-.ta-cal-today-btn {
-  padding: 5px 10px;
-  border: none;
-  background-color: #eff6ff;
-  color: #0066ff;
-  border-radius: 8px;
-  font-size: 11px;
-  font-weight: 800;
-  cursor: pointer;
-}
-
-.ta-cal-today-btn:hover {
-  background-color: #dbeafe;
-}
-
+.ta-cal-today-btn,
 .ta-cal-clear-btn {
-  padding: 5px 9px;
+  padding: 6px 10px;
+  border-radius: 8px;
   border: 1px solid #e2e8f0;
   background-color: #ffffff;
-  color: #64748b;
-  border-radius: 8px;
-  font-size: 11px;
+  color: #475569;
+  font-size: 12px;
   font-weight: 700;
   cursor: pointer;
 }
 
-.ta-cal-clear-btn:hover {
-  background-color: #f8fafc;
-  color: #0f172a;
-}
-
 .ta-cal-apply-btn {
   padding: 6px 14px;
+  border-radius: 8px;
   border: none;
   background-color: #0066ff;
   color: #ffffff;
-  border-radius: 8px;
-  font-size: 11px;
-  font-weight: 800;
+  font-size: 12.5px;
+  font-weight: 700;
   cursor: pointer;
-  box-shadow: 0 3px 8px rgba(0, 102, 255, 0.25);
 }
 
 .ta-cal-apply-btn:hover {
   background-color: #0052cc;
 }
 
-/* Main Filter Bar Apply & Reset Buttons */
+/* Filter Action Buttons */
 .ta-filter-actions {
   display: flex;
   align-items: center;
@@ -337,16 +357,15 @@
 }
 
 .ta-apply-btn {
-  padding: 8px 20px;
+  padding: 9px 18px;
+  border-radius: 11px;
+  border: none;
   background-color: #0066ff;
   color: #ffffff;
-  border: none;
-  border-radius: 12px;
-  font-size: 12px;
+  font-size: 13.5px;
   font-weight: 700;
   cursor: pointer;
-  box-shadow: 0 4px 12px rgba(0, 102, 255, 0.22);
-  transition: background-color 0.15s ease;
+  box-shadow: 0 3px 10px rgba(0, 102, 255, 0.22);
 }
 
 .ta-apply-btn:hover {
@@ -354,19 +373,18 @@
 }
 
 .ta-reset-btn {
-  padding: 8px 18px;
+  padding: 9px 16px;
+  border-radius: 11px;
+  border: 1.5px solid #e2e8f0;
   background-color: #ffffff;
   color: #475569;
-  border: 1.5px solid #e2e8f0;
-  border-radius: 12px;
-  font-size: 12px;
+  font-size: 13.5px;
   font-weight: 700;
   cursor: pointer;
 }
 
 .ta-reset-btn:hover {
   background-color: #f8fafc;
-  color: #0f172a;
 }
 
 /* Table Card */
@@ -376,16 +394,17 @@
   border-radius: 20px;
   box-shadow: 0 4px 15px rgba(0, 0, 0, 0.02);
   overflow: hidden;
-  display: flex;
-  flex-direction: column;
+  width: 100%;
 }
 
 .ta-table-header {
   padding: 18px 22px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
   border-bottom: 1px solid #f1f5f9;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
 }
 
 .ta-table-title-wrap {
@@ -395,36 +414,42 @@
 }
 
 .ta-table-title {
-  font-size: 15px;
+  font-size: 18px;
   font-weight: 800;
   color: #0f172a;
   margin: 0;
 }
 
 .ta-export-btn {
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 7px 14px;
-  background-color: #ffffff;
-  border: 1.5px solid #e2e8f0;
+  gap: 7px;
+  padding: 8px 15px;
   border-radius: 10px;
-  font-size: 12px;
-  font-weight: 700;
+  border: 1.5px solid #dbeafe;
+  background-color: #eff6ff;
   color: #0066ff;
+  font-size: 13px;
+  font-weight: 700;
   cursor: pointer;
 }
 
 .ta-export-btn:hover {
-  background-color: #eff6ff;
-  border-color: #bfdbfe;
+  background-color: #dbeafe;
+}
+
+.ta-table-scroll {
+  width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
 }
 
 .ta-table {
   width: 100%;
+  min-width: 880px;
   border-collapse: collapse;
   text-align: left;
-  font-size: 12px;
+  font-size: 14px;
 }
 
 .ta-table thead {
@@ -434,68 +459,190 @@
 
 .ta-table th {
   padding: 14px 18px;
-  font-size: 11px;
+  font-size: 12.5px;
   font-weight: 800;
   color: #64748b;
-  letter-spacing: 0.4px;
+  letter-spacing: 0.35px;
+  white-space: nowrap;
+}
+
+.ta-table tbody tr {
+  border-bottom: 1px solid #f1f5f9;
+  transition: background-color 0.15s ease;
+}
+
+.ta-table tbody tr:hover {
+  background-color: #f8fafc;
 }
 
 .ta-table td {
-  padding: 13px 18px;
-  border-bottom: 1px solid #f1f5f9;
+  padding: 14px 18px;
+  font-size: 14px;
   color: #334155;
-  font-weight: 600;
+  vertical-align: middle;
+  white-space: nowrap;
 }
 
-/* Empty State Box */
+.ta-td-name {
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.ta-loading-cell {
+  text-align: center;
+  padding: 26px;
+  font-size: 14px;
+  color: #64748b;
+}
+
+/* Status Badge */
+.ta-status-badge {
+  display: inline-block;
+  padding: 5px 13px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.ta-status-badge.active {
+  background-color: #dcfce7;
+  color: #15803d;
+  border: 1px solid #bbf7d0;
+}
+
+.ta-status-badge.inactive {
+  background-color: #fee2e2;
+  color: #dc2626;
+  border: 1px solid #fecaca;
+}
+
+/* View Button */
+.ta-view-btn {
+  padding: 6px 15px;
+  border-radius: 9px;
+  border: 1.5px solid #dbeafe;
+  background-color: #eff6ff;
+  color: #0066ff;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.16s ease;
+}
+
+.ta-view-btn:hover {
+  background-color: #0066ff;
+  border-color: #0066ff;
+  color: #ffffff;
+}
+
+/* Empty State */
 .ta-empty-box {
-  padding: 56px 20px;
+  padding: 54px 20px;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   text-align: center;
-  gap: 12px;
+  gap: 10px;
 }
 
 .ta-empty-circle {
-  width: 52px;
-  height: 52px;
+  width: 50px;
+  height: 50px;
   border-radius: 50%;
   background-color: #eff6ff;
+  color: #0066ff;
   display: flex;
   align-items: center;
   justify-content: center;
-  color: #0066ff;
 }
 
 .ta-empty-title {
-  font-size: 14px;
+  font-size: 15px;
   font-weight: 800;
-  color: #1e293b;
+  color: #0f172a;
   margin: 0;
 }
-/* ================= HORIZONTAL SCROLL FOR TELECALLER ACTIVITY TABLE ================= */
-.ta-table-card {
-  width: 100% !important;
-  overflow: hidden !important;
+
+/* Modal */
+.ta-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background-color: rgba(15, 23, 42, 0.45);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  z-index: 2000;
 }
 
-.ta-table-scroll {
-  width: 100% !important;
-  overflow-x: auto !important;
-  -webkit-overflow-scrolling: touch;
-  display: block !important;
+.ta-modal-card {
+  width: 100%;
+  max-width: 460px;
+  background-color: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 18px;
+  padding: 22px 24px;
+  box-shadow: 0 20px 45px rgba(15, 23, 42, 0.2);
+  box-sizing: border-box;
 }
 
-.ta-table {
-  width: 100% !important;
-  min-width: 900px !important;
-  table-layout: auto !important;
-  border-collapse: collapse;
+.ta-modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: 12px;
+  border-bottom: 1px solid #f1f5f9;
+  margin-bottom: 12px;
 }
 
-.ta-table th,
-.ta-table td {
-  white-space: nowrap !important;
+.ta-modal-title {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 800;
+  color: #0f172a;
+}
+
+.ta-modal-close-x {
+  border: none;
+  background: #f1f5f9;
+  color: #334155;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  font-size: 13.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.ta-modal-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 10px 0;
+  border-bottom: 1px solid #f1f5f9;
+  font-size: 13.5px;
+  color: #64748b;
+}
+
+.ta-modal-row strong {
+  color: #0f172a;
+}
+
+.ta-modal-btn {
+  margin-top: 16px;
+  width: 100%;
+  padding: 10px 14px;
+  border: none;
+  border-radius: 10px;
+  background-color: #0066ff;
+  color: #ffffff;
+  font-size: 13.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.ta-modal-btn:hover {
+  background-color: #0052cc;
 }

@@ -1,14 +1,15 @@
 .asl-container {
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: 22px;
   width: 100%;
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  color: #1e293b;
   box-sizing: border-box;
 }
 
 .asl-title {
-  font-size: 24px;
+  font-size: 30px;
   font-weight: 900;
   color: #0f172a;
   letter-spacing: -0.4px;
@@ -16,20 +17,20 @@
 }
 
 .asl-breadcrumb {
-  font-size: 12px;
+  font-size: 15px;
   font-weight: 600;
   color: #94a3b8;
-  margin: 4px 0 0 0;
+  margin: 5px 0 0 0;
 }
 
-/* 3 Quick Stat Cards */
+/* 3 Metric Cards */
 .asl-stats-grid {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: 18px;
 }
 
-@media (max-width: 900px) {
+@media (max-width: 960px) {
   .asl-stats-grid {
     grid-template-columns: 1fr;
   }
@@ -39,95 +40,166 @@
   background-color: #ffffff;
   border: 1px solid #e2e8f0;
   border-radius: 18px;
-  padding: 18px 24px;
+  padding: 22px 24px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   box-shadow: 0 4px 15px rgba(0, 0, 0, 0.02);
+  box-sizing: border-box;
 }
 
 .asl-stat-label {
-  font-size: 12px;
+  font-size: 13.5px;
   font-weight: 700;
-  color: #64748b;
+  color: #96174c;
   margin: 0;
 }
 
 .asl-stat-val {
-  font-size: 28px;
+  font-size: 34px;
   font-weight: 900;
-  color: #0f172a;
-  margin: 4px 0 0 0;
-  line-height: 1.1;
+  margin: 6px 0 0 0;
+  line-height: 1.05;
+}
+
+.asl-stat-val.val-red {
+  color: #ef4444;
+}
+
+.asl-stat-val.val-green {
+  color: #10b981;
+}
+
+.asl-stat-val.val-blue {
+  color: #0066ff;
 }
 
 .asl-stat-icon {
-  width: 44px;
-  height: 44px;
-  border-radius: 50%;
+  width: 50px;
+  height: 50px;
+  border-radius: 14px;
   display: flex;
   align-items: center;
   justify-content: center;
+  flex-shrink: 0;
 }
 
-/* Allocation Action Header Card */
+.asl-stat-icon.icon-red {
+  background-color: #fef2f2;
+  color: #ef4444;
+}
+
+.asl-stat-icon.icon-green {
+  background-color: #ecfdf5;
+  color: #10b981;
+}
+
+.asl-stat-icon.icon-blue {
+  background-color: #eff6ff;
+  color: #0066ff;
+}
+
+/* Bulk Action Bar */
 .asl-assign-bar {
   background-color: #ffffff;
-  border: 1.5px solid #bfdbfe;
-  border-radius: 18px;
-  padding: 16px 24px;
+  border: 1px solid #e2e8f0;
+  border-radius: 16px;
+  padding: 16px 20px;
   display: flex;
-  justify-content: space-between;
   align-items: center;
+  justify-content: space-between;
   flex-wrap: wrap;
-  gap: 16px;
-  box-shadow: 0 4px 20px rgba(0, 102, 255, 0.05);
+  gap: 14px;
+  box-shadow: 0 4px 15px rgba(0, 0, 0, 0.02);
+  box-sizing: border-box;
+}
+
+.asl-assign-info {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.asl-assign-icon-circle {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background-color: #eff6ff;
+  color: #0066ff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.asl-selected-heading {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 800;
+  color: #0f172a;
+}
+
+.asl-selected-count {
+  color: #0066ff;
+  font-size: 16px;
+  font-weight: 900;
+}
+
+.asl-selected-sub {
+  margin: 3px 0 0 0;
+  font-size: 13px;
+  color: #6387b9;
 }
 
 .asl-assign-controls {
   display: flex;
   align-items: center;
-  gap: 14px;
   flex-wrap: wrap;
+  gap: 12px;
 }
 
 .asl-select-telecaller {
-  padding: 10px 16px;
-  border: 1.5px solid #0066ff;
-  border-radius: 12px;
-  font-size: 13px;
+  height: 40px;
+  min-width: 240px;
+  padding: 0 14px;
+  border: 1.5px solid #e2e8f0;
+  border-radius: 11px;
+  font-size: 13.5px;
   font-weight: 700;
   color: #0f172a;
   background-color: #ffffff;
   outline: none;
   cursor: pointer;
-  min-width: 220px;
+}
+
+.asl-select-telecaller:focus {
+  border-color: #0066ff;
 }
 
 .asl-btn-submit {
-  padding: 10px 22px;
+  height: 40px;
+  padding: 0 18px;
+  border-radius: 11px;
+  border: none;
   background-color: #0066ff;
   color: #ffffff;
-  border: none;
-  border-radius: 12px;
-  font-size: 13px;
-  font-weight: 800;
+  font-size: 13.5px;
+  font-weight: 700;
   display: inline-flex;
   align-items: center;
   gap: 8px;
   cursor: pointer;
-  box-shadow: 0 4px 14px rgba(0, 102, 255, 0.25);
-  transition: all 0.15s ease;
+  box-shadow: 0 4px 12px rgba(0, 102, 255, 0.22);
+}
+
+.asl-btn-submit:hover:not(:disabled) {
+  background-color: #0052cc;
 }
 
 .asl-btn-submit:disabled {
-  background-color: #94a3b8;
+  opacity: 0.5;
   cursor: not-allowed;
   box-shadow: none;
-}
-
-.asl-btn-submit:not(:disabled):hover {
-  background-color: #0052cc;
 }
 
 /* Filter Card */
@@ -135,17 +207,18 @@
   background-color: #ffffff;
   border: 1px solid #e2e8f0;
   border-radius: 16px;
-  padding: 12px 18px;
+  padding: 14px 18px;
   display: flex;
   flex-wrap: wrap;
   gap: 12px;
   align-items: center;
   box-shadow: 0 4px 15px rgba(0, 0, 0, 0.02);
+  box-sizing: border-box;
 }
 
 .asl-search-box {
   flex: 1;
-  min-width: 240px;
+  min-width: 230px;
   position: relative;
   display: flex;
   align-items: center;
@@ -153,19 +226,21 @@
 
 .asl-search-icon {
   position: absolute;
-  left: 12px;
+  left: 13px;
   color: #94a3b8;
   pointer-events: none;
 }
 
 .asl-search-input {
   width: 100%;
-  padding: 9px 12px 9px 36px;
+  height: 40px;
+  padding: 0 14px 0 38px;
   border: 1.5px solid #e2e8f0;
-  border-radius: 12px;
-  font-size: 12px;
-  outline: none;
+  border-radius: 11px;
+  font-size: 13.5px;
   color: #1e293b;
+  background-color: #ffffff;
+  outline: none;
   box-sizing: border-box;
 }
 
@@ -174,33 +249,60 @@
 }
 
 .asl-select {
-  padding: 9px 14px;
+  height: 40px;
+  padding: 0 14px;
   border: 1.5px solid #e2e8f0;
-  border-radius: 12px;
-  font-size: 12px;
+  border-radius: 11px;
+  font-size: 13.5px;
   font-weight: 600;
-  color: #475569;
+  color: #334155;
   background-color: #ffffff;
   outline: none;
   cursor: pointer;
 }
 
-/* Table Card */
+.asl-select:focus {
+  border-color: #0066ff;
+}
+
+.asl-reset-btn {
+  height: 40px;
+  padding: 0 16px;
+  border: 1.5px solid #e2e8f0;
+  background-color: #ffffff;
+  border-radius: 11px;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: #475569;
+  cursor: pointer;
+}
+
+.asl-reset-btn:hover {
+  background-color: #f8fafc;
+}
+
+/* Table Card & Scroll */
 .asl-table-card {
   background-color: #ffffff;
   border: 1px solid #e2e8f0;
   border-radius: 20px;
   box-shadow: 0 4px 15px rgba(0, 0, 0, 0.02);
   overflow: hidden;
-  display: flex;
-  flex-direction: column;
+  width: 100%;
+}
+
+.asl-table-scroll {
+  width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
 }
 
 .asl-table {
   width: 100%;
+  min-width: 860px;
   border-collapse: collapse;
   text-align: left;
-  font-size: 12px;
+  font-size: 14px;
 }
 
 .asl-table thead {
@@ -210,35 +312,84 @@
 
 .asl-table th {
   padding: 14px 18px;
-  font-size: 11px;
+  font-size: 12.5px;
   font-weight: 800;
   color: #64748b;
-  letter-spacing: 0.5px;
+  letter-spacing: 0.35px;
+  white-space: nowrap;
 }
 
-.asl-table tbody tr {
-  border-bottom: 1px solid #f8fafc;
+.asl-th-check {
+  width: 44px;
+  padding-left: 22px !important;
+}
+
+.asl-table tbody tr.asl-tr {
+  border-bottom: 1px solid #f1f5f9;
   transition: background-color 0.15s ease;
 }
 
-.asl-table tbody tr:hover {
+.asl-table tbody tr.asl-tr:hover {
   background-color: #f8fafc;
 }
 
-.asl-table td {
-  padding: 13px 18px;
-  color: #334155;
-  vertical-align: middle;
+.asl-table tbody tr.asl-tr.selected {
+  background-color: #eff6ff;
 }
 
-/* Status Badges */
+.asl-table td {
+  padding: 14px 18px;
+  font-size: 14px;
+  color: #334155;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+
+.asl-td-check {
+  padding-left: 22px !important;
+}
+
+.asl-checkbox {
+  accent-color: #0066ff;
+  width: 16px;
+  height: 16px;
+  cursor: pointer;
+}
+
+.asl-td-id {
+  font-weight: 800;
+  color: #0f172a;
+}
+
+.asl-td-name {
+  font-weight: 700;
+  color: #1e293b;
+}
+
+.asl-td-muted {
+  color: #64748b;
+}
+
+.asl-td-course {
+  font-weight: 600;
+}
+
+.asl-tc-text.unassigned {
+  font-weight: 700;
+  color: #dc2626;
+}
+
+.asl-tc-text.assigned {
+  font-weight: 700;
+  color: #0066ff;
+}
+
 .asl-badge {
   display: inline-block;
-  padding: 4px 10px;
+  padding: 5px 13px;
   border-radius: 999px;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
-  line-height: 1;
 }
 
 .asl-badge.unassigned {
@@ -247,6 +398,25 @@
 }
 
 .asl-badge.assigned {
-  background-color: #ecfdf5;
-  color: #059669;
+  background-color: #dcfce7;
+  color: #15803d;
+}
+
+.asl-empty-cell {
+  text-align: center;
+  padding: 40px;
+  font-size: 14px;
+  color: #94a3b8;
+}
+
+/* Mobile Responsive */
+@media screen and (max-width: 768px) {
+  .asl-assign-controls,
+  .asl-select-telecaller,
+  .asl-btn-submit,
+  .asl-search-box,
+  .asl-select {
+    width: 100%;
+    min-width: 0;
+  }
 }

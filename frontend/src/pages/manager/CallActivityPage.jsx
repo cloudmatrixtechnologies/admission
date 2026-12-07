@@ -165,10 +165,14 @@ export default function CallActivityPage() {
 
   const getOutcomeClass = (outcome) => {
     switch (outcome) {
-      case 'Connected': return 'connected';
-      case 'Follow-up': return 'followup';
-      case 'Not Interested': return 'not-interested';
-      default: return 'busy';
+      case 'Connected':
+        return 'connected';
+      case 'Follow-up':
+        return 'followup';
+      case 'Not Interested':
+        return 'not-interested';
+      default:
+        return 'busy';
     }
   };
 
@@ -193,7 +197,7 @@ export default function CallActivityPage() {
       {/* Title & Breadcrumb */}
       <div>
         <h1 className="ca-title">Call Activity</h1>
-        <p className="ca-breadcrumb">Admission Panel / Manager Admin / Call Activity</p>
+        <p className="ca-breadcrumb">Admizan Panel / Manager Admin / Call Activity</p>
       </div>
 
       {/* 4 Stat Metrics */}
@@ -201,9 +205,9 @@ export default function CallActivityPage() {
         <div className="ca-metric-card">
           <div>
             <p className="ca-metric-label">Total Calls</p>
-            <h3 className="ca-metric-val" style={{ color: '#0066ff' }}>{totalCallsCount}</h3>
+            <h3 className="ca-metric-val val-blue">{totalCallsCount}</h3>
           </div>
-          <div className="ca-metric-icon" style={{ backgroundColor: '#eff6ff', color: '#0066ff' }}>
+          <div className="ca-metric-icon icon-blue">
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
               <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z" />
             </svg>
@@ -213,9 +217,9 @@ export default function CallActivityPage() {
         <div className="ca-metric-card">
           <div>
             <p className="ca-metric-label">Connected</p>
-            <h3 className="ca-metric-val" style={{ color: '#10b981' }}>{connectedCount}</h3>
+            <h3 className="ca-metric-val val-green">{connectedCount}</h3>
           </div>
-          <div className="ca-metric-icon" style={{ backgroundColor: '#ecfdf5', color: '#10b981' }}>
+          <div className="ca-metric-icon icon-green">
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
               <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" />
               <polyline points="22 4 12 14.01 9 11.01" />
@@ -226,9 +230,9 @@ export default function CallActivityPage() {
         <div className="ca-metric-card">
           <div>
             <p className="ca-metric-label">Follow-up Required</p>
-            <h3 className="ca-metric-val" style={{ color: '#f59e0b' }}>{followUpCount}</h3>
+            <h3 className="ca-metric-val val-amber">{followUpCount}</h3>
           </div>
-          <div className="ca-metric-icon" style={{ backgroundColor: '#fffbeb', color: '#f59e0b' }}>
+          <div className="ca-metric-icon icon-amber">
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
               <circle cx="12" cy="12" r="10" />
               <polyline points="12 6 12 12 16 14" />
@@ -239,9 +243,9 @@ export default function CallActivityPage() {
         <div className="ca-metric-card">
           <div>
             <p className="ca-metric-label">Not Interested</p>
-            <h3 className="ca-metric-val" style={{ color: '#ef4444' }}>{notInterestedCount}</h3>
+            <h3 className="ca-metric-val val-red">{notInterestedCount}</h3>
           </div>
-          <div className="ca-metric-icon" style={{ backgroundColor: '#fef2f2', color: '#ef4444' }}>
+          <div className="ca-metric-icon icon-red">
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
               <circle cx="12" cy="12" r="10" />
               <line x1="15" y1="9" x2="9" y2="15" />
@@ -441,7 +445,7 @@ export default function CallActivityPage() {
           <table className="ca-table">
             <thead>
               <tr>
-                <th style={{ paddingLeft: '24px' }}>Call ID</th>
+                <th className="ca-th-first">Call ID</th>
                 <th>Student Name</th>
                 <th>Lead ID</th>
                 <th>Mobile</th>
@@ -449,31 +453,31 @@ export default function CallActivityPage() {
                 <th>Duration</th>
                 <th>Outcome</th>
                 <th>Call Notes</th>
-                <th style={{ paddingRight: '24px' }}>Timestamp</th>
+                <th className="ca-th-last">Timestamp</th>
               </tr>
             </thead>
             <tbody>
               {filteredLogs.length > 0 ? (
                 filteredLogs.map((log) => (
-                  <tr key={log.id}>
-                    <td style={{ paddingLeft: '24px', fontWeight: 800, color: '#0f172a' }}>{log.id}</td>
-                    <td style={{ fontWeight: 700, color: '#0f172a' }}>{log.studentName}</td>
-                    <td style={{ color: '#64748b', fontWeight: 700 }}>{log.leadId}</td>
-                    <td style={{ fontFamily: 'monospace' }}>{log.mobile}</td>
-                    <td style={{ color: '#0066ff', fontWeight: 700 }}>{log.telecaller}</td>
-                    <td style={{ color: '#334155', fontWeight: 700 }}>{log.duration}</td>
-                    <td>
+                  <tr key={log.id} className="ca-tr">
+                    <td className="ca-td ca-td-first ca-td-id">{log.id}</td>
+                    <td className="ca-td ca-td-name">{log.studentName}</td>
+                    <td className="ca-td ca-td-lead">{log.leadId}</td>
+                    <td className="ca-td ca-td-mono">{log.mobile}</td>
+                    <td className="ca-td ca-td-tc">{log.telecaller}</td>
+                    <td className="ca-td ca-td-duration">{log.duration}</td>
+                    <td className="ca-td">
                       <span className={`ca-badge ${getOutcomeClass(log.outcome)}`}>
                         {log.outcome}
                       </span>
                     </td>
-                    <td style={{ color: '#475569', maxWidth: '280px', whiteSpace: 'normal' }}>{log.notes}</td>
-                    <td style={{ color: '#64748b', paddingRight: '24px' }}>{log.timestamp}</td>
+                    <td className="ca-td ca-td-notes">{log.notes}</td>
+                    <td className="ca-td ca-td-last ca-td-time">{log.timestamp}</td>
                   </tr>
                 ))
               ) : (
                 <tr>
-                  <td colSpan="9" style={{ textAlign: 'center', padding: '44px', color: '#94a3b8', fontWeight: 600 }}>
+                  <td colSpan="9" className="ca-empty-cell">
                     {appliedFilters.date
                       ? `No call activity logs recorded on ${formatDisplayDate(appliedFilters.date)}.`
                       : 'No call activity logs found matching your filters.'}

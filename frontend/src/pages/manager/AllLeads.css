@@ -1,37 +1,44 @@
 .al-container {
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: 22px;
   width: 100%;
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  color: #1e293b;
   box-sizing: border-box;
 }
 
-.al-title {
-  font-size: 24px;
+.al-header-title {
+  font-size: 30px;
   font-weight: 900;
   color: #0f172a;
-  letter-spacing: -0.4px;
   margin: 0;
+  letter-spacing: -0.4px;
 }
 
-.al-breadcrumb {
-  font-size: 12px;
+.al-header-sub {
+  font-size: 13.5px;
   font-weight: 600;
   color: #94a3b8;
-  margin: 4px 0 0 0;
+  margin: 5px 0 0 0;
 }
 
-/* 4 Metrics Grid */
+/* 4 Metric Cards */
 .al-metrics-grid {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
   gap: 18px;
 }
 
-@media (max-width: 1024px) {
+@media (max-width: 1100px) {
   .al-metrics-grid {
     grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (max-width: 580px) {
+  .al-metrics-grid {
+    grid-template-columns: 1fr;
   }
 }
 
@@ -39,48 +46,86 @@
   background-color: #ffffff;
   border: 1px solid #e2e8f0;
   border-radius: 18px;
-  padding: 20px 24px;
+  padding: 22px 24px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   box-shadow: 0 4px 15px rgba(0, 0, 0, 0.02);
+  box-sizing: border-box;
 }
 
 .al-metric-label {
-  font-size: 12px;
+  font-size: 13.5px;
   font-weight: 700;
-  color: #64748b;
+  color: #92093e;
   margin: 0;
 }
 
 .al-metric-val {
-  font-size: 30px;
+  font-size: 34px;
   font-weight: 900;
-  color: #0f172a;
-  margin: 4px 0 0 0;
-  line-height: 1.1;
+  margin: 6px 0 0 0;
+  line-height: 1.05;
+}
+
+.al-metric-val.metric-blue {
+  color: #0066ff;
+}
+
+.al-metric-val.metric-green {
+  color: #10b981;
+}
+
+.al-metric-val.metric-amber {
+  color: #f59e0b;
+}
+
+.al-metric-val.metric-purple {
+  color: #8b5cf6;
 }
 
 .al-metric-icon {
-  width: 48px;
-  height: 48px;
+  width: 50px;
+  height: 50px;
   border-radius: 50%;
   display: flex;
   align-items: center;
   justify-content: center;
+  flex-shrink: 0;
 }
 
-/* Filters Bar */
-.al-filter-card {
+.al-metric-icon.icon-blue {
+  background-color: #eff6ff;
+  color: #0066ff;
+}
+
+.al-metric-icon.icon-green {
+  background-color: #ecfdf5;
+  color: #10b981;
+}
+
+.al-metric-icon.icon-amber {
+  background-color: #fffbeb;
+  color: #f59e0b;
+}
+
+.al-metric-icon.icon-purple {
+  background-color: #f5f3ff;
+  color: #8b5cf6;
+}
+
+/* Filter Row */
+.al-filter-bar {
   background-color: #ffffff;
   border: 1px solid #e2e8f0;
   border-radius: 16px;
-  padding: 12px 18px;
+  padding: 14px 18px;
   display: flex;
   flex-wrap: wrap;
   gap: 12px;
   align-items: center;
   box-shadow: 0 4px 15px rgba(0, 0, 0, 0.02);
+  box-sizing: border-box;
 }
 
 .al-search-box {
@@ -93,19 +138,21 @@
 
 .al-search-icon {
   position: absolute;
-  left: 12px;
+  left: 13px;
   color: #94a3b8;
   pointer-events: none;
 }
 
 .al-search-input {
   width: 100%;
-  padding: 9px 12px 9px 36px;
+  height: 40px;
+  padding: 0 14px 0 38px;
   border: 1.5px solid #e2e8f0;
   border-radius: 12px;
-  font-size: 12px;
-  outline: none;
+  font-size: 13.5px;
   color: #1e293b;
+  background-color: #ffffff;
+  outline: none;
   box-sizing: border-box;
 }
 
@@ -114,58 +161,61 @@
 }
 
 .al-select {
-  padding: 9px 14px;
+  height: 40px;
+  padding: 0 14px;
   border: 1.5px solid #e2e8f0;
   border-radius: 12px;
-  font-size: 12px;
+  font-size: 13.5px;
   font-weight: 600;
   color: #475569;
   background-color: #ffffff;
   outline: none;
   cursor: pointer;
+  box-sizing: border-box;
 }
 
-.al-date-btn {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 9px 14px;
-  border: 1.5px solid #e2e8f0;
-  border-radius: 12px;
-  font-size: 12px;
-  font-weight: 600;
-  color: #475569;
-  background-color: #ffffff;
-  cursor: pointer;
+.al-select:focus {
+  border-color: #0066ff;
 }
 
-.al-btn-reset {
+.al-reset-btn {
+  height: 40px;
+  padding: 0 18px;
   background-color: #ffffff;
   color: #475569;
   border: 1.5px solid #e2e8f0;
   border-radius: 12px;
-  padding: 9px 16px;
-  font-size: 12px;
+  font-size: 13.5px;
   font-weight: 700;
   cursor: pointer;
 }
 
-/* Table Card */
+.al-reset-btn:hover {
+  background-color: #f8fafc;
+}
+
+/* Table Card & Scroll */
 .al-table-card {
   background-color: #ffffff;
   border: 1px solid #e2e8f0;
   border-radius: 20px;
   box-shadow: 0 4px 15px rgba(0, 0, 0, 0.02);
   overflow: hidden;
-  display: flex;
-  flex-direction: column;
+  width: 100%;
+}
+
+.al-table-scroll {
+  width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
 }
 
 .al-table {
   width: 100%;
+  min-width: 860px;
   border-collapse: collapse;
   text-align: left;
-  font-size: 12px;
+  font-size: 14px;
 }
 
 .al-table thead {
@@ -174,66 +224,105 @@
 }
 
 .al-table th {
-  padding: 14px 18px;
-  font-size: 11px;
+  padding: 15px 18px;
+  font-size: 12.5px;
   font-weight: 800;
   color: #64748b;
-  letter-spacing: 0.5px;
+  letter-spacing: 0.35px;
+  white-space: nowrap;
 }
 
-.al-table tbody tr {
-  border-bottom: 1px solid #f8fafc;
+.al-th-first {
+  padding-left: 24px !important;
+}
+
+.al-th-last {
+  text-align: right !important;
+  padding-right: 24px !important;
+}
+
+.al-tr {
+  border-bottom: 1px solid #f1f5f9;
   transition: background-color 0.15s ease;
 }
 
-.al-table tbody tr:hover {
+.al-tr:hover {
   background-color: #f8fafc;
 }
 
-.al-table td {
-  padding: 13px 18px;
+.al-td {
+  padding: 14px 18px;
+  font-size: 14px;
   color: #334155;
   vertical-align: middle;
+  white-space: nowrap;
 }
 
-/* Status Badges */
-.al-badge {
-  display: inline-block;
-  padding: 4px 10px;
-  border-radius: 999px;
-  font-size: 11px;
+.al-td-first {
+  padding-left: 24px !important;
+}
+
+.al-td-last {
+  text-align: right !important;
+  padding-right: 24px !important;
+}
+
+.al-td-bold {
+  font-weight: 800;
+  color: #0f172a;
+}
+
+.al-td-semi {
   font-weight: 700;
-  line-height: 1;
+  color: #1e293b;
 }
 
-.al-badge.pending {
-  background-color: #fef3c7;
-  color: #b45309;
+.al-td-muted {
+  color: #64748b;
 }
 
-.al-badge.accepted {
+.al-td-course {
+  font-weight: 600;
+  color: #334155;
+}
+
+/* Status Badge */
+.al-status-badge {
+  display: inline-block;
+  padding: 5px 13px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.al-status-badge.accepted {
   background-color: #dcfce7;
   color: #15803d;
 }
 
-.al-badge.rejected {
+.al-status-badge.rejected {
   background-color: #fee2e2;
   color: #b91c1c;
 }
 
-.al-badge.in-progress {
+.al-status-badge.in-progress {
   background-color: #dbeafe;
   color: #1d4ed8;
 }
 
-/* Action Button */
+.al-status-badge.pending {
+  background-color: #fef3c7;
+  color: #b45309;
+}
+
+/* View Button */
 .al-view-btn {
-  padding: 4px 12px;
-  border: 1px solid #bfdbfe;
+  padding: 6px 15px;
+  border: 1.5px solid #bfdbfe;
   background-color: #eff6ff;
   color: #0066ff;
   border-radius: 8px;
-  font-size: 11px;
+  font-size: 13px;
   font-weight: 700;
   cursor: pointer;
   transition: all 0.15s ease;
@@ -241,39 +330,52 @@
 
 .al-view-btn:hover {
   background-color: #0066ff;
-  color: #ffffff;
   border-color: #0066ff;
+  color: #ffffff;
 }
 
-/* Pagination Bar */
-.al-pagination {
+/* Pagination Footer */
+.al-pagination-footer {
   padding: 14px 24px;
   border-top: 1px solid #f1f5f9;
   display: flex;
   justify-content: space-between;
   align-items: center;
-  font-size: 12px;
+  flex-wrap: wrap;
+  gap: 12px;
+  font-size: 13px;
   font-weight: 600;
   color: #64748b;
 }
 
-.al-page-btn {
-  width: 28px;
-  height: 28px;
-  border-radius: 8px;
-  border: 1px solid #e2e8f0;
-  background: #ffffff;
-  color: #64748b;
-  font-weight: 700;
-  font-size: 12px;
-  cursor: pointer;
+.al-pagination-controls {
   display: flex;
   align-items: center;
-  justify-content: center;
+  gap: 6px;
+}
+
+.al-page-btn {
+  min-width: 32px;
+  height: 32px;
+  padding: 0 8px;
+  border-radius: 8px;
+  border: 1px solid #e2e8f0;
+  background-color: #ffffff;
+  color: #334155;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
 }
 
 .al-page-btn.active {
-  background: #0066ff;
+  border: none;
+  background-color: #0066ff;
   color: #ffffff;
-  border-color: #0066ff;
+  font-weight: 700;
+}
+
+.al-page-dots {
+  padding: 0 4px;
+  color: #94a3b8;
+  font-size: 13px;
 }
