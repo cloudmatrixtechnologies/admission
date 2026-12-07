@@ -1,4 +1,3 @@
-
 // src/App.jsx
 import { useState } from 'react';
 import { BrowserRouter as Router, Routes, Route, useNavigate } from 'react-router-dom';
@@ -14,8 +13,6 @@ import CollegeCoursesPage from './pages/CollegeCoursesPage';
 import WishlistPage from './pages/WishlistPage';
 import StudentSignInPage from './pages/auth/StudentSignInPage'; // <-- Added Student Sign-In Page
 
-
-
 // 2. Dhanush: Admin Auth Components
 import AdminLoginPage from './pages/auth/AdminLoginPage';
 import ForgotPasswordPage from './pages/auth/ForgotPasswordPage';
@@ -24,10 +21,8 @@ import ForgotPasswordPage from './pages/auth/ForgotPasswordPage';
 import SuperAdminDashboard from './pages/super-admin/SuperAdminDashboard';
 import ManagerDashboard from './pages/manager/ManagerDashboard';
 import TelecallerDashboard from './pages/telecaller/TelecallerDashboard';
-
-
-import CollegeAdminDashboard from './pages/college-admin/CollegeAdminDashboard'; // <--- College Admin Import
-
+import CollegeAdminDashboard from './pages/college-admin/CollegeAdminDashboard';
+import ConsultationDashboard from './pages/consultation/ConsultationDashboard';
 
 // ==========================================
 // Role Wrappers with Router Logout Handlers
@@ -52,6 +47,12 @@ function TelecallerWrapper() {
 function CollegeAdminWrapper() {
   const navigate = useNavigate();
   return <CollegeAdminDashboard onLogout={() => navigate('/login')} />; // <--- College Admin Wrapper
+}
+
+// Consultation Admin Logout Wrapper
+function ConsultationAdminWrapper() {
+  const navigate = useNavigate();
+  return <ConsultationDashboard onLogout={() => navigate('/login')} />;
 }
 
 export default function App() {
@@ -130,18 +131,19 @@ export default function App() {
             </div>
           }
         />
+
         <Route
-  path="/wishlist"
-  element={
-    <div className="app-shell">
-      <Navbar wishlistCount={wishlistCount} />
-      <main className="main-content">
-        <WishlistPage onWishlistUpdate={setWishlistCount} />
-      </main>
-      <Footer />
-    </div>
-  }
-/>
+          path="/wishlist"
+          element={
+            <div className="app-shell">
+              <Navbar wishlistCount={wishlistCount} />
+              <main className="main-content">
+                <WishlistPage onWishlistUpdate={setWishlistCount} />
+              </main>
+              <Footer />
+            </div>
+          }
+        />
 
         {/* ======================================================== */}
         {/* 2. Dhanush: Admin Authentication (Login & Recovery)      */}
@@ -175,6 +177,12 @@ export default function App() {
         {/* ======================================================== */}
         <Route path="/college-admin" element={<CollegeAdminWrapper />} />
         <Route path="/college-admin/dashboard" element={<CollegeAdminWrapper />} />
+
+        {/* ======================================================== */}
+        {/* 7. Dhanush: Consultation Admin Portal Routes             */}
+        {/* ======================================================== */}
+        <Route path="/consultation" element={<ConsultationAdminWrapper />} />
+        <Route path="/consultation/dashboard" element={<ConsultationAdminWrapper />} />
 
         {/* Fallback route */}
         <Route path="*" element={<AdminLoginPage />} />
