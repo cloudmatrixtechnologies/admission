@@ -1,5 +1,4 @@
 
-
 import mongoose from "mongoose";
 import College from "./collegeModel.mjs";
 
@@ -23,9 +22,29 @@ const allowedCollegeFields = [
   "galleryImages",
 ];
 
+const getSafeCollegeData = (collegeData = {}) => {
+  const safeData = {};
+
+  for (const field of allowedCollegeFields) {
+    if (Object.prototype.hasOwnProperty.call(collegeData, field)) {
+      safeData[field] = collegeData[field];
+    }
+  }
+
+  return safeData;
+};
+
+const validateCollegeId = (collegeId) => {
+  if (!mongoose.Types.ObjectId.isValid(collegeId)) {
+    throw new Error("Invalid college ID");
+  }
+};
+
 export const createCollege = async (collegeData, userId) => {
+  const safeData = getSafeCollegeData(collegeData);
+
   const college = await College.create({
-    ...collegeData,
+    ...safeData,
     collegeAdmin: userId,
     createdBy: userId,
     approvalStatus: "pending",
@@ -57,20 +76,21 @@ export const getPublishedColleges = async (filters = {}) => {
 
   return College.find(query)
     .select("-createdBy -collegeAdmin -approvedBy")
-    .sort({ createdAt: -1 });
+    .sort({ createdAt: -1 })
+    .lean();
 };
 
 export const getCollegeById = async (collegeId) => {
-  if (!mongoose.Types.ObjectId.isValid(collegeId)) {
-    throw new Error("Invalid college ID");
-  }
+  validateCollegeId(collegeId);
 
   const college = await College.findOne({
     _id: collegeId,
     approvalStatus: "approved",
     visibility: "published",
     status: "active",
-  }).select("-createdBy -collegeAdmin -approvedBy");
+  })
+    .select("-createdBy -collegeAdmin -approvedBy")
+    .lean();
 
   if (!college) {
     throw new Error("College not found");
@@ -82,7 +102,9 @@ export const getCollegeById = async (collegeId) => {
 export const getMyColleges = async (userId) => {
   return College.find({
     collegeAdmin: userId,
-  }).sort({ createdAt: -1 });
+  })
+    .sort({ createdAt: -1 })
+    .lean();
 };
 
 export const updateCollege = async (
@@ -90,27 +112,45 @@ export const updateCollege = async (
   userId,
   updateData
 ) => {
-  if (!mongoose.Types.ObjectId.isValid(collegeId)) {
-    throw new Error("Invalid college ID");
+  validateCollegeId(collegeId);
+
+  const safeUpdateData = getSafeCollegeData(updateData);
+
+  if (Object.keys(safeUpdateData).length === 0) {
+    throw new Error("No valid college fields provided");
   }
 
-  const safeUpdateData = {};
+  const existingCollege = await College.findOne({
+    _id: collegeId,
+    collegeAdmin: userId,
+    approvalStatus: { $in: ["pending", "rejected"] },
+  });
 
-  for (const field of allowedCollegeFields) {
-    if (Object.prototype.hasOwnProperty.call(updateData, field)) {
-      safeUpdateData[field] = updateData[field];
-    }
+  if (!existingCollege) {
+    throw new Error("College not found or cannot be updated");
+  }
+
+  const updateFields = {
+    ...safeUpdateData,
+  };
+
+  if (existingCollege.approvalStatus === "rejected") {
+    updateFields.approvalStatus = "pending";
+    updateFields.approvedBy = null;
+    updateFields.approvedAt = null;
+    updateFields.rejectionReason = null;
+    updateFields.visibility = "draft";
+    updateFields.submittedAt = new Date();
   }
 
   const college = await College.findOneAndUpdate(
     {
       _id: collegeId,
       collegeAdmin: userId,
-      approvalStatus: { $ne: "approved" },
+      approvalStatus: existingCollege.approvalStatus,
     },
     {
-      $set: safeUpdateData,
-      $setOnInsert: {},
+      $set: updateFields,
     },
     {
       new: true,
@@ -119,7 +159,7 @@ export const updateCollege = async (
   );
 
   if (!college) {
-    throw new Error("College not found or cannot be updated");
+    throw new Error("College update failed. Please try again");
   }
 
   return college;
@@ -128,15 +168,15 @@ export const updateCollege = async (
 export const getPendingCollegeRequests = async () => {
   return College.find({
     approvalStatus: "pending",
+    status: "active",
   })
-    .populate("collegeAdmin", "full_name mobile_number")
-    .sort({ submittedAt: 1 });
+    .populate("collegeAdmin", "fullName mobileNumber")
+    .sort({ submittedAt: 1 })
+    .lean();
 };
 
 export const approveCollege = async (collegeId, superAdminId) => {
-  if (!mongoose.Types.ObjectId.isValid(collegeId)) {
-    throw new Error("Invalid college ID");
-  }
+  validateCollegeId(collegeId);
 
   const college = await College.findOneAndUpdate(
     {
@@ -171,9 +211,7 @@ export const rejectCollege = async (
   superAdminId,
   rejectionReason
 ) => {
-  if (!mongoose.Types.ObjectId.isValid(collegeId)) {
-    throw new Error("Invalid college ID");
-  }
+  validateCollegeId(collegeId);
 
   if (
     typeof rejectionReason !== "string" ||
@@ -186,6 +224,7 @@ export const rejectCollege = async (
     {
       _id: collegeId,
       approvalStatus: "pending",
+      status: "active",
     },
     {
       $set: {
