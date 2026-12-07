@@ -13,7 +13,12 @@
   "license": "ISC",
   "type": "module",
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.1185.0",
+    "@aws-sdk/lib-storage": "^3.1185.0",
+    "@aws-sdk/s3-request-presigner": "^3.1185.0",
+    "@napi-rs/canvas": "^1.2.1",
     "bcryptjs": "^3.0.3",
+    "bullmq": "^6.7.12",
     "cloudinary": "^2.11.0",
     "cookie-parser": "^1.4.7",
     "cors": "^2.8.6",
@@ -26,6 +31,8 @@
     "libphonenumber-js": "^1.13.15",
     "mongoose": "^9.11.2",
     "multer": "^2.5.0",
+    "pdfjs-dist": "^6.5.438",
+    "sharp": "^0.35.6",
     "zod": "^4.6.7"
   },
   "devDependencies": {

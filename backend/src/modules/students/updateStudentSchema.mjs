@@ -20,23 +20,110 @@ function isValidPastDate(value) {
 }
 
 // Academic fields can be updated independently.
+
 const academicUpdateSchema = z
   .strictObject({
-    currentClass: z.string().trim().max(50).optional(),
-
-    board: z.string().trim().max(100).optional(),
-
-    passingYear: z
-      .number()
-      .int("Passing year must be a whole number.")
-      .min(1950, "Passing year cannot be earlier than 1950.")
-      .max(2100, "Passing year cannot be later than 2100.")
+    currentEducationLevel: z
+      .enum(["9th", "10th", "11th", "12th", "diploma", "iti"])
       .optional(),
 
-    marksPercentage: z
-      .number()
-      .min(0, "Marks percentage cannot be below 0.")
-      .max(100, "Marks percentage cannot exceed 100.")
+    board: z
+      .enum(["state_board", "cbse", "icse", "other"])
+      .optional(),
+
+    streamOrGroup: z
+      .string()
+      .trim()
+      .max(100)
+      .optional(),
+
+    marksDetails: z
+      .array(
+        z
+          .strictObject({
+            subjectName: z
+              .string()
+              .trim()
+              .min(1, "Subject name is required.")
+              .max(100),
+
+            marksObtained: z
+              .number()
+              .min(0, "Marks obtained cannot be negative."),
+
+            maximumMarks: z
+              .number()
+              .min(1, "Maximum marks must be at least 1."),
+            
+            percentage: z
+              .number()
+              .min(0)
+              .max(100)
+              .optional(),
+          })
+          .refine(
+            (data) => data.marksObtained <= data.maximumMarks,
+            {
+              message: "Marks obtained cannot exceed maximum marks.",
+              path: ["marksObtained"],
+            }
+          )
+      )
+      .optional(),
+
+    higherEducationPath: z
+      .enum(["polytechnic", "iti"])
+      .optional(),
+
+    courseName: z
+      .string()
+      .trim()
+      .max(150)
+      .optional(),
+
+    courseDuration: z
+      .string()
+      .trim()
+      .max(50)
+      .optional(),
+
+    semesterMarks: z
+      .array(
+        z
+          .strictObject({
+            semester: z
+              .number()
+              .int()
+              .min(1),
+
+            subjectName: z
+              .string()
+              .trim()
+              .min(1, "Subject name is required.")
+              .max(100),
+
+            marksObtained: z
+              .number()
+              .min(0),
+
+            maximumMarks: z
+              .number()
+              .min(1),
+
+            percentage: z
+              .number()
+              .min(0)
+              .max(100)
+              .optional(),
+          })
+          .refine(
+            (data) => data.marksObtained <= data.maximumMarks,
+            {
+              message: "Marks obtained cannot exceed maximum marks.",
+              path: ["marksObtained"],
+            }
+          )
+      )
       .optional(),
   })
   .refine(
