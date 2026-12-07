@@ -1,12 +1,16 @@
-// src/components/home/CollegeCard.jsx
-import React from 'react';
+import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
+import { createCollegeApplication } from '../../pages/StudentProfilePage';
+import WishlistAuthModal from '../auth/WishlistAuthModal';
 
 const DEFAULT_CAMPUS_IMAGE =
   'https://images.unsplash.com/photo-1562774053-701939374585?auto=format&fit=crop&w=800&q=80';
 
-export default function CollegeCard({ college = {}, onToggleWishlist }) {
-  // Resolves collegeId across both numbering schemes (e.g., col_arts_01 or col_003)
+export default function CollegeCard({
+  college = {},
+  selectedCourse = '',
+  onToggleWishlist,
+}) {
   const targetId =
     college.collegeId ||
     college.id ||
@@ -53,6 +57,52 @@ export default function CollegeCard({ college = {}, onToggleWishlist }) {
     ...(placementSupport ? [`🎯 ${placementSupport}`] : []),
   ].filter(Boolean);
 
+  const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
+  const [appliedPopupText, setAppliedPopupText] = useState('');
+
+  const submitApplicationNow = () => {
+    const courseLabel = selectedCourse || 'General Admission';
+    createCollegeApplication(college, courseLabel);
+    setAppliedPopupText(`Applied to ${collegeName} for ${courseLabel}.`);
+  };
+
+  const handleApplyClick = (e) => {
+    e.preventDefault();
+
+    const isSignedInOrRegistered = Boolean(
+      localStorage.getItem('auth_token') ||
+        localStorage.getItem('token') ||
+        localStorage.getItem('admizan_student_session')
+    );
+
+    if (!isSignedInOrRegistered) {
+      setIsAuthModalOpen(true);
+      return;
+    }
+
+    submitApplicationNow();
+  };
+
+  const handleAuthComplete = ({ registrationResponse, studentSummary }) => {
+    try {
+      localStorage.setItem(
+        'admizan_student_session',
+        JSON.stringify({
+          isRegistered: true,
+          fullName: studentSummary?.fullName || 'Student',
+          accountType: registrationResponse?.accountType || 'parentOnly',
+          registeredAt: new Date().toISOString(),
+        })
+      );
+      window.dispatchEvent(new Event('admizan-session-updated'));
+    } catch {
+      // Ignore storage error
+    }
+
+    setIsAuthModalOpen(false);
+    submitApplicationNow();
+  };
+
   return (
     <div className="college-card">
       <div className="card-top-media">
@@ -70,22 +120,22 @@ export default function CollegeCard({ college = {}, onToggleWishlist }) {
           <span className="card-featured-pill">★ {featuredBadge}</span>
         )}
 
-       <button
-  type="button"
-  aria-label="Wishlist toggle"
-  className={`card-wishlist-toggle ${isWishlisted ? 'wishlisted' : ''}`}
-  onClick={() => onToggleWishlist && onToggleWishlist(targetId)}
->
-  <svg
-    className="wishlist-heart-svg"
-    viewBox="0 0 24 24"
-    strokeWidth="2"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-  >
-    <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
-  </svg>
-</button>
+        <button
+          type="button"
+          aria-label="Wishlist toggle"
+          className={`card-wishlist-toggle ${isWishlisted ? 'wishlisted' : ''}`}
+          onClick={() => onToggleWishlist && onToggleWishlist(targetId)}
+        >
+          <svg
+            className="wishlist-heart-svg"
+            viewBox="0 0 24 24"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
+            <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
+          </svg>
+        </button>
       </div>
 
       <div className="card-content-body">
@@ -150,7 +200,6 @@ export default function CollegeCard({ college = {}, onToggleWishlist }) {
         </div>
       </div>
 
-      {/* Passes exact college data through router state for instant zero-lag rendering */}
       <div className="card-button-actions">
         <Link
           to={`/colleges/${targetId}`}
@@ -159,14 +208,48 @@ export default function CollegeCard({ college = {}, onToggleWishlist }) {
         >
           View Details
         </Link>
-        <Link
-          to={`/colleges/${targetId}/courses`}
-          state={{ college }}
+        <button
+          type="button"
+          onClick={handleApplyClick}
           className="btn-card-courses"
         >
-          View Courses
-        </Link>
+          Apply Now
+        </button>
       </div>
+
+      {appliedPopupText && (
+        <div className="sp-modal-overlay" onClick={() => setAppliedPopupText('')}>
+          <div className="sp-modal-box" onClick={(e) => e.stopPropagation()}>
+            <div className="sp-modal-header">
+              <h3 className="sp-preview-title">Application Submitted</h3>
+              <button
+                type="button"
+                className="sp-modal-close"
+                onClick={() => setAppliedPopupText('')}
+              >
+                ✕
+              </button>
+            </div>
+            <p className="sp-preview-body">{appliedPopupText}</p>
+            <div className="sp-modal-footer">
+              <button
+                type="button"
+                className="btn-sp-save"
+                onClick={() => setAppliedPopupText('')}
+              >
+                OK
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <WishlistAuthModal
+        isOpen={isAuthModalOpen}
+        onClose={() => setIsAuthModalOpen(false)}
+        pendingCollege={college}
+        onRegistrationComplete={handleAuthComplete}
+      />
     </div>
   );
 }

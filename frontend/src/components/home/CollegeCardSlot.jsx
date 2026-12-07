@@ -48,7 +48,7 @@ export default function CollegeCardSlot({ slotIndex = 1, activeStream = '' }) {
 
       <div className="card-button-actions">
         <button disabled className="btn-card-details slot-btn">View Details</button>
-        <button disabled className="btn-card-courses slot-btn">View Courses</button>
+        <button disabled className="btn-card-courses slot-btn">Apply Now</button>
       </div>
     </div>
   );

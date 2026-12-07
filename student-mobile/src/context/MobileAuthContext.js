@@ -33,26 +33,56 @@ export function MobileAuthProvider({ children }) {
     restoreSession();
   }, []);
 
-  const signIn = async ({ mobileNumber, password }) => {
-    const result = await loginStudentAccount({ mobileNumber, password });
-    const profile = result?.user || result?.data?.user || {
-      fullName: 'Student',
-      mobileNumber,
-    };
-    await AsyncStorage.setItem(USER_STORAGE_KEY, JSON.stringify(profile));
-    setUser(profile);
-    return result;
+const signIn = async ({ mobileNumber, mobileCountry = 'IN', password }) => {
+  const result = await loginStudentAccount({
+    mobileNumber,
+    mobileCountry,
+    password,
+  });
+  const profile = result?.user || result?.data?.user || {
+    fullName: 'Student',
+    mobileNumber,
+    mobileCountry,
   };
+  await AsyncStorage.setItem(USER_STORAGE_KEY, JSON.stringify(profile));
+  setUser(profile);
+  return result;
+};
 
   const completeRegistration = async (formData) => {
     const result = await registerStudentAccount(formData);
-    const profile = result?.user || result?.data?.user || {
-      fullName: formData.fullName,
-      mobileNumber: formData.mobileNumber,
-      guardianMobile: formData.guardianMobile,
-      email: formData.email,
-      accountType: result?.accountType || 'parentAndStudent',
-    };
+   const profile = {
+  ...formData,
+  ...(result?.user || result?.data?.user || {}),
+  fullName:
+    (result?.user || result?.data?.user)?.fullName || formData.fullName,
+  email: (result?.user || result?.data?.user)?.email || formData.email,
+  dateOfBirth:
+    (result?.user || result?.data?.user)?.dateOfBirth ||
+    (result?.user || result?.data?.user)?.dob ||
+    formData.dateOfBirth,
+  parentRelationship:
+    (result?.user || result?.data?.user)?.parentRelationship ||
+    formData.parentRelationship,
+  gender: (result?.user || result?.data?.user)?.gender || formData.gender,
+  community:
+    (result?.user || result?.data?.user)?.community ||
+    (result?.user || result?.data?.user)?.casteCommunity ||
+    formData.community,
+  bloodGroup:
+    (result?.user || result?.data?.user)?.bloodGroup || formData.bloodGroup,
+  motherTongue:
+    (result?.user || result?.data?.user)?.motherTongue || formData.motherTongue,
+  religion:
+    (result?.user || result?.data?.user)?.religion || formData.religion,
+  caste: (result?.user || result?.data?.user)?.caste || formData.caste,
+  currentAddress:
+    (result?.user || result?.data?.user)?.currentAddress ||
+    formData.currentAddress,
+  permanentAddress:
+    (result?.user || result?.data?.user)?.permanentAddress ||
+    formData.permanentAddress,
+};
     await AsyncStorage.setItem(USER_STORAGE_KEY, JSON.stringify(profile));
     setUser(profile);
     return result;
@@ -71,6 +101,7 @@ export function MobileAuthProvider({ children }) {
         isAuthenticated: Boolean(user),
         isLoading,
         signIn,
+        signInWithMobile: signIn,
         completeRegistration,
         signOut,
       }}

@@ -2,6 +2,10 @@
 import { useState } from 'react';
 import { BrowserRouter as Router, Routes, Route, useNavigate } from 'react-router-dom';
 
+// Session Context & Warning Modal
+import { AuthProvider, useAuth } from './context/AuthContext';
+import SessionWarningModal from './components/auth/SessionWarningModal';
+
 // 1. Prabhu: Student Public Website Components
 import Navbar from './components/common/Navbar';
 import Footer from './components/common/Footer';
@@ -14,6 +18,7 @@ import CollegeDetailsPage from './pages/CollegeDetailsPage'; // <-- Integrated C
 import CollegeCoursesPage from './pages/CollegeCoursesPage';
 import WishlistPage from './pages/WishlistPage';
 import StudentSignInPage from './pages/auth/StudentSignInPage'; // <-- Added Student Sign-In Page
+import StudentProfilePage from './pages/StudentProfilePage';
 
 
 
@@ -55,174 +60,208 @@ function CollegeAdminWrapper() {
   return <CollegeAdminDashboard onLogout={() => navigate('/login')} />; // <--- College Admin Wrapper
 }
 
+function SessionWarningOverlay() {
+  const {
+    showSessionWarning,
+    isContinuingSession,
+    handleContinueSession,
+    handleLogout,
+  } = useAuth();
+
+  return (
+    <SessionWarningModal
+      isOpen={showSessionWarning}
+      isContinuing={isContinuingSession}
+      onContinue={handleContinueSession}
+      onLogout={handleLogout}
+    />
+  );
+}
+
 export default function App() {
   const [wishlistCount, setWishlistCount] = useState(0);
 
   return (
-    <Router>
-      <Routes>
-        {/* ======================================================== */}
-        {/* 1. Prabhu: Student Public Website Routes                 */}
-        {/* ======================================================== */}
-        <Route
-          path="/"
+    <AuthProvider>
+      <Router>
+        <SessionWarningOverlay />
+        <Routes>
+          {/* ======================================================== */}
+          {/* 1. Prabhu: Student Public Website Routes                 */}
+          {/* ======================================================== */}
+          <Route
+            path="/"
+            element={
+              <div className="app-shell">
+                <Navbar wishlistCount={wishlistCount} />
+                <main className="main-content">
+                  <HomePage onWishlistUpdate={setWishlistCount} />
+                </main>
+                <Footer />
+              </div>
+            }
+          />
+
+          <Route
+            path="/colleges"
+            element={
+              <div className="app-shell">
+                <Navbar wishlistCount={wishlistCount} />
+                <main className="main-content">
+                  <CollegesPage onWishlistUpdate={setWishlistCount} />
+                </main>
+                <Footer />
+              </div>
+            }
+          />
+
+          {/* Global Explore Courses Route: Matches "/courses" */}
+          <Route
+            path="/courses"
+            element={
+              <div className="app-shell">
+                <Navbar wishlistCount={wishlistCount} />
+                <main className="main-content">
+                  <CoursesPage onWishlistUpdate={setWishlistCount} />
+                </main>
+                <Footer />
+              </div>
+            }
+          />
+
+          {/* About Us Route: Matches "/about" */}
+          <Route
+            path="/about"
+            element={
+              <div className="app-shell">
+                <Navbar wishlistCount={wishlistCount} />
+                <main className="main-content">
+                  <AboutPage />
+                </main>
+                <Footer />
+              </div>
+            }
+          />
+
+          {/* Contact Us Route: Matches "/contact" */}
+          <Route
+            path="/contact"
+            element={
+              <div className="app-shell">
+                <Navbar wishlistCount={wishlistCount} />
+                <main className="main-content">
+                  <ContactPage />
+                </main>
+                <Footer />
+              </div>
+            }
+          />
+
+          {/* Dynamic Detail Route */}
+          <Route
+            path="/colleges/:id"
+            element={
+              <div className="app-shell">
+                <Navbar wishlistCount={wishlistCount} />
+                <main className="main-content">
+                  <CollegeDetailsPage onWishlistUpdate={setWishlistCount} />
+                </main>
+                <Footer />
+              </div>
+            }
+          />
+
+          {/* Dedicated View Courses Route: Matches "/colleges/:collegeId/courses" */}
+          <Route
+            path="/colleges/:collegeId/courses"
+            element={
+              <div className="app-shell">
+                <Navbar wishlistCount={wishlistCount} />
+                <main className="main-content">
+                  <CollegeCoursesPage />
+                </main>
+                <Footer />
+              </div>
+            }
+          />
+
+          {/* Dedicated Student Sign In & Register Page */}
+          <Route
+            path="/student/login"
+            element={
+              <div className="app-shell">
+                <Navbar wishlistCount={wishlistCount} />
+                <main className="main-content">
+                  <StudentSignInPage />
+                </main>
+                <Footer />
+              </div>
+            }
+          />
+
+          <Route
+            path="/wishlist"
+            element={
+              <div className="app-shell">
+                <Navbar wishlistCount={wishlistCount} />
+                <main className="main-content">
+                  <WishlistPage onWishlistUpdate={setWishlistCount} />
+                </main>
+                <Footer />
+              </div>
+            }
+          />
+
+          <Route
+          path="/student/profile"
           element={
             <div className="app-shell">
               <Navbar wishlistCount={wishlistCount} />
               <main className="main-content">
-                <HomePage onWishlistUpdate={setWishlistCount} />
+                <StudentProfilePage wishlistCount={wishlistCount} />
               </main>
               <Footer />
             </div>
           }
         />
 
-        <Route
-          path="/colleges"
-          element={
-            <div className="app-shell">
-              <Navbar wishlistCount={wishlistCount} />
-              <main className="main-content">
-                <CollegesPage onWishlistUpdate={setWishlistCount} />
-              </main>
-              <Footer />
-            </div>
-          }
-        />
+          {/* ======================================================== */}
+          {/* 2. Dhanush: Admin Authentication (Login & Recovery)      */}
+          {/* ======================================================== */}
+          <Route path="/login" element={<AdminLoginPage />} />
+          <Route path="/admin/login" element={<AdminLoginPage />} />
+          <Route path="/forgot-password" element={<ForgotPasswordPage />} />
 
-        {/* Global Explore Courses Route: Matches "/courses" */}
-        <Route
-          path="/courses"
-          element={
-            <div className="app-shell">
-              <Navbar wishlistCount={wishlistCount} />
-              <main className="main-content">
-                <CoursesPage onWishlistUpdate={setWishlistCount} />
-              </main>
-              <Footer />
-            </div>
-          }
-        />
+          {/* ======================================================== */}
+          {/* 3. Dhanush: Super Admin Portal Routes                    */}
+          {/* ======================================================== */}
+          <Route path="/superadmin" element={<SuperAdminWrapper />} />
+          <Route path="/admin/super-admin" element={<SuperAdminWrapper />} />
+          <Route path="/admin" element={<SuperAdminWrapper />} />
+          <Route path="/super-admin/dashboard" element={<SuperAdminWrapper />} />
 
-        {/* About Us Route: Matches "/about" */}
-        <Route
-          path="/about"
-          element={
-            <div className="app-shell">
-              <Navbar wishlistCount={wishlistCount} />
-              <main className="main-content">
-                <AboutPage />
-              </main>
-              <Footer />
-            </div>
-          }
-        />
+          {/* ======================================================== */}
+          {/* 4. Dhanush: Manager Admin Portal Routes                  */}
+          {/* ======================================================== */}
+          <Route path="/manager" element={<ManagerAdminWrapper />} />
+          <Route path="/admin/manager" element={<ManagerAdminWrapper />} />
 
-        {/* Contact Us Route: Matches "/contact" */}
-        <Route
-          path="/contact"
-          element={
-            <div className="app-shell">
-              <Navbar wishlistCount={wishlistCount} />
-              <main className="main-content">
-                <ContactPage />
-              </main>
-              <Footer />
-            </div>
-          }
-        />
+          {/* ======================================================== */}
+          {/* 5. Dhanush: Telecaller Portal Routes                     */}
+          {/* ======================================================== */}
+          <Route path="/telecaller" element={<TelecallerWrapper />} />
+          <Route path="/telecaller/dashboard" element={<TelecallerWrapper />} />
 
-        {/* Dynamic Detail Route */}
-        <Route
-          path="/colleges/:id"
-          element={
-            <div className="app-shell">
-              <Navbar wishlistCount={wishlistCount} />
-              <main className="main-content">
-                <CollegeDetailsPage onWishlistUpdate={setWishlistCount} />
-              </main>
-              <Footer />
-            </div>
-          }
-        />
+          {/* ======================================================== */}
+          {/* 6. Dhanush: College Admin Portal Routes                  */}
+          {/* ======================================================== */}
+          <Route path="/college-admin" element={<CollegeAdminWrapper />} />
+          <Route path="/college-admin/dashboard" element={<CollegeAdminWrapper />} />
 
-        {/* Dedicated View Courses Route: Matches "/colleges/:collegeId/courses" */}
-        <Route
-          path="/colleges/:collegeId/courses"
-          element={
-            <div className="app-shell">
-              <Navbar wishlistCount={wishlistCount} />
-              <main className="main-content">
-                <CollegeCoursesPage />
-              </main>
-              <Footer />
-            </div>
-          }
-        />
-
-        {/* Dedicated Student Sign In & Register Page */}
-        <Route
-          path="/student/login"
-          element={
-            <div className="app-shell">
-              <Navbar wishlistCount={wishlistCount} />
-              <main className="main-content">
-                <StudentSignInPage />
-              </main>
-              <Footer />
-            </div>
-          }
-        />
-
-        <Route
-          path="/wishlist"
-          element={
-            <div className="app-shell">
-              <Navbar wishlistCount={wishlistCount} />
-              <main className="main-content">
-                <WishlistPage onWishlistUpdate={setWishlistCount} />
-              </main>
-              <Footer />
-            </div>
-          }
-        />
-
-        {/* ======================================================== */}
-        {/* 2. Dhanush: Admin Authentication (Login & Recovery)      */}
-        {/* ======================================================== */}
-        <Route path="/login" element={<AdminLoginPage />} />
-        <Route path="/admin/login" element={<AdminLoginPage />} />
-        <Route path="/forgot-password" element={<ForgotPasswordPage />} />
-
-        {/* ======================================================== */}
-        {/* 3. Dhanush: Super Admin Portal Routes                    */}
-        {/* ======================================================== */}
-        <Route path="/superadmin" element={<SuperAdminWrapper />} />
-        <Route path="/admin/super-admin" element={<SuperAdminWrapper />} />
-        <Route path="/admin" element={<SuperAdminWrapper />} />
-        <Route path="/super-admin/dashboard" element={<SuperAdminWrapper />} />
-
-        {/* ======================================================== */}
-        {/* 4. Dhanush: Manager Admin Portal Routes                  */}
-        {/* ======================================================== */}
-        <Route path="/manager" element={<ManagerAdminWrapper />} />
-        <Route path="/admin/manager" element={<ManagerAdminWrapper />} />
-
-        {/* ======================================================== */}
-        {/* 5. Dhanush: Telecaller Portal Routes                     */}
-        {/* ======================================================== */}
-        <Route path="/telecaller" element={<TelecallerWrapper />} />
-        <Route path="/telecaller/dashboard" element={<TelecallerWrapper />} />
-
-        {/* ======================================================== */}
-        {/* 6. Dhanush: College Admin Portal Routes                  */}
-        {/* ======================================================== */}
-        <Route path="/college-admin" element={<CollegeAdminWrapper />} />
-        <Route path="/college-admin/dashboard" element={<CollegeAdminWrapper />} />
-
-        {/* Fallback route */}
-        <Route path="*" element={<AdminLoginPage />} />
-      </Routes>
-    </Router>
+          {/* Fallback route */}
+          <Route path="*" element={<AdminLoginPage />} />
+        </Routes>
+      </Router>
+    </AuthProvider>
   );
 }

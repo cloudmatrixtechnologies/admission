@@ -5,6 +5,7 @@ import CollegeCard from '../components/home/CollegeCard';
 import WishlistAuthModal from '../components/auth/WishlistAuthModal';
 import { getHomeFeedColleges } from '../services/collegeService';
 import './CollegesPage.css';
+import { useSearchParams } from 'react-router-dom';
 
 const DICTIONARY = [
   'Engineering',
@@ -282,7 +283,30 @@ const TEMPORARY_COLLEGES = [
 
 const ITEMS_PER_PAGE = 9;
 
+
+const COURSE_COLLEGE_MAP = {
+  'b.e. computer science and engineering': ['col_001', 'col_002'],
+  'b.e. mechanical engineering': ['col_001'],
+  'b.sc. biotechnology': ['col_003'],
+  'b.e. electronics & communication': ['col_001'],
+  'b.e. civil engineering': ['col_001'],
+  'b.sc. nursing': [],
+  'b.tech information technology': ['col_002'],
+  'b.sc. computer science': ['col_003'],
+  'b.com (general & computer applications)': ['col_003'],
+  'm.e. computer science and engineering': ['col_001'],
+  'master of business administration (mba)': ['col_002'],
+  'master of computer applications (mca)': ['col_003'],
+  'diploma in mechanical engineering': ['col_004', 'col_011'],
+  'diploma in electrical & electronics (deee)': ['col_004', 'col_011'],
+  'iti electrician trade (ncvt)': ['col_005', 'col_012'],
+  'b.pharm (Bachelor of Pharmacy)': ['col_006'],
+
+};
+
 export default function CollegesPage({ onWishlistUpdate }) {
+  const [searchParams] = useSearchParams(); 
+  const courseFilter = (searchParams.get('course') || '').trim();
   const [colleges, setColleges] = useState(TEMPORARY_COLLEGES);
 
   // Wishlist Auth Interception State
@@ -636,6 +660,13 @@ export default function CollegesPage({ onWishlistUpdate }) {
           return false;
         }
 
+if (courseFilter) {
+  const q = courseFilter.toLowerCase();
+  const mappedIds = COURSE_COLLEGE_MAP[q];
+  const matchesCourse = mappedIds ? mappedIds.includes(college.collegeId) : true;
+  if (!matchesCourse) return false;
+}
+
         return true;
       })
       .sort((a, b) => {
@@ -896,6 +927,7 @@ export default function CollegesPage({ onWishlistUpdate }) {
                 <CollegeCard
                   key={college.collegeId}
                   college={college}
+                  selectedCourse={courseFilter}
                   onToggleWishlist={handleToggleWishlist}
                 />
               ))
