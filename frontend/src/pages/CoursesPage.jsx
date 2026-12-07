@@ -475,7 +475,11 @@ export default function CoursesPage({ onWishlistUpdate }) {
                 type="button"
                 className={`course-cat-card ${isActive ? 'active' : ''}`}
                 onClick={() => {
-                  setActiveCategory(tab.id);
+                  setActiveCategory((prev) =>
+                    tab.id === 'All Courses' || prev === tab.id
+                      ? 'All Courses'
+                      : tab.id
+                  );
                   setShowAllCourses(true);
                 }}
               >

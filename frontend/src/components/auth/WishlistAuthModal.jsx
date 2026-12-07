@@ -6,6 +6,7 @@ import {
   verifyRegistrationOtp,
   registerStudentAccount,
 } from '../../services/authService';
+import { useAuth } from '../../context/AuthContext';
 import { getCountryByDialCode, isValidPhoneForDialCode } from '../../services/countries';
 import CountryPhoneInput from '../common/CountryPhoneInput';
 import './WishlistAuthModal.css';
@@ -16,6 +17,9 @@ export default function WishlistAuthModal({
   pendingCollege = null,
   onRegistrationComplete,
 }) {
+  const auth = useAuth();
+  const setUser = auth?.setUser;
+
   const isWishlistFlow = Boolean(pendingCollege);
 
   const [step, setStep] = useState(1);
@@ -128,32 +132,32 @@ export default function WishlistAuthModal({
 
   /* -------------------- STEP 1: STUDENT MOBILE & OTP -------------------- */
   const handleSendStudentOtp = async (e) => {
-  if (e) e.preventDefault();
-  setErrorMsg('');
-  setInfoMsg('');
+    if (e) e.preventDefault();
+    setErrorMsg('');
+    setInfoMsg('');
 
-  const selectedCountry = getCountryByDialCode(mobileCountry);
-  if (!isValidPhoneForDialCode(mobileNumber, mobileCountry)) {
-    setErrorMsg(
-      `Please enter a valid ${selectedCountry.name} (${selectedCountry.dialCode}) mobile number.`
-    );
-    return;
-  }
+    const selectedCountry = getCountryByDialCode(mobileCountry);
+    if (!isValidPhoneForDialCode(mobileNumber, mobileCountry)) {
+      setErrorMsg(
+        `Please enter a valid ${selectedCountry.name} (${selectedCountry.dialCode}) mobile number.`
+      );
+      return;
+    }
 
-  setIsLoading(true);
-  try {
-    await requestRegistrationOtp(mobileNumber, mobileCountry);
-    setStudentOtpSent(true);
-    setCooldown(60);
-    setInfoMsg(
-      `6-digit OTP sent to ${selectedCountry.dialCode} ${mobileNumber} (valid for 5 minutes).`
-    );
-  } catch (err) {
-    setErrorMsg(err?.message || 'Failed to send OTP. Please try again.');
-  } finally {
-    setIsLoading(false);
-  }
-};
+    setIsLoading(true);
+    try {
+      await requestRegistrationOtp(mobileNumber, mobileCountry);
+      setStudentOtpSent(true);
+      setCooldown(60);
+      setInfoMsg(
+        `6-digit OTP sent to ${selectedCountry.dialCode} ${mobileNumber} (valid for 5 minutes).`
+      );
+    } catch (err) {
+      setErrorMsg(err?.message || 'Failed to send OTP. Please try again.');
+    } finally {
+      setIsLoading(false);
+    }
+  };
 
   const handleVerifyStudentOtp = async (e) => {
     e.preventDefault();
@@ -339,6 +343,26 @@ export default function WishlistAuthModal({
         permanentAddress,
       });
 
+      const studentSummary = {
+        fullName: fullName.trim(),
+        mobileNumber: mobileNumber.trim(),
+        mobileCountry,
+        guardianMobile: guardianMobile.trim(),
+        guardianCountry,
+        parentRelationship,
+        preferredCollegeId: pendingCollege?.collegeId || null,
+        leadSource: 'WEBSITE',
+        leadStatus: 'NEW',
+      };
+
+      if (typeof setUser === 'function') {
+        setUser({
+          isRegistered: true,
+          fullName: studentSummary.fullName,
+          role: 'STUDENT',
+        });
+      }
+
       setPassword('');
       setConfirmPassword('');
       setMobileVerificationToken('');
@@ -351,17 +375,7 @@ export default function WishlistAuthModal({
         onRegistrationComplete({
           college: pendingCollege || null,
           registrationResponse: response,
-          studentSummary: {
-            fullName: fullName.trim(),
-            mobileNumber: mobileNumber.trim(),
-            mobileCountry,
-            guardianMobile: guardianMobile.trim(),
-            guardianCountry,
-            parentRelationship,
-            preferredCollegeId: pendingCollege?.collegeId || null,
-            leadSource: 'WEBSITE',
-            leadStatus: 'NEW',
-          },
+          studentSummary,
         });
       }
     } catch (err) {
@@ -388,14 +402,12 @@ export default function WishlistAuthModal({
           ✕
         </button>
 
-        
-
         {/* RIGHT COLUMN */}
         <section className="wl-form-pane">
           {errorMsg && <div className="wl-alert wl-alert-error">{errorMsg}</div>}
           {infoMsg && <div className="wl-alert wl-alert-info">{infoMsg}</div>}
 
-<div className="wl-brand-header">
+          <div className="wl-brand-header">
             <div className="wl-brand-logo-wrap">
               <img
                 src="/brand_logo.png"
@@ -416,10 +428,9 @@ export default function WishlistAuthModal({
               onSubmit={studentOtpSent ? handleVerifyStudentOtp : handleSendStudentOtp}
               className="wl-step-content"
             >
-              
               <h2>Verify Student Mobile</h2>
               <p className="wl-step-desc">
-               Enter your mobile number to Register in the ADMIZAN.
+                Enter your mobile number to Register in the ADMIZAN.
               </p>
 
               <label className="wl-label">Student Mobile Number *</label>
@@ -492,13 +503,11 @@ export default function WishlistAuthModal({
           ) : step === 2 ? (
             /* ==================== STEP 2: PARENT MOBILE & RELATIONSHIP ==================== */
             <form onSubmit={handleParentStepAction} className="wl-step-content">
-              
               <h2>Parent / Guardian Mobile</h2>
               <p className="wl-step-desc">
                 Select relationship and enter your parent or guardian’s mobile number. If it matches your verified
                 number, no second OTP is needed.
               </p>
-
 
               <label className="wl-label">Parent / Guardian Mobile Number *</label>
               <CountryPhoneInput
@@ -588,14 +597,11 @@ export default function WishlistAuthModal({
           ) : step === 3 ? (
             /* ==================== STEP 3: STUDENT DETAILS PAGE ==================== */
             <form onSubmit={handleStudentDetailsNext} className="wl-step-content">
-             
               <h2>Student Details</h2>
               <p className="wl-step-desc">
                 Enter your personal details below. Demographic fields are optional and can also
                 be updated later in your profile.
               </p>
-
-              
 
               <div className="wl-grid-2">
                 <div>
@@ -743,7 +749,6 @@ export default function WishlistAuthModal({
             /* ==================== STEP 4: ADDRESS DETAILS PAGE (SKIPPABLE) ==================== */
             <form onSubmit={handleAddressNext} className="wl-step-content">
               <div className="wl-step-header-row">
-               
                 <button
                   type="button"
                   className="wl-skip-link"
@@ -814,7 +819,6 @@ export default function WishlistAuthModal({
               </div>
 
               <div className="wl-grid-2">
-                
                 <div>
                   <label className="wl-label">Pincode</label>
                   <input
@@ -878,7 +882,6 @@ export default function WishlistAuthModal({
                     </div>
                   </div>
                   <div className="wl-grid-2">
-                    
                     <div>
                       <label className="wl-label">Pincode</label>
                       <input
@@ -922,7 +925,6 @@ export default function WishlistAuthModal({
           ) : step === 5 ? (
             /* ==================== STEP 5: CREATE PASSWORD PAGE ==================== */
             <form onSubmit={handleRegistrationSubmit} className="wl-step-content">
-              
               <h2>Create Your Password</h2>
               <p className="wl-step-desc">
                 {isWishlistFlow ? (

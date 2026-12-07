@@ -2,15 +2,20 @@
 const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000/api';
 const USE_MOCK_AUTH = import.meta.env.VITE_MOCK_AUTH === 'true';
 
-async function postJson(endpoint, payload) {
-  const response = await fetch(`${API_BASE_URL}${endpoint}`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify(payload),
-  });
+let refreshPromise = null;
+let onSessionExpiredCallback = null;
 
+export function setSessionExpiredHandler(handler) {
+  onSessionExpiredCallback = handler;
+}
+
+function notifySessionExpired(error) {
+  if (typeof onSessionExpiredCallback === 'function') {
+    onSessionExpiredCallback(error);
+  }
+}
+
+async function parseResponse(response) {
   const data = await response.json().catch(() => ({}));
 
   if (!response.ok) {
@@ -26,6 +31,66 @@ async function postJson(endpoint, payload) {
   }
 
   return data;
+}
+
+async function requestWithAuth(endpoint, options = {}, _isRetry = false) {
+  const method = (options.method || 'GET').toUpperCase();
+  const url = `${API_BASE_URL}${endpoint}`;
+
+  const response = await fetch(url, {
+    ...options,
+    method,
+    credentials: 'include',
+    headers: {
+      ...(options.body ? { 'Content-Type': 'application/json' } : {}),
+      ...(options.headers || {}),
+    },
+  });
+
+  const isAuthBypassRoute =
+    endpoint.startsWith('/auth/login') ||
+    endpoint.startsWith('/auth/refresh') ||
+    endpoint.startsWith('/auth/logout') ||
+    endpoint.startsWith('/auth/otp/') ||
+    endpoint.startsWith('/auth/register') ||
+    endpoint.startsWith('/auth/password/reset');
+
+  if (response.status === 401 && !_isRetry && !isAuthBypassRoute) {
+    try {
+      if (!refreshPromise) {
+        refreshPromise = fetch(`${API_BASE_URL}/auth/refresh`, {
+          method: 'POST',
+          credentials: 'include',
+          headers: { 'Content-Type': 'application/json' },
+        })
+          .then(parseResponse)
+          .finally(() => {
+            refreshPromise = null;
+          });
+      }
+
+      await refreshPromise;
+      return requestWithAuth(endpoint, options, true);
+    } catch (refreshError) {
+      notifySessionExpired(refreshError);
+      throw refreshError;
+    }
+  }
+
+  return parseResponse(response);
+}
+
+async function postJson(endpoint, payload) {
+  return requestWithAuth(endpoint, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+async function getJson(endpoint) {
+  return requestWithAuth(endpoint, {
+    method: 'GET',
+  });
 }
 
 /**
@@ -101,6 +166,7 @@ export async function resetStudentPassword({
       message: 'OTP verified and new password saved.',
     };
   }
+
   return postJson('/auth/password/reset', {
     mobileNumber: mobileNumber.trim(),
     mobileCountry,
@@ -112,9 +178,6 @@ export async function resetStudentPassword({
 
 /**
  * Step 5: Submit Student & Parent Registration (Case A: Same Number | Case B: Different Numbers)
- * Matches Dilep's payload: mobileNumber, mobileCountry, guardianMobile, guardianCountry,
- * parentRelationship, fullName, email, dateOfBirth, gender, password, confirmPassword,
- * mobileVerificationToken, guardianVerificationToken (Case B only)
  */
 export async function registerStudentAccount(formData) {
   const studentCountry = formData.mobileCountry || '+91';
@@ -170,7 +233,7 @@ export async function registerStudentAccount(formData) {
 }
 
 /**
- * Student / Parent Password Sign In
+ * Student / Parent / Staff Password Sign In
  * Matches Dilep's payload: { mobileNumber, mobileCountry, password }
  */
 export async function loginStudent({ mobileNumber, mobileCountry = '+91', password }) {
@@ -179,7 +242,6 @@ export async function loginStudent({ mobileNumber, mobileCountry = '+91', passwo
     return {
       success: true,
       data: {
-        token: `mock_login_jwt_${Date.now()}`,
         fullName: 'Student User',
         studentIdDisplay: 'STU00124',
         role: 'STUDENT',
@@ -192,4 +254,32 @@ export async function loginStudent({ mobileNumber, mobileCountry = '+91', passwo
     mobileCountry: mobileCountry || '+91',
     password,
   });
+}
+
+export async function fetchCurrentUser() {
+  if (USE_MOCK_AUTH) {
+    return { success: false, user: null };
+  }
+  return getJson('/auth/me');
+}
+
+export async function sendSessionActivity() {
+  if (USE_MOCK_AUTH) {
+    return { success: true };
+  }
+  return postJson('/auth/activity', {});
+}
+
+export async function logoutSession() {
+  if (USE_MOCK_AUTH) {
+    return { success: true };
+  }
+  return postJson('/auth/logout', {});
+}
+
+export async function changeAccountPassword(payload) {
+  if (USE_MOCK_AUTH) {
+    return { success: true };
+  }
+  return postJson('/auth/change-password', payload);
 }

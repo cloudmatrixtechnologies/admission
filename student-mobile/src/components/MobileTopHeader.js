@@ -4,6 +4,7 @@ import { useNavigation } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import { useMobileAuth } from '../context/MobileAuthContext';
 import { useMobileWishlist } from '../context/MobileWishlistContext';
+import AdmizanBrandHeader from './common/AdmizanBrandHeader';
 
 const BRAND_LOGO = require('../../assets/brand-logo.png');
 
@@ -16,21 +17,16 @@ export default function MobileTopHeader() {
     <View style={styles.headerContainer}>
       {/* Left: Brand Logo + ADMIZAN Title */}
       <TouchableOpacity
-        style={styles.brandWrap}
+        style={styles.brandContainer}
         activeOpacity={0.85}
-        onPress={() => navigation.navigate('MainTabs', { screen: 'Home' })}
+        onPress={() => navigation?.navigate?.('Home')}
       >
-        <Image
-          source={BRAND_LOGO}
-          style={styles.brandLogo}
-          resizeMode="contain"
+        <AdmizanBrandHeader
+          subtitle="Your Choice Your College Your Future"
+          titleSize={18}
+          subtitleSize={9.5}
+          compact
         />
-        <View style={styles.brandTextWrap}>
-          <Text style={styles.brandTitle}>ADMIZAN</Text>
-          <Text style={styles.brandSubtitle}>
-            Your Choice Your College Your Future
-          </Text>
-        </View>
       </TouchableOpacity>
 
       {/* Right: Wishlist Heart Badge + Profile + Register Pill */}
@@ -96,6 +92,14 @@ const styles = StyleSheet.create({
     borderBottomColor: '#E2E8F0',
     zIndex: 10,
   },
+brandContainer: {
+  flexDirection: 'row',
+  alignItems: 'center',
+  flexShrink: 1,
+  minWidth: 0,
+  marginRight: 8,
+},
+  
   brandWrap: {
     flexDirection: 'row',
     alignItems: 'center',

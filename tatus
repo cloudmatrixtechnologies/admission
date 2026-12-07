@@ -1,0 +1,100 @@
+[1mdiff --git a/frontend/src/App.jsx b/frontend/src/App.jsx[m
+[1mindex 6259f91..b898b91 100644[m
+[1m--- a/frontend/src/App.jsx[m
+[1m+++ b/frontend/src/App.jsx[m
+[36m@@ -1,4 +1,3 @@[m
+[31m-[m
+ // src/App.jsx[m
+ import { useState } from 'react';[m
+ import { BrowserRouter as Router, Routes, Route, useNavigate } from 'react-router-dom';[m
+[36m@@ -8,7 +7,9 @@[m [mimport Navbar from './components/common/Navbar';[m
+ import Footer from './components/common/Footer';[m
+ import HomePage from './pages/HomePage';[m
+ import CollegesPage from './pages/CollegesPage';[m
+[31m-[m
+[32m+[m[32mimport CoursesPage from './pages/CoursesPage';[m
+[32m+[m[32mimport AboutPage from './pages/AboutPage';[m
+[32m+[m[32mimport ContactPage from './pages/ContactPage';[m
+ import CollegeDetailsPage from './pages/CollegeDetailsPage'; // <-- Integrated College Details View[m
+ import CollegeCoursesPage from './pages/CollegeCoursesPage';[m
+ import WishlistPage from './pages/WishlistPage';[m
+[36m@@ -89,6 +90,48 @@[m [mexport default function App() {[m
+           }[m
+         />[m
+ [m
+[32m+[m[32m        {/* Global Explore Courses Route: Matches "/courses" */}[m
+[32m+[m[32m        <Route[m
+[32m+[m[32m          path="/courses"[m
+[32m+[m[32m          element={[m
+[32m+[m[32m            <div className="app-shell">[m
+[32m+[m[32m              <Navbar wishlistCount={wishlistCount} />[m
+[32m+[m[32m              <main className="main-content">[m
+[32m+[m[32m                <CoursesPage onWishlistUpdate={setWishlistCount} />[m
+[32m+[m[32m              </main>[m
+[32m+[m[32m              <Footer />[m
+[32m+[m[32m            </div>[m
+[32m+[m[32m          }[m
+[32m+[m[32m        />[m
+[32m+[m
+[32m+[m[32m        {/* About Us Route: Matches "/about" */}[m
+[32m+[m[32m        <Route[m
+[32m+[m[32m          path="/about"[m
+[32m+[m[32m          element={[m
+[32m+[m[32m            <div className="app-shell">[m
+[32m+[m[32m              <Navbar wishlistCount={wishlistCount} />[m
+[32m+[m[32m              <main className="main-content">[m
+[32m+[m[32m                <AboutPage />[m
+[32m+[m[32m              </main>[m
+[32m+[m[32m              <Footer />[m
+[32m+[m[32m            </div>[m
+[32m+[m[32m          }[m
+[32m+[m[32m        />[m
+[32m+[m
+[32m+[m[32m        {/* Contact Us Route: Matches "/contact" */}[m
+[32m+[m[32m        <Route[m
+[32m+[m[32m          path="/contact"[m
+[32m+[m[32m          element={[m
+[32m+[m[32m            <div className="app-shell">[m
+[32m+[m[32m              <Navbar wishlistCount={wishlistCount} />[m
+[32m+[m[32m              <main className="main-content">[m
+[32m+[m[32m                <ContactPage />[m
+[32m+[m[32m              </main>[m
+[32m+[m[32m              <Footer />[m
+[32m+[m[32m            </div>[m
+[32m+[m[32m          }[m
+[32m+[m[32m        />[m
+[32m+[m
+         {/* Dynamic Detail Route */}[m
+         <Route[m
+           path="/colleges/:id"[m
+[36m@@ -130,18 +173,19 @@[m [mexport default function App() {[m
+             </div>[m
+           }[m
+         />[m
+[32m+[m
+         <Route[m
+[31m-  path="/wishlist"[m
+[31m-  element={[m
+[31m-    <div className="app-shell">[m
+[31m-      <Navbar wishlistCount={wishlistCount} />[m
+[31m-      <main className="main-content">[m
+[31m-        <WishlistPage onWishlistUpdate={setWishlistCount} />[m
+[31m-      </main>[m
+[31m-      <Footer />[m
+[31m-    </div>[m
+[31m-  }[m
+[31m-/>[m
+[32m+[m[32m          path="/wishlist"[m
+[32m+[m[32m          element={[m
+[32m+[m[32m            <div className="app-shell">[m
+[32m+[m[32m              <Navbar wishlistCount={wishlistCount} />[m
+[32m+[m[32m              <main className="main-content">[m
+[32m+[m[32m                <WishlistPage onWishlistUpdate={setWishlistCount} />[m
+[32m+[m[32m              </main>[m
+[32m+[m[32m              <Footer />[m
+[32m+[m[32m            </div>[m
+[32m+[m[32m          }[m
+[32m+[m[32m        />[m
+ [m
+         {/* ======================================================== */}[m
+         {/* 2. Dhanush: Admin Authentication (Login & Recovery)      */}[m

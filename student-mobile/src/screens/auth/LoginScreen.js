@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   StyleSheet,
   View,
@@ -9,259 +9,481 @@ import {
   Platform,
   ScrollView,
   ActivityIndicator,
+  Modal,
+  FlatList,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useMobileAuth } from '../../context/MobileAuthContext';
+import AdmizanBrandHeader from '../../components/common/AdmizanBrandHeader';
+import {
+  COUNTRIES,
+  getCountryByIso,
+  isValidPhoneForCountry,
+} from '../../services/countries';
 
 export default function LoginScreen({ navigation }) {
-  const { signIn } = useMobileAuth();
+  const { signInWithMobile } = useMobileAuth();
+  const scrollRef = useRef(null);
+
+  const [mobileCountry, setMobileCountry] = useState('IN');
   const [mobileNumber, setMobileNumber] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const [error, setError] = useState('');
-  const [submitting, setSubmitting] = useState(false);
+  const [pickerVisible, setPickerVisible] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [errorMsg, setErrorMsg] = useState('');
 
-  const handleLogin = async () => {
-    setError('');
+  const selectedCountry = getCountryByIso(mobileCountry);
+
+  const handlePasswordFocus = (yOffset = 140) => {
+    setTimeout(() => {
+      scrollRef.current?.scrollTo({ y: yOffset, animated: true });
+    }, 120);
+  };
+
+  const filteredCountries = COUNTRIES.filter((item) => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      item.name.toLowerCase().includes(q) ||
+      item.dialCode.toLowerCase().includes(q)
+    );
+  });
+
+  const handleSelectCountry = (item) => {
+    setMobileCountry(item.iso);
+    setErrorMsg('');
+    setPickerVisible(false);
+    setSearchQuery('');
+    if (mobileNumber.length > item.maxLen) {
+      setMobileNumber(mobileNumber.slice(0, item.maxLen));
+    }
+  };
+
+  const handleSignIn = async () => {
+    setErrorMsg('');
     const cleanMobile = mobileNumber.replace(/\D/g, '');
-    if (cleanMobile.length !== 10) {
-      setError('Enter a valid 10-digit student or parent mobile number.');
+
+    if (!isValidPhoneForCountry(cleanMobile, mobileCountry)) {
+      setErrorMsg(
+        `Please enter a valid ${selectedCountry.name} (${selectedCountry.dialCode}) mobile number.`
+      );
       return;
     }
-    if (!password || password.length < 6) {
-      setError('Enter your password (minimum 6 characters).');
+    if (!password) {
+      setErrorMsg('Please enter your password.');
       return;
     }
 
-    setSubmitting(true);
+    setLoading(true);
     try {
-      await signIn({ mobileNumber: cleanMobile, password });
+      await signInWithMobile({
+        mobileNumber: cleanMobile,
+        mobileCountry,
+        password,
+      });
+      navigation.navigate('MainTabs', { screen: 'Home' });
     } catch (err) {
-      setError(err.message || 'Invalid mobile number or password.');
+      setErrorMsg(err?.message || 'Sign in failed. Please check your details.');
     } finally {
-      setSubmitting(false);
+      setLoading(false);
     }
   };
 
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
       <KeyboardAvoidingView
         style={styles.flex}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        keyboardVerticalOffset={Platform.OS === 'ios' ? 20 : 0}
       >
         <ScrollView
+          ref={scrollRef}
           contentContainerStyle={styles.scrollContent}
           keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
         >
-          {/* Brand Header */}
-          <View style={styles.header}>
-            <View style={styles.logoBadge}>
-              <Ionicons name="school" size={28} color="#2563EB" />
-            </View>
-            <Text style={styles.brandTitle}>ADMIZAN</Text>
-            <Text style={styles.brandSub}>Student & Parent Admission Portal</Text>
+          {/* Brand Logo + ADMIZAN + Sign in */}
+          <View style={styles.brandHeader}>
+            <AdmizanBrandHeader
+              layout="vertical"
+              compact={false}
+              titleSize={24}
+              subtitleSize={10.5}
+            />
+            <Text style={styles.pageTitle}>Sign in</Text>
           </View>
 
-          {/* Login Card */}
-          <View style={styles.card}>
-            <Text style={styles.cardTitle}>Welcome Back</Text>
-            <Text style={styles.cardSubtitle}>
-              Sign in with your registered student or parent mobile number
-            </Text>
+          {/* Error Banner */}
+          {errorMsg ? (
+            <View style={styles.errorBox}>
+              <Ionicons name="alert-circle" size={16} color="#DC2626" />
+              <Text style={styles.errorText}>{errorMsg}</Text>
+            </View>
+          ) : null}
 
-            {error ? (
-              <View style={styles.errorBox}>
-                <Ionicons name="alert-circle" size={18} color="#DC2626" />
-                <Text style={styles.errorText}>{error}</Text>
-              </View>
-            ) : null}
-
+          {/* Mobile Number Field */}
+          <View style={styles.fieldGroup}>
             <Text style={styles.label}>Mobile Number</Text>
-            <View style={styles.phoneInputRow}>
-              <Text style={styles.countryCode}>+91</Text>
+            <View style={styles.mobileRow}>
+              <TouchableOpacity
+                type="button"
+                style={styles.countryCodeBox}
+                activeOpacity={0.75}
+                onPress={() => setPickerVisible(true)}
+              >
+                <Text style={styles.countryCodeText}>{selectedCountry.dialCode}</Text>
+                <Ionicons name="chevron-down" size={14} color="#334155" />
+              </TouchableOpacity>
               <TextInput
-                style={styles.phoneInput}
-                placeholder="10-digit mobile number"
+                style={styles.mobileInput}
+                placeholder={selectedCountry.placeholder}
                 placeholderTextColor="#94A3B8"
                 keyboardType="number-pad"
-                maxLength={10}
+                maxLength={selectedCountry.maxLen}
                 value={mobileNumber}
-                onChangeText={(txt) => setMobileNumber(txt.replace(/\D/g, ''))}
+                onChangeText={(txt) =>
+                  setMobileNumber(
+                    txt.replace(/\D/g, '').slice(0, selectedCountry.maxLen)
+                  )
+                }
               />
             </View>
+          </View>
 
-            <Text style={styles.label}>Password</Text>
-            <View style={styles.passwordRow}>
+          {/* Password Field + Forgot Password */}
+          <View style={styles.fieldGroup}>
+            <View style={styles.passwordLabelRow}>
+              <Text style={styles.label}>Password</Text>
+              <TouchableOpacity
+                activeOpacity={0.75}
+                onPress={() =>
+                  navigation.navigate('ForgotPassword', {
+                    mobileNumber: mobileNumber.replace(/\D/g, ''),
+                    mobileCountry,
+                  })
+                }
+              >
+                <Text style={styles.forgotLink}>Forgot Password?</Text>
+              </TouchableOpacity>
+            </View>
+
+            <View style={styles.passwordBox}>
+              <Ionicons name="lock-closed-outline" size={18} color="#090909" />
               <TextInput
                 style={styles.passwordInput}
                 placeholder="Enter your password"
                 placeholderTextColor="#94A3B8"
                 secureTextEntry={!showPassword}
+                autoCapitalize="none"
                 value={password}
                 onChangeText={setPassword}
+                onFocus={() => handlePasswordFocus(140)}
+                onSubmitEditing={handleSignIn}
+                returnKeyType="go"
               />
               <TouchableOpacity
+                activeOpacity={0.75}
                 onPress={() => setShowPassword((prev) => !prev)}
-                style={styles.eyeBtn}
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
               >
-                <Ionicons
-                  name={showPassword ? 'eye-off-outline' : 'eye-outline'}
-                  size={20}
-                  color="#64748B"
-                />
+                <Text style={styles.toggleText}>
+                  {showPassword ? 'Hide' : 'Show'}
+                </Text>
               </TouchableOpacity>
             </View>
-
-            <TouchableOpacity
-              style={[styles.primaryBtn, submitting && styles.btnDisabled]}
-              onPress={handleLogin}
-              disabled={submitting}
-              activeOpacity={0.85}
-            >
-              {submitting ? (
-                <ActivityIndicator color="#FFFFFF" />
-              ) : (
-                <Text style={styles.primaryBtnText}>Sign In</Text>
-              )}
-            </TouchableOpacity>
           </View>
 
-          {/* Switch to Register */}
+          {/* Primary Sign In CTA */}
+          <TouchableOpacity
+            style={[styles.signInBtn, loading && styles.signInBtnDisabled]}
+            activeOpacity={0.85}
+            onPress={handleSignIn}
+            disabled={loading}
+          >
+            {loading ? (
+              <ActivityIndicator color="#FFFFFF" />
+            ) : (
+              <Text style={styles.signInBtnText}>Sign In</Text>
+            )}
+          </TouchableOpacity>
+
+          {/* Footer Register Link */}
           <View style={styles.footerRow}>
-            <Text style={styles.footerText}>New to Admizan? </Text>
-            <TouchableOpacity onPress={() => navigation.navigate('Register')}>
-              <Text style={styles.footerLink}>Register with OTP</Text>
+            <Text style={styles.footerMuted}>New student? </Text>
+            <TouchableOpacity
+              activeOpacity={0.75}
+              onPress={() => navigation.navigate('Register')}
+            >
+              <Text style={styles.footerLink}>Register here</Text>
             </TouchableOpacity>
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
+
+      {/* Country Name + Dial Code Picker Modal */}
+      <Modal
+        visible={pickerVisible}
+        animationType="slide"
+        transparent
+        onRequestClose={() => setPickerVisible(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalCard}>
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>Select Country</Text>
+              <TouchableOpacity
+                onPress={() => {
+                  setPickerVisible(false);
+                  setSearchQuery('');
+                }}
+              >
+                <Ionicons name="close" size={22} color="#0F172A" />
+              </TouchableOpacity>
+            </View>
+
+            <TextInput
+              style={styles.searchInput}
+              placeholder="Search country name or +code..."
+              placeholderTextColor="#94A3B8"
+              value={searchQuery}
+              onChangeText={setSearchQuery}
+            />
+
+            <FlatList
+              data={filteredCountries}
+              keyExtractor={(item) => `${item.iso}-${item.name}`}
+              keyboardShouldPersistTaps="handled"
+              renderItem={({ item }) => {
+                const isSelected = item.iso === mobileCountry;
+                return (
+                  <TouchableOpacity
+                    style={[
+                      styles.countryRow,
+                      isSelected && styles.countryRowSelected,
+                    ]}
+                    onPress={() => handleSelectCountry(item)}
+                  >
+                    <Text style={styles.countryName}>{item.name}</Text>
+                    <Text style={styles.countryDial}>{item.dialCode}</Text>
+                  </TouchableOpacity>
+                );
+              }}
+            />
+          </View>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  safeArea: { flex: 1, backgroundColor: '#F8FAFC' },
-  flex: { flex: 1 },
+  safeArea: {
+    flex: 1,
+    backgroundColor: '#FFFFFF',
+  },
+  flex: {
+    flex: 1,
+  },
   scrollContent: {
     flexGrow: 1,
+    paddingHorizontal: 20,
+    paddingTop: 10,
+    paddingBottom: 140,
     justifyContent: 'center',
-    padding: 20,
   },
-  header: { alignItems: 'center', marginBottom: 24 },
-  logoBadge: {
-    width: 56,
-    height: 56,
-    borderRadius: 16,
-    backgroundColor: '#EFF6FF',
-    borderWidth: 1,
-    borderColor: '#BFDBFE',
+  brandHeader: {
     alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 10,
+    marginBottom: 24,
   },
-  brandTitle: {
-    fontSize: 22,
-    fontWeight: '800',
+  pageTitle: {
+    fontFamily: 'Prompt_700Bold',
+    fontSize: 30,
+    fontWeight: '750',
     color: '#0F172A',
-    letterSpacing: 0.8,
-  },
-  brandSub: { fontSize: 12.5, color: '#64748B', marginTop: 2 },
-  card: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 18,
-    padding: 20,
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-    shadowColor: '#0F172A',
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.06,
-    shadowRadius: 14,
-    elevation: 3,
-  },
-  cardTitle: { fontSize: 20, fontWeight: '800', color: '#0F172A' },
-  cardSubtitle: {
-    fontSize: 13,
-    color: '#64748B',
-    marginTop: 4,
-    marginBottom: 16,
-    lineHeight: 18,
+    marginTop: 10,
   },
   errorBox: {
     flexDirection: 'row',
     alignItems: 'center',
+    gap: 8,
     backgroundColor: '#FEF2F2',
     borderWidth: 1,
     borderColor: '#FECACA',
-    borderRadius: 10,
-    padding: 10,
-    gap: 8,
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
     marginBottom: 14,
   },
-  errorText: { flex: 1, fontSize: 12.5, color: '#DC2626', fontWeight: '600' },
+  errorText: {
+    flex: 1,
+    fontSize: 12.5,
+    fontWeight: '600',
+    color: '#DC2626',
+  },
+  fieldGroup: {
+    marginBottom: 18,
+  },
   label: {
-    fontSize: 13,
+    fontSize: 13.5,
     fontWeight: '700',
     color: '#1E293B',
-    marginBottom: 6,
-    marginTop: 8,
+    marginBottom: 8,
   },
-  phoneInputRow: {
+  mobileRow: {
     flexDirection: 'row',
     alignItems: 'center',
     borderWidth: 1.5,
     borderColor: '#CBD5E1',
-    borderRadius: 12,
+    borderRadius: 1,
     backgroundColor: '#FFFFFF',
     overflow: 'hidden',
+    minHeight: 50,
   },
-  countryCode: {
-    paddingHorizontal: 12,
-    paddingVertical: 12,
-    backgroundColor: '#F1F5F9',
-    color: '#334155',
-    fontWeight: '700',
-    fontSize: 15,
-    borderRightWidth: 1,
-    borderRightColor: '#CBD5E1',
-  },
-  phoneInput: {
-    flex: 1,
-    paddingHorizontal: 12,
-    paddingVertical: 12,
-    fontSize: 16,
-    color: '#0F172A',
-  },
-  passwordRow: {
+  countryCodeBox: {
     flexDirection: 'row',
     alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 14,
+    height: 50,
+    borderRightWidth: 1,
+    borderRightColor: '#E2E8F0',
+    backgroundColor: '#F8FAFC',
+  },
+  countryCodeText: {
+    fontSize: 14.5,
+    fontWeight: '700',
+    color: '#0F172A',
+  },
+  mobileInput: {
+    flex: 1,
+    height: 50,
+    paddingHorizontal: 14,
+    fontSize: 14.5,
+    color: '#0F172A',
+    borderWidth: 0,
+  },
+  passwordLabelRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 8,
+  },
+  forgotLink: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#1D4ED8',
+  },
+  passwordBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
     borderWidth: 1.5,
     borderColor: '#CBD5E1',
-    borderRadius: 12,
+    borderRadius: 1,
     backgroundColor: '#FFFFFF',
+    paddingHorizontal: 14,
+    minHeight: 50,
   },
   passwordInput: {
     flex: 1,
-    paddingHorizontal: 12,
-    paddingVertical: 12,
-    fontSize: 16,
+    height: 50,
+    fontSize: 14.5,
     color: '#0F172A',
   },
-  eyeBtn: { paddingHorizontal: 12, paddingVertical: 10 },
-  primaryBtn: {
-    backgroundColor: '#2563EB',
-    borderRadius: 12,
-    paddingVertical: 14,
-    alignItems: 'center',
-    marginTop: 20,
+  toggleText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#1D4ED8',
   },
-  btnDisabled: { opacity: 0.65 },
-  primaryBtnText: { color: '#FFFFFF', fontSize: 15.5, fontWeight: '700' },
+  signInBtn: {
+    backgroundColor: '#1D4ED8',
+    borderRadius: 14,
+    minHeight: 50,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 6,
+  },
+  signInBtnDisabled: {
+    opacity: 0.7,
+  },
+  signInBtnText: {
+    color: '#FFFFFF',
+    fontSize: 15.5,
+    fontWeight: '700',
+  },
   footerRow: {
     flexDirection: 'row',
     justifyContent: 'center',
-    marginTop: 20,
+    alignItems: 'center',
+    marginTop: 22,
   },
-  footerText: { fontSize: 14, color: '#475569' },
-  footerLink: { fontSize: 14, color: '#2563EB', fontWeight: '700' },
+  footerMuted: {
+    fontSize: 13.5,
+    color: '#64748B',
+    fontWeight: '500',
+  },
+  footerLink: {
+    fontSize: 13.5,
+    fontWeight: '700',
+    color: '#1D4ED8',
+  },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(15, 23, 42, 0.45)',
+    justifyContent: 'flex-end',
+  },
+  modalCard: {
+    backgroundColor: '#FFFFFF',
+    borderTopLeftRadius: 18,
+    borderTopRightRadius: 18,
+    maxHeight: '72%',
+    padding: 16,
+  },
+  modalHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 12,
+  },
+  modalTitle: {
+    fontSize: 16,
+    fontWeight: '750',
+    color: '#0F172A',
+  },
+  searchInput: {
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    fontSize: 14,
+    color: '#0F172A',
+    marginBottom: 10,
+  },
+  countryRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 12,
+    paddingHorizontal: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: '#F1F5F9',
+  },
+  countryRowSelected: {
+    backgroundColor: '#EFF6FF',
+    borderRadius: 8,
+  },
+  countryName: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#0F172A',
+  },
+  countryDial: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#1D4ED8',
+  },
 });

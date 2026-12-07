@@ -2,13 +2,20 @@
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, useLocation } from 'react-router-dom';
+import { useAuth } from '../../context/AuthContext';
 import StudentSignInModal from '../auth/StudentSignInModal';
 import WishlistAuthModal from '../auth/WishlistAuthModal';
 import './Navbar.css';
 
+
 export default function Navbar({ wishlistCount = 0 }) {
   const location = useLocation();
   const currentPath = location.pathname.toLowerCase();
+  const auth = useAuth();
+  const authUser = auth?.user;
+  const setAuthUser = auth?.setUser;
+  const contextLogout = auth?.handleLogout;
+  const recordMeaningfulActivity = auth?.recordMeaningfulActivity;
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [isSignInOpen, setIsSignInOpen] = useState(false);
@@ -22,6 +29,30 @@ export default function Navbar({ wishlistCount = 0 }) {
       return null;
     }
   });
+
+
+  const getStudentAvatarUrl = (session) => {
+    if (session?.avatarUrl) return session.avatarUrl;
+    try {
+      const profileRaw = localStorage.getItem('admizan_student_profile');
+      if (profileRaw) {
+        const parsedProfile = JSON.parse(profileRaw);
+        return parsedProfile?.personal?.avatarUrl || '';
+      }
+    } catch {
+      // Ignore storage error
+    }
+    return '';
+  };
+
+  const studentAvatarUrl = getStudentAvatarUrl(studentSession);
+
+  // Sync Navbar when AuthContext user is cleared (e.g., 15-min expiry or session logout)
+  useEffect(() => {
+    if (auth && !auth.loadingAuth && !authUser) {
+      setStudentSession(null);
+    }
+  }, [auth, authUser]);
 
   // Keep Navbar synced if student registers via the wishlist heart button on Home/Colleges
   useEffect(() => {
@@ -42,7 +73,7 @@ export default function Navbar({ wishlistCount = 0 }) {
     };
   }, []);
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
     try {
       localStorage.removeItem('auth_token');
       localStorage.removeItem('token');
@@ -53,6 +84,9 @@ export default function Navbar({ wishlistCount = 0 }) {
       // Ignore storage errors
     }
     setStudentSession(null);
+    if (typeof contextLogout === 'function') {
+      await contextLogout();
+    }
   };
 
   const navItems = [
@@ -81,15 +115,20 @@ export default function Navbar({ wishlistCount = 0 }) {
       <header className="navbar-container">
         <div className="navbar-content">
           {/* Left: Brand Identity */}
-          <Link to="/" className="navbar-brand" onClick={() => setMobileMenuOpen(false)}>
-            <div className="brand-icon-tile">
-              <img src="/brand_logo.png" alt="ADMIZAN Logo" className="brand-logo-img" />
-            </div>
-            <div className="brand-text-group">
-              <span className="brand-title">ADMIZAN</span>
-              <span className="brand-subtitle">Your Choice Your College Your Future</span>
-            </div>
-          </Link>
+          <Link
+  to="/"
+  className="navbar-brand"
+  onClick={() => {
+    setMobileMenuOpen(false);
+    recordMeaningfulActivity?.();
+  }}
+>
+  <img
+    src="/Admizan-logo.PNG"
+    alt="ADMIZAN - Your Future Your Choice"
+    className="navbar-logo-img"
+  />
+</Link>
 
           {/* Center: Frosted Glass Capsule */}
           <nav className="nav-pill-capsule" aria-label="Main Navigation">
@@ -112,6 +151,7 @@ export default function Navbar({ wishlistCount = 0 }) {
                 <Link
                   key={item.label}
                   to={item.path}
+                  onClick={() => recordMeaningfulActivity?.()}
                   className={`nav-capsule-link ${active ? 'active' : ''}`}
                 >
                   <span>{item.label}</span>
@@ -127,6 +167,7 @@ export default function Navbar({ wishlistCount = 0 }) {
             <Link
               id="nav-wishlist-target"
               to="/wishlist"
+              onClick={() => recordMeaningfulActivity?.()}
               className="wishlist-btn-animated"
               title="View Saved Colleges"
             >
@@ -202,15 +243,33 @@ export default function Navbar({ wishlistCount = 0 }) {
             {/* Auth Capsule OR Signed-In Student Badge */}
             {studentSession?.isRegistered ? (
               <div className="auth-capsule student-session-capsule">
-                <div className="student-session-badge" title={studentSession.fullName}>
-                  <span className="student-avatar-dot">
-                    {(studentSession.fullName || 'S').charAt(0).toUpperCase()}
-                  </span>
-                  <span className="student-session-name">{studentSession.fullName}</span>
-                  {studentSession.studentIdDisplay && (
-                    <span className="student-id-chip">{studentSession.studentIdDisplay}</span>
+                <Link
+                  to="/student/profile"
+                  className="student-session-badge"
+                  title="Open My Profile"
+                  style={{ textDecoration: 'none' }}
+                >
+                  {studentAvatarUrl ? (
+                    <img
+                      src={studentAvatarUrl}
+                      alt={studentSession.fullName || 'Student'}
+                      className="student-avatar-img"
+                      style={{
+                        width: '24px',
+                        height: '24px',
+                        borderRadius: '50%',
+                        objectFit: 'cover',
+                        flexShrink: 0,
+                      }}
+                    />
+                  ) : (
+                    <span className="student-avatar-dot">
+                      {(studentSession.fullName || 'S').charAt(0).toUpperCase()}
+                    </span>
                   )}
-                </div>
+                  <span className="student-session-name">{studentSession.fullName}</span>
+                  
+                </Link>
                 <button
                   type="button"
                   className="btn-auth-logout"
@@ -254,6 +313,7 @@ export default function Navbar({ wishlistCount = 0 }) {
               </div>
             )}
 
+
             {/* Mobile Hamburger Button */}
             <button
               type="button"
@@ -287,7 +347,10 @@ export default function Navbar({ wishlistCount = 0 }) {
                 <Link
                   key={item.label}
                   to={item.path}
-                  onClick={() => setMobileMenuOpen(false)}
+                  onClick={() => {
+                    setMobileMenuOpen(false);
+                    recordMeaningfulActivity?.();
+                  }}
                   className={`mobile-nav-link ${active ? 'active' : ''}`}
                 >
                   {item.label}
@@ -349,7 +412,10 @@ export default function Navbar({ wishlistCount = 0 }) {
             <StudentSignInModal
               isOpen={isSignInOpen}
               onClose={() => setIsSignInOpen(false)}
-              onLoginSuccess={(sessionData) => setStudentSession(sessionData)}
+              onLoginSuccess={(sessionData) => {
+                setStudentSession(sessionData);
+                setAuthUser?.(sessionData);
+              }}
               onSwitchToRegister={() => setIsRegisterOpen(true)}
             />
 
@@ -371,6 +437,7 @@ export default function Navbar({ wishlistCount = 0 }) {
                   // Ignore storage errors
                 }
                 setStudentSession(sessionData);
+                setAuthUser?.(sessionData);
                 setIsRegisterOpen(false);
               }}
             />

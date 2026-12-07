@@ -1,0 +1,303 @@
+
+
+these are the recent / newely added field variables for 
+sign in/ registration/ mobile verification/ login  --- variables
+
+
+1. Registration
+mobileNumber
+mobileCountry
+guardianMobile
+guardianCountry
+parentRelationship
+
+fullName
+email
+dateOfBirth
+gender
+religion
+caste
+community
+motherTongue
+bloodGroup
+
+password
+confirmPassword
+
+mobileVerificationToken
+guardianVerificationToken
+
+
+2. Login
+mobileNumber
+password
+
+
+3. OTP
+mobileNumber
+mobileCountry
+purpose
+otp
+
+
+4. Student profile
+studentId
+fullName
+email
+dateOfBirth
+gender
+religion
+caste
+community
+motherTongue
+bloodGroup
+parentRelationship
+studentMobile
+
+
+5. Academic details
+currentClass
+board
+passingYear
+marksPercentage
+
+
+6. Add another student
+fullName
+email
+dateOfBirth
+gender
+religion
+caste
+community
+motherTongue
+bloodGroup
+parentRelationship
+mobileNumber
+mobileCountry
+mobileVerificationToken
+
+
+7. Student photo
+studentId
+photo
+
+
+8. Wishlist
+studentId
+collegeId
+
+
+9. College application – family details
+fatherName
+fatherMobile
+fatherEmail
+fatherOccupation
+
+motherName
+motherMobile
+motherEmail
+motherOccupation
+
+guardianName
+guardianMobile
+guardianEmail
+guardianOccupation
+
+siblings
+familyIncome
+familyAddress
+
+
+10. Application
+studentId
+collegeId
+familyDetails
+academicDetails
+documents
+applicationStatus
+submittedAt
+
+
+Application variables are proposed for the future application module.
+
+sign in flow fields
+
+OTP sending flow
+
+// {
+//   "mobile_number": "9876543211",
+//   "country": "IN",
+//   "purpose": "registration"
+// }
+// {
+//   "mobile_number": "9875502233",
+//   "country": "IN",
+//   "purpose": "registration"
+// }
+//parent only
+// {
+//   "mobileNumber": "9443838506",
+//   "mobileCountry": "IN",
+//   "purpose": "registration"
+// }
+//student and parent
+// {
+//   "mobileNumber": "9360582638",
+//   "mobileCountry": "IN",
+//   "purpose": "registration"
+// }
+//parent
+// {
+//   "mobileNumber": "9888862374",
+//   "mobileCountry": "IN",
+//   "purpose": "registration"
+// }
+//student and parent
+// {
+//   "mobileNumber": "9360572638",
+//   "mobileCountry": "IN",
+//   "purpose": "registration"
+// }
+//parent
+// {
+//   "mobileNumber": "9880862374",
+//   "mobileCountry": "IN",
+//   "purpose": "registration"
+// }
+{
+    "mobileNumber": "9360590000",
+    "mobileCountry": "IN",
+    "purpose": "registration"
+}
+
+verify the OTP
+
+// {
+//   "mobile_number": "+919876543211",
+//   "country": "IN",
+//   "otp": "193849",
+//   "purpose": "registration"
+// }
+// {
+//   "mobile_number": "9875502233",
+//   "country": "IN",
+//   "otp": "853946",
+//   "purpose": "registration"
+// }
+//parent only
+// {
+//   "mobileNumber": "9443838506",
+//   "mobileCountry": "IN",
+//   "otp": "614936",
+//   "purpose": "registration"
+// }
+//student
+// {
+//   "mobileNumber": "9360572638",
+//   "mobileCountry": "IN",
+//   "otp": "245592",
+//   "purpose": "registration"
+// }
+//parent
+// {
+//   "mobileNumber": "9880862374",
+//   "mobileCountry": "IN",
+//   "otp": "985454",
+//   "purpose": "registration"
+// }
+{
+    "mobileNumber": "9360590000",
+    "mobileCountry": "IN",
+    "otp": "096169",
+    "purpose": "registration"
+}
+
+
+
+
+register flow fields
+
+// {
+    // "mobile_number": "9443838506",
+    // "mobile_country": "IN",
+    // "guardian_mobile": "9888862374",
+    // "guardian_country": "IN",
+    // "full_name": "prabu",
+    // "email": "student.test@example.com",
+    // "dob": "2008-05-12",
+    // "gender": "male",
+    // "religion": "Hindu",
+    // "caste": "Example",
+    // "community": "BC",
+    // "mother_tongue": "Tamil",
+    // "blood_group": "O+",
+    // "password": "TestPass@123",
+    // "confirm_password": "TestPass@123",
+    // "mobile_verification_token": "cGet3wPBdHlkHn4Bj6ymQXCWaDPDIhr7rC8NaSvPBNM",
+    // "guardian_verification_token": "YLYipUcpmHoIloT71hvGdGZNTYIJJL6GocARCYXhvR0"
+    // }
+   //parent only
+// {
+//   "mobileNumber": "9360000000",
+//   "mobileCountry": "IN",
+//   "guardianMobile": "9360000000",
+//   "guardianCountry": "IN",
+//   "parentRelationship": "mother",
+//   "fullName": "Registration Test Student",
+//   "email": "registration.test.2026@example.com",
+//   "dateOfBirth": "2010-05-15",
+//   "gender": "female",
+//   "religion": "Hindu",
+//   "community": "BC",
+//   "password": "TestPass@123",
+//   "confirmPassword": "TestPass@123",
+//   "mobileVerificationToken": "1Oduagcm2fPkyLCEEecpHKuq6zfXn61O-zcXtNc5ZBg"
+// }
+//parent and student
+// {
+//   "mobileNumber": "9360572638",
+//   "mobileCountry": "IN",
+//   "guardianMobile": "9880862374",
+//   "guardianCountry": "IN",
+//   "fullName": "Test Student Two",
+//   "email": "student.two@example.com",
+//   "dateOfBirth": "2008-05-12",
+//   "gender": "male",
+//   "religion": "Hindu",
+//   "caste": "Example",
+//   "community": "BC",
+//   "motherTongue": "Tamil",
+//   "bloodGroup": "O+",
+//   "password": "Testing@123",
+//   "confirmPassword": "Testing@123",
+//   "mobileVerificationToken": "lP1zS02k7BxmRen4K4gzYguSG4mHOoxT3EbOBesijYo",
+//   "guardianVerificationToken": "546KQlR5m_VN4MeW3Vjl_tF_sHNx9eHugUv2wHsV5vE"
+// }
+{
+  "mobileNumber": "9360500000",
+  "mobileCountry": "IN",
+  "guardianMobile": "9360590000",
+  "guardianCountry": "IN",
+  "parentRelationship": "father",
+  "fullName": "Scenario B Test Student",
+  "email": "scenario.b.test.2026@example.com",
+  "dateOfBirth": "2010-06-15",
+  "gender": "male",
+  "religion": "Hindu",
+  "community": "BC",
+  "password": "TestPass@123",
+  "confirmPassword": "TestPass@123",
+  "mobileVerificationToken": "lP1zS02k7BxmRen4K4gzYguSG4mHOoxT3EbOBesijYo",
+  "guardianVerificationToken": "546KQlR5m_VN4MeW3Vjl_tF_sHNx9eHugUv2wHsV5vE"
+}
+
+
+login fields in UI
+
+
+{
+  "mobileNumber": "9360500000",
+  "mobileCountry": "IN",
+  "password": "TestPass@123"
+}
