@@ -1,5 +1,4 @@
 
-import mongoose from "mongoose";
 
 import {
   createCollege,
@@ -7,6 +6,9 @@ import {
   getCollegeById,
   getMyColleges,
   updateCollege,
+  getPendingCollegeRequests,
+  approveCollege,
+  rejectCollege,
 } from "./collegeService.mjs";
 
 export const createCollegeController = async (req, res, next) => {
@@ -15,59 +17,38 @@ export const createCollegeController = async (req, res, next) => {
 
     return res.status(201).json({
       success: true,
-      message: "College created successfully.",
-      college,
+      message: "College submitted successfully. Waiting for approval.",
+      data: college,
     });
   } catch (error) {
-    return next(error);
+    next(error);
   }
 };
 
-export const getPublishedCollegesController = async (
-  req,
-  res,
-  next
-) => {
+export const getPublishedCollegesController = async (req, res, next) => {
   try {
-    const colleges = await getPublishedColleges({
-      category: req.query.category,
-      district: req.query.district,
-    });
+    const colleges = await getPublishedColleges(req.query);
 
     return res.status(200).json({
       success: true,
       count: colleges.length,
-      colleges,
+      data: colleges,
     });
   } catch (error) {
-    return next(error);
+    next(error);
   }
 };
 
 export const getCollegeByIdController = async (req, res, next) => {
   try {
-    if (!mongoose.isValidObjectId(req.params.collegeId)) {
-      return res.status(400).json({
-        success: false,
-        message: "Invalid college ID.",
-      });
-    }
-
     const college = await getCollegeById(req.params.collegeId);
-
-    if (!college) {
-      return res.status(404).json({
-        success: false,
-        message: "College not found.",
-      });
-    }
 
     return res.status(200).json({
       success: true,
-      college,
+      data: college,
     });
   } catch (error) {
-    return next(error);
+    next(error);
   }
 };
 
@@ -78,41 +59,80 @@ export const getMyCollegesController = async (req, res, next) => {
     return res.status(200).json({
       success: true,
       count: colleges.length,
-      colleges,
+      data: colleges,
     });
   } catch (error) {
-    return next(error);
+    next(error);
   }
 };
 
 export const updateCollegeController = async (req, res, next) => {
   try {
-    if (!mongoose.isValidObjectId(req.params.collegeId)) {
-      return res.status(400).json({
-        success: false,
-        message: "Invalid college ID.",
-      });
-    }
-
     const college = await updateCollege(
       req.params.collegeId,
       req.user.id,
       req.body
     );
 
-    if (!college) {
-      return res.status(404).json({
-        success: false,
-        message: "College not found or access denied.",
-      });
-    }
-
     return res.status(200).json({
       success: true,
       message: "College updated successfully.",
-      college,
+      data: college,
     });
   } catch (error) {
-    return next(error);
+    next(error);
+  }
+};
+
+export const getPendingCollegeRequestsController = async (
+  req,
+  res,
+  next
+) => {
+  try {
+    const colleges = await getPendingCollegeRequests();
+
+    return res.status(200).json({
+      success: true,
+      count: colleges.length,
+      data: colleges,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const approveCollegeController = async (req, res, next) => {
+  try {
+    const college = await approveCollege(
+      req.params.collegeId,
+      req.user.id
+    );
+
+    return res.status(200).json({
+      success: true,
+      message: "College approved successfully.",
+      data: college,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const rejectCollegeController = async (req, res, next) => {
+  try {
+    const college = await rejectCollege(
+      req.params.collegeId,
+      req.user.id,
+      req.body.rejectionReason
+    );
+
+    return res.status(200).json({
+      success: true,
+      message: "College rejected successfully.",
+      data: college,
+    });
+  } catch (error) {
+    next(error);
   }
 };
