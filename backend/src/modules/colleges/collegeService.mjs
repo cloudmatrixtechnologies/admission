@@ -153,7 +153,7 @@ export const updateCollege = async (
       $set: updateFields,
     },
     {
-      new: true,
+      returnDocument: "after",
       runValidators: true,
     }
   );
