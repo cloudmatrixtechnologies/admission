@@ -1,3 +1,4 @@
+
 import { Router } from "express";
 
 import { requireAuth } from "../auth/authMiddleware.mjs";
@@ -13,23 +14,25 @@ import {
 
 const router = Router();
 
+const reportRoles = [
+  "super_admin",
+  "manager_admin",
+  "telecaller",
+  "college_admin",
+  "consultation_admin",
+];
+
 router.use(requireAuth);
 
 router.get(
-  "/lead-summary",
-  allowRoles(
-    "super_admin",
-    "manager_admin",
-    "telecaller",
-    "college_admin",
-    "consultation_admin"
-  ),
+  "/summary",
+  allowRoles(...reportRoles),
   getLeadSummaryReportController
 );
 
 router.get(
   "/telecaller-performance",
-  allowRoles("super_admin", "manager_admin", "telecaller"),
+  allowRoles(...reportRoles),
   getTelecallerPerformanceReportController
 );
 
@@ -41,23 +44,13 @@ router.get(
 
 router.get(
   "/consultation-leads",
-  allowRoles(
-    "super_admin",
-    "manager_admin",
-    "consultation_admin"
-  ),
+  allowRoles("super_admin", "manager_admin", "consultation_admin"),
   getConsultationLeadReportController
 );
 
 router.get(
-  "/lead-conversion",
-  allowRoles(
-    "super_admin",
-    "manager_admin",
-    "telecaller",
-    "college_admin",
-    "consultation_admin"
-  ),
+  "/conversion",
+  allowRoles(...reportRoles),
   getLeadConversionReportController
 );
 

@@ -1,3 +1,4 @@
+
 import mongoose from "mongoose";
 
 import Lead from "./leadModel.mjs";
@@ -6,8 +7,61 @@ import User from "../users/userModel.mjs";
 import College from "../colleges/collegeModel.mjs";
 import Course from "../courses/courseModel.mjs";
 
+const createError = (message, statusCode) =>
+  Object.assign(new Error(message), { statusCode });
+
+const validateId = (id, fieldName = "ID") => {
+  if (!mongoose.isValidObjectId(id)) {
+    throw createError(`Invalid ${fieldName}`, 400);
+  }
+};
+
+const validateIds = (ids, fieldName = "IDs") => {
+  if (
+    !Array.isArray(ids) ||
+    ids.length === 0 ||
+    ids.some((id) => !mongoose.isValidObjectId(id)) ||
+    new Set(ids.map(String)).size !== ids.length
+  ) {
+    throw createError(`Invalid ${fieldName}`, 400);
+  }
+};
+
+const validateRole = (role) => {
+  if (
+    ![
+      "super_admin",
+      "manager_admin",
+      "telecaller",
+      "college_admin",
+      "consultation_admin",
+    ].includes(role)
+  ) {
+    throw createError("Unauthorized role", 403);
+  }
+};
+
+const leadPopulate = [
+  { path: "student" },
+  { path: "interestedColleges" },
+  { path: "interestedCourses" },
+  { path: "assignedTelecaller", select: "fullName mobileNumber" },
+  { path: "assignedAdmin", select: "fullName mobileNumber" },
+  { path: "followUps.createdBy", select: "fullName" },
+];
+
 export const createLead = async (leadData, userId) => {
-  const { studentId, interestedCollege, interestedCourses } = leadData;
+  validateId(userId, "User ID");
+
+  const {
+    studentId,
+    interestedColleges,
+    interestedCourses,
+  } = leadData;
+
+  validateId(studentId, "Student ID");
+  validateIds(interestedColleges, "College IDs");
+  validateIds(interestedCourses, "Course IDs");
 
   const student = await Student.findOne({
     _id: studentId,
@@ -22,51 +76,51 @@ export const createLead = async (leadData, userId) => {
     return null;
   }
 
-  const college = await College.findOne({
-    _id: interestedCollege,
+  const colleges = await College.find({
+    _id: { $in: interestedColleges },
     status: "active",
     visibility: "published",
+    approvalStatus: "approved",
   });
 
-  if (!college) {
-    return null;
+  if (colleges.length !== interestedColleges.length) {
+    throw createError(
+      "One or more colleges are unavailable or not approved",
+      400
+    );
   }
+
+  const categories = [
+    ...new Set(colleges.map((college) => college.category)),
+  ];
 
   const courses = await Course.find({
     _id: { $in: interestedCourses },
-    category: college.category,
+    category: { $in: categories },
     status: "active",
   });
 
-  if (
-    courses.length !== interestedCourses.length ||
-    interestedCourses.length === 0
-  ) {
-    throw Object.assign(
-      new Error("Invalid interested courses"),
-      { statusCode: 400 }
-    );
+  if (courses.length !== interestedCourses.length) {
+    throw createError("Invalid interested courses", 400);
   }
 
   const existingLead = await Lead.findOne({
     student: studentId,
-    interestedCollege,
+    interestedColleges: { $in: interestedColleges },
     isActive: true,
-    status: {
-      $nin: ["closed", "converted"],
-    },
+    status: { $nin: ["closed", "converted"] },
   });
 
   if (existingLead) {
-    throw Object.assign(
-      new Error("Lead already exists for this college"),
-      { statusCode: 409 }
+    throw createError(
+      "An active lead already exists for one or more selected colleges",
+      409
     );
   }
 
   return Lead.create({
     student: studentId,
-    interestedCollege,
+    interestedColleges,
     interestedCourses,
     createdBy: userId,
     history: [
@@ -79,53 +133,69 @@ export const createLead = async (leadData, userId) => {
   });
 };
 
-export const getLeads = async (filters = {}) => {
+export const getLeads = async (
+  filters = {},
+  userId,
+  role
+) => {
+  validateId(userId, "User ID");
+  validateRole(role);
+
   const searchFilters = {
     isActive: true,
   };
+
+  if (["super_admin", "manager_admin"].includes(role)) {
+    // Admin roles can view all active leads.
+  } else if (role === "telecaller") {
+    searchFilters.assignedTelecaller = userId;
+  } else {
+    searchFilters.assignedAdmin = userId;
+    searchFilters.assignedAdminRole = role;
+  }
 
   if (filters.status) {
     searchFilters.status = filters.status;
   }
 
-  if (filters.assignedTelecaller) {
-    searchFilters.assignedTelecaller =
-      filters.assignedTelecaller;
+  if (filters.interestedCollege) {
+    validateId(filters.interestedCollege, "College ID");
+    searchFilters.interestedColleges = filters.interestedCollege;
   }
 
-  if (filters.assignedAdmin) {
+  if (filters.assignedTelecaller &&
+      ["super_admin", "manager_admin"].includes(role)) {
+    validateId(filters.assignedTelecaller, "Telecaller ID");
+    searchFilters.assignedTelecaller = filters.assignedTelecaller;
+  }
+
+  if (filters.assignedAdmin &&
+      ["super_admin", "manager_admin"].includes(role)) {
+    validateId(filters.assignedAdmin, "Admin ID");
     searchFilters.assignedAdmin = filters.assignedAdmin;
   }
 
-  if (filters.assignedAdminRole) {
-    searchFilters.assignedAdminRole =
-      filters.assignedAdminRole;
-  }
-
-  if (filters.interestedCollege) {
-    searchFilters.interestedCollege =
-      filters.interestedCollege;
+  if (filters.assignedAdminRole &&
+      ["super_admin", "manager_admin"].includes(role)) {
+    searchFilters.assignedAdminRole = filters.assignedAdminRole;
   }
 
   return Lead.find(searchFilters)
-    .populate("student")
-    .populate("interestedCollege")
-    .populate("interestedCourses")
-    .populate("assignedTelecaller", "full_name mobile_number")
-    .populate("assignedAdmin", "full_name mobile_number")
+    .populate(leadPopulate)
     .sort({ createdAt: -1 })
     .lean();
 };
 
 export const getLeadById = async (leadId, userId, role) => {
+  validateId(leadId, "Lead ID");
+  validateId(userId, "User ID");
+  validateRole(role);
+
   const lead = await Lead.findOne({
     _id: leadId,
     isActive: true,
   })
-    .populate("student")
-    .populate("interestedCollege")
-    .populate("interestedCourses")
-    .populate("followUps.createdBy", "full_name")
+    .populate(leadPopulate)
     .lean();
 
   if (!lead) {
@@ -134,11 +204,13 @@ export const getLeadById = async (leadId, userId, role) => {
 
   const isAuthorized =
     ["super_admin", "manager_admin"].includes(role) ||
-    (role === "telecaller" &&
-      String(lead.assignedTelecaller) === String(userId)) ||
+    (
+      role === "telecaller" &&
+      String(lead.assignedTelecaller?._id) === String(userId)
+    ) ||
     (
       ["college_admin", "consultation_admin"].includes(role) &&
-      String(lead.assignedAdmin) === String(userId) &&
+      String(lead.assignedAdmin?._id) === String(userId) &&
       lead.assignedAdminRole === role
     );
 
@@ -154,6 +226,10 @@ export const assignLeadToTelecaller = async (
   telecallerId,
   managerId
 ) => {
+  validateId(leadId, "Lead ID");
+  validateId(telecallerId, "Telecaller ID");
+  validateId(managerId, "Manager ID");
+
   const telecaller = await User.findOne({
     _id: telecallerId,
     role: "telecaller",
@@ -198,13 +274,14 @@ export const shareLeadWithAdmin = async (
   adminRole,
   managerId
 ) => {
+  validateId(leadId, "Lead ID");
+  validateId(adminId, "Admin ID");
+  validateId(managerId, "Manager ID");
+
   if (
     !["college_admin", "consultation_admin"].includes(adminRole)
   ) {
-    throw Object.assign(
-      new Error("Invalid admin role"),
-      { statusCode: 400 }
-    );
+    throw createError("Invalid admin role", 400);
   }
 
   const admin = await User.findOne({
@@ -224,6 +301,23 @@ export const shareLeadWithAdmin = async (
 
   if (!lead) {
     return null;
+  }
+
+  if (adminRole === "college_admin") {
+    const collegeAccess = await College.findOne({
+      _id: { $in: lead.interestedColleges },
+      collegeAdmin: adminId,
+      status: "active",
+      visibility: "published",
+      approvalStatus: "approved",
+    });
+
+    if (!collegeAccess) {
+      throw createError(
+        "This college admin does not manage any selected college",
+        403
+      );
+    }
   }
 
   const previousStatus = lead.status;
@@ -252,6 +346,23 @@ export const updateLeadCallStatus = async (
   callStatus,
   remarks
 ) => {
+  validateId(leadId, "Lead ID");
+  validateId(userId, "User ID");
+
+  const allowedCallStatuses = [
+    "not_called",
+    "called",
+    "connected",
+    "not_connected",
+    "interested",
+    "not_interested",
+    "follow_up_required",
+  ];
+
+  if (!allowedCallStatuses.includes(callStatus)) {
+    throw createError("Invalid call status", 400);
+  }
+
   const lead = await Lead.findOne({
     _id: leadId,
     assignedTelecaller: userId,
@@ -295,6 +406,19 @@ export const addLeadFollowUp = async (
   userId,
   followUpData
 ) => {
+  validateId(leadId, "Lead ID");
+  validateId(userId, "User ID");
+
+  const followUpDate = new Date(followUpData.followUpDate);
+
+  if (
+    !followUpData.followUpDate ||
+    Number.isNaN(followUpDate.getTime()) ||
+    followUpDate < new Date()
+  ) {
+    throw createError("Invalid follow-up date", 400);
+  }
+
   const lead = await Lead.findOne({
     _id: leadId,
     assignedTelecaller: userId,
@@ -305,13 +429,14 @@ export const addLeadFollowUp = async (
     return null;
   }
 
+  const previousStatus = lead.status;
+
   lead.followUps.push({
-    followUpDate: followUpData.followUpDate,
+    followUpDate,
     notes: followUpData.notes,
     createdBy: userId,
   });
 
-  const previousStatus = lead.status;
   lead.status = "follow_up";
 
   lead.history.push({
@@ -333,13 +458,19 @@ export const reviewLead = async (
   decision,
   remarks
 ) => {
+  validateId(leadId, "Lead ID");
+  validateId(adminId, "Admin ID");
+
+  if (
+    !["college_admin", "consultation_admin"].includes(adminRole)
+  ) {
+    throw createError("Invalid admin role", 400);
+  }
+
   if (
     !["accepted", "rejected", "re_requested"].includes(decision)
   ) {
-    throw Object.assign(
-      new Error("Invalid review decision"),
-      { statusCode: 400 }
-    );
+    throw createError("Invalid review decision", 400);
   }
 
   const lead = await Lead.findOne({

@@ -1,3 +1,4 @@
+
 import mongoose from "mongoose";
 
 import {
@@ -8,16 +9,18 @@ import {
   getLeadConversionReport,
 } from "./reportService.mjs";
 
+const createError = (message, statusCode = 400) =>
+  Object.assign(new Error(message), { statusCode });
+
 const validateReportFilters = (query) => {
-  const { startDate, endDate, assignedTelecaller, assignedAdmin } =
-    query;
+  const { startDate, endDate } = query;
 
   if (startDate && !Number.isFinite(Date.parse(startDate))) {
-    return "Invalid start date";
+    throw createError("Invalid start date");
   }
 
   if (endDate && !Number.isFinite(Date.parse(endDate))) {
-    return "Invalid end date";
+    throw createError("Invalid end date");
   }
 
   if (
@@ -25,72 +28,98 @@ const validateReportFilters = (query) => {
     endDate &&
     new Date(startDate) > new Date(endDate)
   ) {
-    return "Start date cannot be after end date";
+    throw createError(
+      "Start date cannot be after end date"
+    );
+  }
+
+  const idFields = [
+    ["assignedTelecaller", "Telecaller ID"],
+    ["assignedAdmin", "Admin ID"],
+  ];
+
+  for (const [field, label] of idFields) {
+    if (
+      query[field] &&
+      !mongoose.isValidObjectId(query[field])
+    ) {
+      throw createError(`Invalid ${label}`);
+    }
   }
 
   if (
-    assignedTelecaller &&
-    !mongoose.isValidObjectId(assignedTelecaller)
+    query.assignedAdminRole &&
+    !["college_admin", "consultation_admin"].includes(
+      query.assignedAdminRole
+    )
   ) {
-    return "Invalid telecaller ID";
+    throw createError("Invalid admin role");
   }
-
-  if (
-    assignedAdmin &&
-    !mongoose.isValidObjectId(assignedAdmin)
-  ) {
-    return "Invalid admin ID";
-  }
-
-  return null;
 };
 
-const getReportFilters = (query) => ({
-  startDate: query.startDate,
-  endDate: query.endDate,
-  assignedTelecaller: query.assignedTelecaller,
-  assignedAdmin: query.assignedAdmin,
-});
+const getReportFilters = (query, user) => {
+  const filters = {
+    startDate: query.startDate,
+    endDate: query.endDate,
+  };
+
+  if (["super_admin", "manager_admin"].includes(user.role)) {
+    if (query.assignedTelecaller) {
+      filters.assignedTelecaller = query.assignedTelecaller;
+    }
+
+    if (query.assignedAdmin) {
+      filters.assignedAdmin = query.assignedAdmin;
+    }
+
+    if (query.assignedAdminRole) {
+      filters.assignedAdminRole = query.assignedAdminRole;
+    }
+  } else if (user.role === "telecaller") {
+    filters.assignedTelecaller = user.id;
+  } else if (
+    ["college_admin", "consultation_admin"].includes(user.role)
+  ) {
+    filters.assignedAdmin = user.id;
+    filters.assignedAdminRole = user.role;
+  }
+
+  return filters;
+};
+
+const handleReportRequest = async (
+  req,
+  res,
+  next,
+  reportFunction
+) => {
+  try {
+    validateReportFilters(req.query);
+
+    const filters = getReportFilters(req.query, req.user);
+    const report = await reportFunction(filters);
+
+    return res.status(200).json({
+      success: true,
+      report,
+      ...(Array.isArray(report) ? { count: report.length } : {}),
+    });
+  } catch (error) {
+    next(error);
+  }
+};
 
 export const getLeadSummaryReportController = async (
   req,
   res,
   next
 ) => {
-  try {
-    const validationError = validateReportFilters(req.query);
-
-    if (validationError) {
-      return res.status(400).json({
-        success: false,
-        message: validationError,
-      });
-    }
-
-    const filters = getReportFilters(req.query);
-
-    if (req.user.role === "telecaller") {
-      filters.assignedTelecaller = req.user.id;
-    }
-
-    if (
-      ["college_admin", "consultation_admin"].includes(
-        req.user.role
-      )
-    ) {
-      filters.assignedAdmin = req.user.id;
-      filters.assignedAdminRole = req.user.role;
-    }
-
-    const report = await getLeadSummaryReport(filters);
-
-    return res.status(200).json({
-      success: true,
-      report,
-    });
-  } catch (error) {
-    next(error);
-  }
+  return handleReportRequest(
+    req,
+    res,
+    next,
+    getLeadSummaryReport
+  );
 };
 
 export const getTelecallerPerformanceReportController = async (
@@ -98,32 +127,12 @@ export const getTelecallerPerformanceReportController = async (
   res,
   next
 ) => {
-  try {
-    const validationError = validateReportFilters(req.query);
-
-    if (validationError) {
-      return res.status(400).json({
-        success: false,
-        message: validationError,
-      });
-    }
-
-    const filters = getReportFilters(req.query);
-
-    if (req.user.role === "telecaller") {
-      filters.assignedTelecaller = req.user.id;
-    }
-
-    const report = await getTelecallerPerformanceReport(filters);
-
-    return res.status(200).json({
-      success: true,
-      count: report.length,
-      report,
-    });
-  } catch (error) {
-    next(error);
-  }
+  return handleReportRequest(
+    req,
+    res,
+    next,
+    getTelecallerPerformanceReport
+  );
 };
 
 export const getCollegeLeadReportController = async (
@@ -131,32 +140,12 @@ export const getCollegeLeadReportController = async (
   res,
   next
 ) => {
-  try {
-    const validationError = validateReportFilters(req.query);
-
-    if (validationError) {
-      return res.status(400).json({
-        success: false,
-        message: validationError,
-      });
-    }
-
-    const filters = getReportFilters(req.query);
-
-    if (req.user.role === "college_admin") {
-      filters.assignedAdmin = req.user.id;
-    }
-
-    const report = await getCollegeLeadReport(filters);
-
-    return res.status(200).json({
-      success: true,
-      count: report.length,
-      report,
-    });
-  } catch (error) {
-    next(error);
-  }
+  return handleReportRequest(
+    req,
+    res,
+    next,
+    getCollegeLeadReport
+  );
 };
 
 export const getConsultationLeadReportController = async (
@@ -164,32 +153,12 @@ export const getConsultationLeadReportController = async (
   res,
   next
 ) => {
-  try {
-    const validationError = validateReportFilters(req.query);
-
-    if (validationError) {
-      return res.status(400).json({
-        success: false,
-        message: validationError,
-      });
-    }
-
-    const filters = getReportFilters(req.query);
-
-    if (req.user.role === "consultation_admin") {
-      filters.assignedAdmin = req.user.id;
-    }
-
-    const report = await getConsultationLeadReport(filters);
-
-    return res.status(200).json({
-      success: true,
-      count: report.length,
-      report,
-    });
-  } catch (error) {
-    next(error);
-  }
+  return handleReportRequest(
+    req,
+    res,
+    next,
+    getConsultationLeadReport
+  );
 };
 
 export const getLeadConversionReportController = async (
@@ -197,38 +166,10 @@ export const getLeadConversionReportController = async (
   res,
   next
 ) => {
-  try {
-    const validationError = validateReportFilters(req.query);
-
-    if (validationError) {
-      return res.status(400).json({
-        success: false,
-        message: validationError,
-      });
-    }
-
-    const filters = getReportFilters(req.query);
-
-    if (req.user.role === "telecaller") {
-      filters.assignedTelecaller = req.user.id;
-    }
-
-    if (
-      ["college_admin", "consultation_admin"].includes(
-        req.user.role
-      )
-    ) {
-      filters.assignedAdmin = req.user.id;
-      filters.assignedAdminRole = req.user.role;
-    }
-
-    const report = await getLeadConversionReport(filters);
-
-    return res.status(200).json({
-      success: true,
-      report,
-    });
-  } catch (error) {
-    next(error);
-  }
+  return handleReportRequest(
+    req,
+    res,
+    next,
+    getLeadConversionReport
+  );
 };

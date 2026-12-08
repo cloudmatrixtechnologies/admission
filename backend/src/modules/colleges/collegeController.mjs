@@ -1,5 +1,3 @@
-
-
 import {
   createCollege,
   getPublishedColleges,

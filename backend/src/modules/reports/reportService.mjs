@@ -1,51 +1,104 @@
+
 import mongoose from "mongoose";
 import Lead from "../leads/leadModel.mjs";
+
+const createError = (message, statusCode = 400) =>
+  Object.assign(new Error(message), { statusCode });
+
+const validateObjectId = (id, fieldName) => {
+  if (!mongoose.isValidObjectId(id)) {
+    throw createError(`Invalid ${fieldName}`);
+  }
+};
 
 const buildDateFilter = (filters = {}) => {
   const dateFilter = {};
 
-  if (filters.startDate || filters.endDate) {
-    dateFilter.createdAt = {};
+  if (filters.startDate) {
+    const startDate = new Date(filters.startDate);
 
-    if (filters.startDate) {
-      dateFilter.createdAt.$gte = new Date(filters.startDate);
+    if (Number.isNaN(startDate.getTime())) {
+      throw createError("Invalid start date");
     }
 
-    if (filters.endDate) {
-      const endDate = new Date(filters.endDate);
-      endDate.setHours(23, 59, 59, 999);
-      dateFilter.createdAt.$lte = endDate;
-    }
+    dateFilter.$gte = startDate;
   }
 
-  return dateFilter;
+  if (filters.endDate) {
+    const endDate = new Date(filters.endDate);
+
+    if (Number.isNaN(endDate.getTime())) {
+      throw createError("Invalid end date");
+    }
+
+    endDate.setHours(23, 59, 59, 999);
+    dateFilter.$lte = endDate;
+  }
+
+  if (
+    dateFilter.$gte &&
+    dateFilter.$lte &&
+    dateFilter.$gte > dateFilter.$lte
+  ) {
+    throw createError(
+      "Start date cannot be after end date"
+    );
+  }
+
+  return Object.keys(dateFilter).length
+    ? { createdAt: dateFilter }
+    : {};
 };
 
-export const getLeadSummaryReport = async (filters = {}) => {
+const buildMatchFilter = (filters = {}) => {
   const match = {
     isActive: true,
     ...buildDateFilter(filters),
   };
 
   if (filters.assignedTelecaller) {
+    validateObjectId(
+      filters.assignedTelecaller,
+      "Telecaller ID"
+    );
+
     match.assignedTelecaller = new mongoose.Types.ObjectId(
       filters.assignedTelecaller
     );
   }
 
   if (filters.assignedAdmin) {
+    validateObjectId(
+      filters.assignedAdmin,
+      "Admin ID"
+    );
+
     match.assignedAdmin = new mongoose.Types.ObjectId(
       filters.assignedAdmin
     );
   }
 
   if (filters.assignedAdminRole) {
+    if (
+      !["college_admin", "consultation_admin"].includes(
+        filters.assignedAdminRole
+      )
+    ) {
+      throw createError("Invalid admin role");
+    }
+
     match.assignedAdminRole = filters.assignedAdminRole;
   }
 
   if (filters.status) {
     match.status = filters.status;
   }
+
+  return match;
+};
+
+export const getLeadSummaryReport = async (filters = {}) => {
+  const match = buildMatchFilter(filters);
 
   const report = await Lead.aggregate([
     { $match: match },
@@ -79,16 +132,10 @@ export const getLeadSummaryReport = async (filters = {}) => {
 export const getTelecallerPerformanceReport = async (
   filters = {}
 ) => {
-  const match = {
-    isActive: true,
-    assignedTelecaller: { $ne: null },
-    ...buildDateFilter(filters),
-  };
+  const match = buildMatchFilter(filters);
 
-  if (filters.assignedTelecaller) {
-    match.assignedTelecaller = new mongoose.Types.ObjectId(
-      filters.assignedTelecaller
-    );
+  if (!filters.assignedTelecaller) {
+    match.assignedTelecaller = { $ne: null };
   }
 
   return Lead.aggregate([
@@ -97,6 +144,7 @@ export const getTelecallerPerformanceReport = async (
       $group: {
         _id: "$assignedTelecaller",
         totalLeads: { $sum: 1 },
+
         interestedLeads: {
           $sum: {
             $cond: [
@@ -106,6 +154,7 @@ export const getTelecallerPerformanceReport = async (
             ],
           },
         },
+
         followUpLeads: {
           $sum: {
             $cond: [
@@ -115,6 +164,7 @@ export const getTelecallerPerformanceReport = async (
             ],
           },
         },
+
         acceptedLeads: {
           $sum: {
             $cond: [
@@ -124,10 +174,21 @@ export const getTelecallerPerformanceReport = async (
             ],
           },
         },
+
         rejectedLeads: {
           $sum: {
             $cond: [
               { $eq: ["$status", "rejected"] },
+              1,
+              0,
+            ],
+          },
+        },
+
+        convertedLeads: {
+          $sum: {
+            $cond: [
+              { $eq: ["$status", "converted"] },
               1,
               0,
             ],
@@ -153,12 +214,14 @@ export const getTelecallerPerformanceReport = async (
       $project: {
         _id: 0,
         telecallerId: "$_id",
-        telecallerName: "$telecaller.full_name",
+        telecallerName: "$telecaller.fullName",
+        telecallerMobile: "$telecaller.mobileNumber",
         totalLeads: 1,
         interestedLeads: 1,
         followUpLeads: 1,
         acceptedLeads: 1,
         rejectedLeads: 1,
+        convertedLeads: 1,
       },
     },
     { $sort: { totalLeads: -1 } },
@@ -167,23 +230,19 @@ export const getTelecallerPerformanceReport = async (
 
 export const getCollegeLeadReport = async (filters = {}) => {
   const match = {
-    isActive: true,
+    ...buildMatchFilter(filters),
     assignedAdminRole: "college_admin",
-    ...buildDateFilter(filters),
   };
-
-  if (filters.assignedAdmin) {
-    match.assignedAdmin = new mongoose.Types.ObjectId(
-      filters.assignedAdmin
-    );
-  }
 
   return Lead.aggregate([
     { $match: match },
+    { $unwind: "$interestedColleges" },
     {
       $group: {
-        _id: "$interestedCollege",
+        _id: "$interestedColleges",
+
         totalLeads: { $sum: 1 },
+
         acceptedLeads: {
           $sum: {
             $cond: [
@@ -193,6 +252,7 @@ export const getCollegeLeadReport = async (filters = {}) => {
             ],
           },
         },
+
         rejectedLeads: {
           $sum: {
             $cond: [
@@ -202,6 +262,7 @@ export const getCollegeLeadReport = async (filters = {}) => {
             ],
           },
         },
+
         pendingLeads: {
           $sum: {
             $cond: [
@@ -229,7 +290,7 @@ export const getCollegeLeadReport = async (filters = {}) => {
     {
       $unwind: {
         path: "$college",
-        preserveNullAndEmptyArrays: true,
+        preserveNullAndEmptyArrays: false,
       },
     },
     {
@@ -251,23 +312,19 @@ export const getConsultationLeadReport = async (
   filters = {}
 ) => {
   const match = {
-    isActive: true,
+    ...buildMatchFilter(filters),
     assignedAdminRole: "consultation_admin",
-    ...buildDateFilter(filters),
+    assignedAdmin: { $ne: null },
   };
-
-  if (filters.assignedAdmin) {
-    match.assignedAdmin = new mongoose.Types.ObjectId(
-      filters.assignedAdmin
-    );
-  }
 
   return Lead.aggregate([
     { $match: match },
     {
       $group: {
         _id: "$assignedAdmin",
+
         totalLeads: { $sum: 1 },
+
         acceptedLeads: {
           $sum: {
             $cond: [
@@ -277,6 +334,7 @@ export const getConsultationLeadReport = async (
             ],
           },
         },
+
         rejectedLeads: {
           $sum: {
             $cond: [
@@ -286,6 +344,7 @@ export const getConsultationLeadReport = async (
             ],
           },
         },
+
         pendingLeads: {
           $sum: {
             $cond: [
@@ -320,7 +379,8 @@ export const getConsultationLeadReport = async (
       $project: {
         _id: 0,
         adminId: "$_id",
-        adminName: "$consultationAdmin.full_name",
+        adminName: "$consultationAdmin.fullName",
+        adminMobile: "$consultationAdmin.mobileNumber",
         totalLeads: 1,
         acceptedLeads: 1,
         rejectedLeads: 1,
@@ -332,17 +392,16 @@ export const getConsultationLeadReport = async (
 };
 
 export const getLeadConversionReport = async (filters = {}) => {
-  const match = {
-    isActive: true,
-    ...buildDateFilter(filters),
-  };
+  const match = buildMatchFilter(filters);
 
   const result = await Lead.aggregate([
     { $match: match },
     {
       $group: {
         _id: null,
+
         totalLeads: { $sum: 1 },
+
         acceptedLeads: {
           $sum: {
             $cond: [
@@ -352,6 +411,7 @@ export const getLeadConversionReport = async (filters = {}) => {
             ],
           },
         },
+
         convertedLeads: {
           $sum: {
             $cond: [
@@ -361,6 +421,7 @@ export const getLeadConversionReport = async (filters = {}) => {
             ],
           },
         },
+
         rejectedLeads: {
           $sum: {
             $cond: [
@@ -379,6 +440,7 @@ export const getLeadConversionReport = async (filters = {}) => {
         acceptedLeads: 1,
         convertedLeads: 1,
         rejectedLeads: 1,
+
         conversionPercentage: {
           $cond: [
             { $gt: ["$totalLeads", 0] },
@@ -410,3 +472,4 @@ export const getLeadConversionReport = async (filters = {}) => {
     }
   );
 };
+

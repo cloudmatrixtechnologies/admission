@@ -1,3 +1,4 @@
+
 import { Router } from "express";
 
 import { requireAuth } from "../auth/authMiddleware.mjs";
@@ -14,12 +15,7 @@ import {
 
 const router = Router();
 
-// Public course routes
-router.get("/", getActiveCoursesController);
-
-router.get("/:courseId", getCourseByIdController);
-
-// Admin course routes
+// Admin routes
 router.get(
   "/admin/all",
   requireAuth,
@@ -47,5 +43,9 @@ router.delete(
   allowRoles("super_admin"),
   deleteCourseController
 );
+
+// Public routes
+router.get("/", getActiveCoursesController);
+router.get("/:courseId", getCourseByIdController);
 
 export default router;
