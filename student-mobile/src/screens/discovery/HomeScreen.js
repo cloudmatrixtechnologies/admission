@@ -24,11 +24,210 @@ const STREAM_CHIPS = [
   'Medical',
 ];
 
+const CATEGORY_ALIASES = {
+  Engineering: [
+    'eng',
+    'engin',
+    'enginer',
+    'enginerr',
+    'enginering',
+    'engneering',
+    'enginnering',
+    'engeneering',
+    'engniring',
+    'engeenering',
+    'enigneering',
+    'engg',
+    'engh',
+    'enginner',
+    'engeneer',
+    'btech',
+    'b.tech',
+    'be',
+    'b.e',
+    'cse',
+    'ece',
+    'eee',
+    'mech',
+    'mechanical',
+    'civil',
+    'computer science',
+    'it',
+    'information technology',
+  ],
+  Medical: [
+    'med',
+    'medic',
+    'medicl',
+    'medcal',
+    'mediacl',
+    'medcine',
+    'medicine',
+    'mbbs',
+    'bds',
+    'bams',
+    'bhms',
+    'nursing',
+    'nursng',
+    'pharmacy',
+    'pharmcy',
+    'bpharm',
+    'dental',
+    'dentl',
+    'physiotherapy',
+    'bpt',
+  ],
+  'Arts & Science': [
+    'art',
+    'arts',
+    'scince',
+    'sciense',
+    'scence',
+    'sience',
+    'science',
+    'arts and science',
+    'arts & scince',
+    'arts and scince',
+    'arts n science',
+    'bsc',
+    'b.sc',
+    'ba',
+    'b.a',
+    'bcom',
+    'b.com',
+    'commerce',
+    'comerce',
+    'commerece',
+    'bca',
+    'bba',
+  ],
+  Diploma: [
+    'dip',
+    'diplma',
+    'diploma',
+    'diplomaa',
+    'polytechnic',
+    'polytecnic',
+    'polytech',
+  ],
+  ITI: [
+    'iti',
+    'i.t.i',
+    'industrial training',
+    'fitter',
+    'welder',
+    'electrician',
+    'electrcian',
+  ],
+};
+
+function normalizeQuery(raw) {
+  return String(raw || '')
+    .toLowerCase()
+    .replace(/[^a-z0-9\s&]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function editDistance(a, b) {
+  const m = a.length;
+  const n = b.length;
+  if (!m) return n;
+  if (!n) return m;
+  const dp = Array.from({ length: m + 1 }, () => new Array(n + 1).fill(0));
+  for (let i = 0; i <= m; i++) dp[i][0] = i;
+  for (let j = 0; j <= n; j++) dp[0][j] = j;
+  for (let i = 1; i <= m; i++) {
+    for (let j = 1; j <= n; j++) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      dp[i][j] = Math.min(
+        dp[i - 1][j] + 1,
+        dp[i][j - 1] + 1,
+        dp[i - 1][j - 1] + cost
+      );
+    }
+  }
+  return dp[m][n];
+}
+
+function resolveSearchCategoryAndCorrection(rawQuery) {
+  const cleaned = normalizeQuery(rawQuery);
+  if (!cleaned) {
+    return {
+      rawQuery: '',
+      cleanedQuery: '',
+      matchedCategory: null,
+      correctedTerm: null,
+      wasTypo: false,
+    };
+  }
+
+  const tokens = cleaned.split(' ');
+
+  for (const [category, aliases] of Object.entries(CATEGORY_ALIASES)) {
+    const lowerCat = category.toLowerCase();
+
+    const directHit =
+      cleaned === lowerCat ||
+      aliases.some(
+        (alias) =>
+          cleaned === alias ||
+          tokens.includes(alias) ||
+          (alias.length >= 4 && cleaned.includes(alias)) ||
+          (cleaned.length >= 4 && alias.startsWith(cleaned))
+      );
+
+    if (directHit) {
+      return {
+        rawQuery,
+        cleanedQuery: cleaned,
+        matchedCategory: category,
+        correctedTerm: category,
+        wasTypo: cleaned !== lowerCat,
+      };
+    }
+
+    const fuzzyHit = tokens.some((tok) => {
+      if (tok.length < 4) return false;
+      const maxAllowed = tok.length >= 7 ? 2 : 1;
+      if (editDistance(tok, lowerCat) <= maxAllowed) return true;
+      return aliases.some(
+        (alias) => alias.length >= 4 && editDistance(tok, alias) <= maxAllowed
+      );
+    });
+
+    if (fuzzyHit) {
+      return {
+        rawQuery,
+        cleanedQuery: cleaned,
+        matchedCategory: category,
+        correctedTerm: category,
+        wasTypo: true,
+      };
+    }
+  }
+
+  return {
+    rawQuery,
+    cleanedQuery: cleaned,
+    matchedCategory: null,
+    correctedTerm: null,
+    wasTypo: false,
+  };
+}
+
 export default function HomeScreen({ navigation }) {
   const [colleges, setColleges] = useState([]);
   const [searchInput, setSearchInput] = useState('');
   const [appliedSearch, setAppliedSearch] = useState('');
   const [activeChip, setActiveChip] = useState('');
+  const [searchInfo, setSearchInfo] = useState({
+    rawQuery: '',
+    cleanedQuery: '',
+    matchedCategory: null,
+    correctedTerm: null,
+    wasTypo: false,
+  });
 
   useEffect(() => {
     let active = true;
@@ -49,7 +248,22 @@ export default function HomeScreen({ navigation }) {
   }, []);
 
   const handleSearch = () => {
-    setAppliedSearch(searchInput.trim());
+    const trimmed = searchInput.trim();
+    setAppliedSearch(trimmed);
+
+    if (!trimmed) {
+      setSearchInfo({
+        rawQuery: '',
+        cleanedQuery: '',
+        matchedCategory: null,
+        correctedTerm: null,
+        wasTypo: false,
+      });
+      return;
+    }
+
+    const info = resolveSearchCategoryAndCorrection(trimmed);
+    setSearchInfo(info);
   };
 
   const handleChipPress = (chip) => {
@@ -57,64 +271,87 @@ export default function HomeScreen({ navigation }) {
   };
 
   const filteredColleges = useMemo(() => {
+    const q = normalizeQuery(appliedSearch);
+    const targetCategory = searchInfo.matchedCategory;
+
     return colleges.filter((college) => {
-      if (activeChip) {
-        if (college.collegeType?.toLowerCase() !== activeChip.toLowerCase()) {
+      const typeLower = String(college.collegeType || '').toLowerCase();
+      const nameLower = String(college.collegeName || '').toLowerCase();
+      const cityLower = String(college.city || '').toLowerCase();
+
+      if (activeChip && !targetCategory) {
+        if (typeLower !== activeChip.toLowerCase()) {
           return false;
         }
       }
-      if (appliedSearch) {
-        const q = appliedSearch.toLowerCase();
-        const matchName = college.collegeName?.toLowerCase().includes(q);
-        const matchType = college.collegeType?.toLowerCase().includes(q);
-        const matchCity = college.city?.toLowerCase().includes(q);
-        if (!matchName && !matchType && !matchCity) return false;
+
+      if (q) {
+        const categoryMatches = targetCategory
+          ? typeLower.includes(targetCategory.toLowerCase()) ||
+            nameLower.includes(targetCategory.toLowerCase())
+          : false;
+        const textMatches =
+          nameLower.includes(q) || typeLower.includes(q) || cityLower.includes(q);
+
+        if (!categoryMatches && !textMatches) return false;
+      } else if (activeChip && typeLower !== activeChip.toLowerCase()) {
+        return false;
       }
+
       return true;
     });
-  }, [colleges, activeChip, appliedSearch]);
+  }, [colleges, activeChip, appliedSearch, searchInfo]);
 
   return (
-  <SafeAreaView style={styles.safeArea} edges={['top']}>
+    <SafeAreaView style={styles.safeArea} edges={['top']}>
       <MobileTopHeader />
 
       <ScrollView showsVerticalScrollIndicator={false}>
         {/* Hero Banner with Campus & Students Background */}
-       <View style={styles.heroBg}>
+<View style={styles.heroBg}>
   <Image
-    source={require('../../../assets/hero-homepage.jpeg')}
-    style={[StyleSheet.absoluteFillObject, styles.heroBgImage]}
-    resizeMode="cover"
+    source={HERO_BG}
+    style={styles.heroBgImage}
+    resizeMode="stretch"
   />
-          <View style={styles.heroOverlay}>
-            <View style={styles.guidanceBadge}>
-              <Text style={styles.guidanceBadgeText}>ADMISSION GUIDANCE</Text>
-            </View>
+  <View style={styles.heroOverlay}>
+    <View style={styles.guidanceBadge}>
+      <Text style={styles.guidanceBadgeText}>ADMISSION GUIDANCE</Text>
+    </View>
 
-            <Text style={styles.heroTitleWhite}>Choose Degree, Pick Campus</Text>
-            <Text style={styles.heroTitleGold}>Start Your Story</Text>
+    <Text style={styles.heroTitleWhite}>Choose Degree, Pick Campus</Text>
+    <Text style={styles.heroTitleGold}>Start Your Story</Text>
 
-            {/* Unified Search Bar */}
-            <View style={styles.searchPill}>
-              <Ionicons name="search" size={18} color="#475569" />
-              <TextInput
-                style={styles.searchInput}
-                placeholder="Search by college name, course, or specialization..."
-                placeholderTextColor="#64748B"
-                value={searchInput}
-                onChangeText={(txt) => {
-                  setSearchInput(txt);
-                  if (!txt.trim()) setAppliedSearch('');
-                }}
-                onSubmitEditing={handleSearch}
-                returnKeyType="search"
-              />
-              <TouchableOpacity style={styles.searchBtn} onPress={handleSearch}>
-                <Text style={styles.searchBtnText}>Search</Text>
-              </TouchableOpacity>
-            </View>
-          </View>
-        </View>
+    {/* Unified Search Bar */}
+    <View style={styles.searchPill}>
+      <Ionicons name="search" size={18} color="#475569" />
+      <TextInput
+        style={styles.searchInput}
+        placeholder="Search by college name, course, or specialization..."
+        placeholderTextColor="#64748B"
+        value={searchInput}
+        onChangeText={(txt) => {
+          setSearchInput(txt);
+          if (!txt.trim()) {
+            setAppliedSearch('');
+            setSearchInfo({
+              rawQuery: '',
+              cleanedQuery: '',
+              matchedCategory: null,
+              correctedTerm: null,
+              wasTypo: false,
+            });
+          }
+        }}
+        onSubmitEditing={handleSearch}
+        returnKeyType="search"
+      />
+      <TouchableOpacity style={styles.searchBtn} onPress={handleSearch}>
+        <Text style={styles.searchBtnText}>Search</Text>
+      </TouchableOpacity>
+    </View>
+  </View>
+</View>
 
         {/* Horizontal Stream Filter Chips (Without 'Popular') */}
         <ScrollView
@@ -155,6 +392,43 @@ export default function HomeScreen({ navigation }) {
             </TouchableOpacity>
           </View>
 
+          {appliedSearch.trim().length > 0 && (
+            <View style={styles.typoBanner}>
+              <Ionicons
+                name={
+                  searchInfo.wasTypo
+                    ? 'sparkles-outline'
+                    : 'information-circle-outline'
+                }
+                size={18}
+                color="#1D4ED8"
+              />
+              <View style={{ flex: 1 }}>
+                {searchInfo.matchedCategory ? (
+                  <>
+                    <Text style={styles.typoBannerTitle}>
+                      Field Category: {searchInfo.matchedCategory}
+                    </Text>
+                    <Text style={styles.typoBannerSub}>
+                      {searchInfo.wasTypo
+                        ? `Spelling corrected "${appliedSearch.trim()}" → "${searchInfo.correctedTerm}" (${searchInfo.matchedCategory} colleges)`
+                        : `Showing ${searchInfo.matchedCategory} results for "${appliedSearch.trim()}"`}
+                    </Text>
+                  </>
+                ) : (
+                  <>
+                    <Text style={styles.typoBannerTitle}>
+                      Search Query: "{appliedSearch.trim()}"
+                    </Text>
+                    <Text style={styles.typoBannerSub}>
+                      Checking college names, courses & specializations. Try terms like Engineering, Medical, Arts & Science, Diploma, or ITI.
+                    </Text>
+                  </>
+                )}
+              </View>
+            </View>
+          )}
+
           {filteredColleges.length === 0 ? (
             <View style={styles.emptyBox}>
               <Text style={styles.emptyText}>
@@ -190,17 +464,29 @@ const styles = StyleSheet.create({
     width: '100%',
     backgroundColor: '#1E60F2',
   },
-  heroBannerImage: {
-    width: '100%',
-    height: '100%',
-  },
-  heroOverlay: {
-    backgroundColor: 'rgba(11, 30, 74, 0.36)',
-    paddingHorizontal: 16,
-    paddingTop: 22,
-    paddingBottom: 22,
-    alignItems: 'center',
-  },
+ heroBg: {
+  position: 'relative',
+  overflow: 'hidden',
+  width: '100%',
+  height: 245,
+},
+heroBgImage: {
+  position: 'absolute',
+  top: 0,
+  left: 0,
+  width: '100%',
+  height: '100%',
+},
+heroOverlay: {
+  position: 'relative',
+  zIndex: 1,
+  width: '100%',
+  height: '100%',
+  paddingHorizontal: 16,
+  paddingVertical: 18,
+  alignItems: 'center',
+  justifyContent: 'center',
+},
   guidanceBadge: {
     backgroundColor: 'rgba(15, 23, 42, 0.42)',
     borderWidth: 1,
@@ -323,6 +609,28 @@ const styles = StyleSheet.create({
     color: '#1D4ED8',
     fontSize: 12.5,
     fontWeight: '700',
+  },
+  typoBanner: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 10,
+    backgroundColor: '#EFF6FF',
+    borderWidth: 1,
+    borderColor: '#BFDBFE',
+    borderRadius: 12,
+    padding: 12,
+    marginBottom: 12,
+  },
+  typoBannerTitle: {
+    fontSize: 13.5,
+    fontWeight: '700',
+    color: '#0F172A',
+  },
+  typoBannerSub: {
+    fontSize: 12,
+    color: '#334155',
+    marginTop: 2,
+    lineHeight: 17,
   },
   emptyBox: {
     backgroundColor: '#FFFFFF',

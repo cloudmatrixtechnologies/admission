@@ -106,11 +106,7 @@ brandContainer: {
     gap: 8,
     flexShrink: 1,
   },
-  brandLogo: {
-    width: 34,
-    height: 34,
-    opacity: 1,
-  },
+
   brandTextWrap: {
     flexShrink: 1,
   },

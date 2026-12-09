@@ -19,7 +19,7 @@ export default function StudentSignInModal({
   const auth = useAuth();
   const setUser = auth?.setUser;
 
-  const [mobileCountry, setMobileCountry] = useState('+91');
+  const [mobileCountry, setMobileCountry] = useState('IN');
   const [mobileNumber, setMobileNumber] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);

@@ -61,8 +61,14 @@ router.patch(
 router.patch(
   "/:collegeId/reject",
   requireAuth,
+
   allowRoles("superAdmin"),
-  rejectCollegeController
+  rejectCollegeController,
+  allowRoles("super_admin"),
+  rejectCollegeController,
+  allowRoles("collegeAdmin"),
+  getMyCollegesController
+
 );
 
 // Update college

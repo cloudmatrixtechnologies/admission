@@ -11,10 +11,11 @@ import {
   sendSessionActivity,
   logoutSession,
   setSessionExpiredHandler,
+  hasSessionMarker,
+  markSessionActive,
 } from "../services/authService";
 
-const WARNING_AFTER_MS = 13 * 60 * 1000; // 13 minutes: show warning modal
-const AUTO_LOGOUT_AFTER_MS = 15 * 60 * 1000; // 15 minutes: auto-logout if still inactive
+const WARNING_AFTER_MS = 13 * 60 * 1000; // ~13 minutes of inactivity
 const ACTIVITY_THROTTLE_MS = 30 * 1000; // Avoid spamming /api/auth/activity
 const ACTIVITY_SYNC_KEY = "admizan_last_activity_at";
 
@@ -33,6 +34,7 @@ export function AuthProvider({ children }) {
   const isAuthenticated = Boolean(user);
 
   const clearSessionState = useCallback((expiredMsg = "") => {
+    markSessionActive(false);
     setUser(null);
     setShowSessionWarning(false);
     if (expiredMsg) {
@@ -61,14 +63,24 @@ export function AuthProvider({ children }) {
   useEffect(() => {
     let active = true;
     (async () => {
+      if (!hasSessionMarker()) {
+        if (active) {
+          setUser(null);
+          setLoadingAuth(false);
+        }
+        return;
+      }
+
       try {
         const res = await fetchCurrentUser();
         if (active) {
-          const resolvedUser = res?.data?.user || res?.user || res?.data || null;
-          setUser(resolvedUser && resolvedUser.id ? resolvedUser : resolvedUser);
+          const resolvedUser =
+            res?.data?.user || res?.user || res?.data || null;
+          setUser(resolvedUser);
         }
       } catch {
         if (active) {
+          markSessionActive(false);
           setUser(null);
         }
       } finally {
@@ -164,33 +176,19 @@ export function AuthProvider({ children }) {
     return () => window.removeEventListener("storage", onStorage);
   }, [isAuthenticated]);
 
-  // Trigger 13-minute warning and 15-minute automatic logout
+  // Trigger 13-minute inactivity warning
   useEffect(() => {
     if (!isAuthenticated) return;
 
     const timer = setInterval(() => {
-      const idleMs = Date.now() - lastActivityRef.current;
-
-      if (idleMs >= AUTO_LOGOUT_AFTER_MS) {
-        try {
-          localStorage.removeItem('user_role');
-          localStorage.removeItem('studentIdDisplay');
-          localStorage.removeItem('admizan_student_session');
-        } catch {
-          // Ignore storage errors
-        }
-        logoutSession().catch(() => {});
-        clearSessionState('Your session has expired. Please log in again.');
-        return;
-      }
-
-      if (idleMs >= WARNING_AFTER_MS) {
+      if (Date.now() - lastActivityRef.current >= WARNING_AFTER_MS) {
         setShowSessionWarning(true);
       }
-    }, 5 * 1000);
+    }, 10 * 1000);
 
     return () => clearInterval(timer);
-  }, [isAuthenticated, clearSessionState]);
+  }, [isAuthenticated]);
+
   return (
     <AuthContext.Provider
       value={{

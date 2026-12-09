@@ -29,8 +29,8 @@ export default function AdmizanBrandHeader({
           style={[
             styles.logo,
             {
-              width: isVertical ? 54 : compact ? 24 : 36,
-              height: isVertical ? 44 : compact ? 24 : 36,
+              width: isVertical ? 54 : compact ? 44 : 36,
+              height: isVertical ? 44 : compact ? 34 : 36,
             },
           ]}
           resizeMode="contain"

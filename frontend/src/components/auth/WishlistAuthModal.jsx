@@ -25,13 +25,13 @@ export default function WishlistAuthModal({
   const [step, setStep] = useState(1);
 
   // Memory-only sensitive auth states (NEVER saved to localStorage/sessionStorage or logged)
-  const [mobileCountry, setMobileCountry] = useState('+91');
+  const [mobileCountry, setMobileCountry] = useState('IN');
   const [mobileNumber, setMobileNumber] = useState('');
   const [studentOtp, setStudentOtp] = useState('');
   const [studentOtpSent, setStudentOtpSent] = useState(false);
   const [mobileVerificationToken, setMobileVerificationToken] = useState('');
 
-  const [guardianCountry, setGuardianCountry] = useState('+91');
+  const [guardianCountry, setGuardianCountry] = useState('IN');
   const [guardianMobile, setGuardianMobile] = useState('');
   const [parentRelationship, setParentRelationship] = useState('father');
   const [guardianOtp, setGuardianOtp] = useState('');
