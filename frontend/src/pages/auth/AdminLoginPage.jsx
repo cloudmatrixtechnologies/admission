@@ -8,7 +8,7 @@ const MOCK_CREDENTIALS = [
   { username: 'ma', email: 'manager@admission.com', password: '1234', role: 'MANAGER_ADMIN' },
   { username: 'tc', email: 'telecaller01@admission.com', password: '1234', role: 'TELECALLER' },
   { username: 'college', email: 'collegeadmin@abc.edu', password: '1234', role: 'COLLEGE_ADMIN' },
-  { username: 'cons', email: 'consultant@career.com', password: '1234', role: 'CONSULTATION_ADMIN' },
+  { username: 'con', email: 'consultant@career.com', password: '1234', role: 'CONSULTATION_ADMIN' },
 ];
 
 export default function AdminLoginPage({ onLoginSuccess }) {
@@ -52,6 +52,8 @@ export default function AdminLoginPage({ onLoginSuccess }) {
         navigate('/telecaller/dashboard');
       } else if (foundUser.role === 'COLLEGE_ADMIN') {
         navigate('/college-admin/dashboard');
+      }else if (foundUser.role === 'CONSULTATION_ADMIN') {
+          navigate('/consultation/dashboard');
       } else {
         alert(`Logged in as ${foundUser.role}`);
       }

@@ -13,7 +13,7 @@ export const SAMPLE_COLLEGES = [
   {
     collegeId: 'col_001',
     collegeName: 'Government College of Engineering, Salem',
-    thumbnailImage: null,
+    thumbnailImage:'https://images.unsplash.com/photo-1562774053-701939374585?auto=format&fit=crop&w=500&q=75',
     collegeType: 'Engineering',
     institutionType: 'Government',
     accreditations: ['Autonomous', 'AICTE Approved', 'NAAC A+'],
@@ -30,7 +30,8 @@ export const SAMPLE_COLLEGES = [
   {
     collegeId: 'col_002',
     collegeName: 'Sona College of Technology',
-    thumbnailImage: null,
+    thumbnailImage:'https://images.unsplash.com/photo-1562774053-701939374585?auto=format&fit=crop&w=500&q=75',
+
     collegeType: 'Engineering',
     institutionType: 'Private',
     accreditations: ['Autonomous', 'NBA Accredited', 'NAAC A'],
@@ -47,7 +48,7 @@ export const SAMPLE_COLLEGES = [
   {
     collegeId: 'col_003',
     collegeName: 'Sri Sarada College for Women',
-    thumbnailImage: null,
+    thumbnailImage:'https://images.unsplash.com/photo-1541339907198-e08756dedf3f?auto=format&fit=crop&w=500&q=75',
     collegeType: 'Arts & Science',
     institutionType: 'Autonomous',
     accreditations: ['Autonomous', 'UGC Recognized', 'NAAC A++'],
@@ -64,7 +65,7 @@ export const SAMPLE_COLLEGES = [
   {
     collegeId: 'col_004',
     collegeName: 'Government Polytechnic College, Salem',
-    thumbnailImage: null,
+    thumbnailImage: 'https://images.unsplash.com/photo-1592280771190-3e2e4d571952?auto=format&fit=crop&w=500&q=75',
     collegeType: 'Diploma',
     institutionType: 'Government',
     accreditations: ['Government', 'AICTE Approved', 'DOTE'],
@@ -81,7 +82,7 @@ export const SAMPLE_COLLEGES = [
   {
     collegeId: 'col_005',
     collegeName: 'Government ITI Salem',
-    thumbnailImage: null,
+    thumbnailImage:'https://images.unsplash.com/photo-1581092160607-ee22621dd758?auto=format&fit=crop&w=500&q=75',
     collegeType: 'ITI',
     institutionType: 'Government',
     accreditations: ['NCVT Approved', 'Government Certified'],
@@ -98,7 +99,7 @@ export const SAMPLE_COLLEGES = [
   {
     collegeId: 'col_006',
     collegeName: "Vinayaka Mission's Medical College",
-    thumbnailImage: null,
+    thumbnailImage:'https://images.unsplash.com/photo-1519494026892-80bbd2d6fd0d?auto=format&fit=crop&w=500&q=75',
     collegeType: 'Medical',
     institutionType: 'Private',
     accreditations: ['NMC Approved', 'NABH Accredited'],

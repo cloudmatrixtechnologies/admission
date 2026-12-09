@@ -18,7 +18,7 @@ const CONTACT_INFO_CARDS = [
   {
     id: 'email',
     icon: '✉️',
-    iconBg: '#ffe4e6',
+    iconBg: '#f8b7bb',
     iconColor: '#e11d48',
     title: 'Email Us',
     primary: 'support@admizan.in',
@@ -30,8 +30,8 @@ const CONTACT_INFO_CARDS = [
     iconBg: '#dcfce7',
     iconColor: '#16a34a',
     title: 'Our Office',
-    primary: 'Salem, Tamil Nadu, India',
-    sub: 'Visit us for a discussion',
+    primary: 'Ammapet, Salem - 636 003',
+    sub: 'Near SPMM Hospital, Cuddalore Main Road',
   },
 ];
 
@@ -265,14 +265,14 @@ export default function ContactPage() {
             <div className="contact-map-frame">
               <iframe
                 title="ADMIZAN Salem Office Map"
-                src="https://www.openstreetmap.org/export/embed.html?bbox=78.1280%2C11.6480%2C78.1650%2C11.6780&layer=mapnik&marker=11.6643%2C78.1460"
+                src="https://www.openstreetmap.org/export/embed.html?bbox=78.1818%2C11.6546%2C78.1938%2C11.6646&layer=mapnik&marker=11.6596%2C78.1878"
                 loading="lazy"
               />
               <div className="contact-map-pin-card">
                 <span className="map-pin-badge">🎓</span>
                 <div>
                   <strong>ADMIZAN</strong>
-                  <span>Salem, Tamil Nadu, India</span>
+                  <span>Ammapet, Salem - 636 003</span>
                 </div>
               </div>
             </div>
@@ -282,8 +282,8 @@ export default function ContactPage() {
                 📍
               </span>
               <div>
-                <strong>Salem, Tamil Nadu, India</strong>
-                <span>Near New Bus Stand, Salem - 636 004</span>
+                <strong>#246, First Floor, Cuddalore Main Road,</strong>
+                <span>Near SPMM Hospital, Ammapet, Salem - 636 003</span>
               </div>
             </div>
 

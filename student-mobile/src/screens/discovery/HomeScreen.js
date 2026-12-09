@@ -1,12 +1,12 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import {
-  View,
+  Image,
+  ScrollView,
+  StyleSheet,
   Text,
   TextInput,
-  ScrollView,
   TouchableOpacity,
-  ImageBackground,
-  StyleSheet,
+  View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -75,17 +75,17 @@ export default function HomeScreen({ navigation }) {
   }, [colleges, activeChip, appliedSearch]);
 
   return (
-    <SafeAreaView style={styles.safeArea} edges={['top']}>
+  <SafeAreaView style={styles.safeArea} edges={['top']}>
       <MobileTopHeader />
 
       <ScrollView showsVerticalScrollIndicator={false}>
         {/* Hero Banner with Campus & Students Background */}
-        <ImageBackground
-          source={HERO_BG}
-          style={styles.heroBanner}
-          imageStyle={styles.heroBannerImage}
-          resizeMode="cover"
-        >
+       <View style={styles.heroBg}>
+  <Image
+    source={require('../../../assets/hero-homepage.jpeg')}
+    style={[StyleSheet.absoluteFillObject, styles.heroBgImage]}
+    resizeMode="cover"
+  />
           <View style={styles.heroOverlay}>
             <View style={styles.guidanceBadge}>
               <Text style={styles.guidanceBadgeText}>ADMISSION GUIDANCE</Text>
@@ -114,7 +114,7 @@ export default function HomeScreen({ navigation }) {
               </TouchableOpacity>
             </View>
           </View>
-        </ImageBackground>
+        </View>
 
         {/* Horizontal Stream Filter Chips (Without 'Popular') */}
         <ScrollView

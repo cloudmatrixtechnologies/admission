@@ -6,7 +6,7 @@ import TelecallerCallHistory from './TelecallerCallHistory';
 
 export default function TelecallerDashboard({ onLogout }) {
   const [activeMenu, setActiveMenu] = useState('t-dashboard');
-  const [sidebarOpen, setSidebarOpen] = useState(false); // Mobile toggle state
+  const [sidebarOpen, setSidebarOpen] = useState(false);
 
   const menuItems = [
     { id: 't-dashboard', label: 'My Dashboard' },
@@ -62,7 +62,9 @@ export default function TelecallerDashboard({ onLogout }) {
 
         <div className="tc-role-card">
           <p className="tc-role-title">Telecaller Desk</p>
-          <p className="tc-role-desc">Connect with assigned student leads, update notes, and schedule follow-ups.</p>
+          <p className="tc-role-desc">
+            Connect with assigned student leads, update notes, and schedule follow-ups.
+          </p>
         </div>
       </aside>
 
@@ -93,7 +95,6 @@ export default function TelecallerDashboard({ onLogout }) {
                 fill="currentColor"
                 xmlns="http://www.w3.org/2000/svg"
               >
-                {/* Headset Band */}
                 <path
                   d="M6.2 11.4V10.4C6.2 6.8 8.8 4 12 4C15.2 4 17.8 6.8 17.8 10.4V11.4"
                   fill="none"
@@ -101,12 +102,9 @@ export default function TelecallerDashboard({ onLogout }) {
                   strokeWidth="1.9"
                   strokeLinecap="round"
                 />
-                {/* Left & Right Earcups */}
                 <rect x="4.8" y="9.1" width="2.4" height="4.4" rx="1.2" />
                 <rect x="16.8" y="9.1" width="2.4" height="4.4" rx="1.2" />
-                {/* Head */}
                 <circle cx="12" cy="10.2" r="3.5" />
-                {/* Boom Mic */}
                 <path
                   d="M6 13.1C6.5 14.9 8.1 15.9 10.1 16.1"
                   fill="none"
@@ -115,9 +113,7 @@ export default function TelecallerDashboard({ onLogout }) {
                   strokeLinecap="round"
                 />
                 <rect x="9.3" y="15.1" width="2.6" height="1.8" rx="0.9" />
-                {/* Suit Shoulders */}
                 <path d="M4.5 21C4.5 17.8 7.6 16.4 12 16.4C16.4 16.4 19.5 17.8 19.5 21H4.5Z" />
-                {/* White Shirt Collar & Tie */}
                 <polygon points="9.6,16.4 12,20.6 14.4,16.4" fill="#ffffff" />
                 <polygon points="11.4,16.4 12.6,16.4 12.3,17.4 12.8,20.8 11.2,20.8 11.7,17.4" />
               </svg>
@@ -169,11 +165,11 @@ export default function TelecallerDashboard({ onLogout }) {
                 </div>
               </div>
 
-              <div style={{ marginTop: '20px' }}>
+              <div className="tc-cta-row">
                 <button
                   type="button"
                   onClick={() => setActiveMenu('t-leads')}
-                  style={{ padding: '10px 18px', backgroundColor: '#0066ff', color: '#fff', border: 'none', borderRadius: '10px', fontWeight: 800, cursor: 'pointer' }}
+                  className="tc-primary-cta-btn"
                 >
                   View All Assigned Leads &gt;
                 </button>
@@ -196,9 +192,12 @@ export default function TelecallerDashboard({ onLogout }) {
             activeMenu !== 't-followups' &&
             activeMenu !== 't-call-history' && (
               <div className="tc-fallback-card">
-                <h2 className="tc-fallback-title">{activeMenu.replace('t-', '').replace('-', ' ')}</h2>
+                <h2 className="tc-fallback-title">
+                  {activeMenu.replace('t-', '').replace('-', ' ')}
+                </h2>
                 <p className="tc-fallback-desc">
-                  This section is ready. Click <strong>Assigned Leads</strong> or <strong>My Dashboard</strong> to navigate.
+                  This section is ready. Click <strong>Assigned Leads</strong> or{' '}
+                  <strong>My Dashboard</strong> to navigate.
                 </p>
               </div>
             )}

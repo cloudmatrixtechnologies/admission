@@ -1,0 +1,880 @@
+.fac-container,
+.fac-container * {
+  box-sizing: border-box;
+}
+
+.fac-container {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  width: 100%;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  color: #0f172a;
+}
+
+/* Section Header */
+.fac-section-intro {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-top: 4px;
+}
+
+.fac-section-icon {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background-color: #eff6ff;
+  color: #1d4ed8;
+  font-size: 18px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.fac-section-title {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 800;
+  color: #0f172a;
+}
+
+.fac-section-sub {
+  margin: 2px 0 0 0;
+  font-size: 13px;
+  color: #64748b;
+}
+
+/* Top Grid: Campus Facilities | Facility Details */
+.fac-top-grid {
+  display: grid;
+  grid-template-columns: 1.45fr 1fr;
+  gap: 16px;
+}
+
+@media (max-width: 1020px) {
+  .fac-top-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.fac-card {
+  background-color: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 16px;
+  padding: 18px 20px;
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.03);
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.fac-card-heading {
+  margin: 0 0 14px 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 15px;
+  font-weight: 800;
+  color: #0f172a;
+}
+
+.fac-heading-icon {
+  font-size: 15px;
+}
+
+/* 12 Campus Facility Cards */
+.fac-campus-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+
+@media (max-width: 820px) {
+  .fac-campus-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 480px) {
+  .fac-campus-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.fac-item-box {
+  border: 1.5px solid #e2e8f0;
+  border-radius: 11px;
+  padding: 10px 10px;
+  background-color: #ffffff;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 6px;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.fac-item-box:hover {
+  border-color: #93c5fd;
+  background-color: #f8fbff;
+}
+
+.fac-item-box.checked {
+  border-color: #bfdbfe;
+  background-color: #f8fbff;
+}
+
+.fac-item-left {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  min-width: 0;
+}
+
+.fac-item-icon {
+  font-size: 15px;
+  line-height: 1.2;
+  flex-shrink: 0;
+}
+
+.fac-item-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.fac-item-title {
+  font-size: 11.5px;
+  font-weight: 800;
+  color: #0f172a;
+  line-height: 1.25;
+}
+
+.fac-item-sub {
+  font-size: 10px;
+  color: #64748b;
+  line-height: 1.2;
+}
+
+.fac-item-checkbox {
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  accent-color: #0066ff;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+
+/* Facility Details */
+.fac-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.fac-label {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #334155;
+}
+
+.fac-req {
+  color: #ef4444;
+}
+
+.fac-textarea,
+.fac-input,
+.fac-select {
+  border: 1.5px solid #e2e8f0;
+  border-radius: 10px;
+  font-size: 13px;
+  color: #0f172a;
+  background-color: #ffffff;
+  outline: none;
+  width: 100%;
+}
+
+.fac-textarea {
+  padding: 10px 12px;
+  resize: vertical;
+}
+
+.fac-textarea-sm {
+  min-height: 64px;
+}
+
+.fac-input,
+.fac-select {
+  height: 38px;
+  padding: 0 12px;
+}
+
+.fac-textarea:focus,
+.fac-input:focus,
+.fac-select:focus {
+  border-color: #0066ff;
+}
+
+.fac-char-count {
+  align-self: flex-end;
+  font-size: 11px;
+  color: #94a3b8;
+}
+
+.fac-highlights-block {
+  margin-top: 12px;
+}
+
+.fac-highlights-title {
+  margin: 0 0 10px 0;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #334155;
+}
+
+.fac-highlights-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 14px;
+}
+
+@media (max-width: 520px) {
+  .fac-highlights-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.fac-check-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #334155;
+  cursor: pointer;
+}
+
+.fac-check-row input[type="checkbox"] {
+  accent-color: #0066ff;
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  cursor: pointer;
+}
+
+/* Sports & Achievements Main Card */
+.fac-sports-main-card {
+  background-color: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 16px;
+  padding: 18px 20px;
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.03);
+}
+
+.fac-sports-header-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.fac-trophy-icon {
+  font-size: 17px;
+}
+
+.fac-sports-main-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 800;
+  color: #0f172a;
+}
+
+.fac-sports-tabs {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 16px;
+}
+
+@media (max-width: 760px) {
+  .fac-sports-tabs {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.fac-sports-tab {
+  height: 38px;
+  padding: 0 12px;
+  border-radius: 9px;
+  border: 1px solid #e2e8f0;
+  background-color: #f8fafc;
+  color: #334155;
+  font-size: 12.5px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  cursor: pointer;
+}
+
+.fac-sports-tab.active {
+  background: linear-gradient(90deg, #0052cc 0%, #0066ff 100%);
+  border-color: #0066ff;
+  color: #ffffff;
+  box-shadow: 0 3px 10px rgba(0, 102, 255, 0.22);
+}
+
+.fac-sports-two-col {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+@media (max-width: 980px) {
+  .fac-sports-two-col {
+    grid-template-columns: 1fr;
+  }
+}
+
+.fac-mt-14 {
+  margin-top: 14px;
+}
+
+.fac-inner-box {
+  border: 1px solid #e2e8f0;
+  border-radius: 14px;
+  padding: 15px 16px;
+  background-color: #ffffff;
+  min-width: 0;
+}
+
+.fac-inner-heading {
+  margin: 0 0 12px 0;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 14px;
+  font-weight: 800;
+  color: #0f172a;
+}
+
+.fac-inner-heading.no-margin {
+  margin: 0;
+}
+
+.fac-inner-head-between {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.fac-sports-inputs-row {
+  display: grid;
+  grid-template-columns: 130px minmax(0, 1fr);
+  gap: 12px;
+  margin-top: 10px;
+}
+
+@media (max-width: 560px) {
+  .fac-sports-inputs-row {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Quick Info Grid */
+.fac-quick-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+
+@media (max-width: 640px) {
+  .fac-quick-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.fac-quick-card {
+  border: 1px solid #e2e8f0;
+  border-radius: 11px;
+  padding: 12px 8px;
+  background-color: #f8fafc;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 4px;
+}
+
+.fac-quick-emoji {
+  font-size: 16px;
+}
+
+.fac-quick-num {
+  font-size: 16px;
+  font-weight: 900;
+  color: #0f172a;
+}
+
+.fac-quick-lbl {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: #475569;
+  line-height: 1.25;
+}
+
+/* Achievements Table */
+.fac-add-ach-btn {
+  height: 30px;
+  padding: 0 11px;
+  border-radius: 7px;
+  border: none;
+  background-color: #0066ff;
+  color: #ffffff;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.fac-add-ach-btn:hover {
+  background-color: #0052cc;
+}
+
+.fac-ach-table-scroll {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.fac-ach-table {
+  width: 100%;
+  min-width: 480px;
+  border-collapse: collapse;
+  text-align: left;
+  font-size: 12px;
+}
+
+.fac-ach-table th {
+  padding: 8px 8px;
+  font-size: 11px;
+  font-weight: 800;
+  color: #64748b;
+  background-color: #f8fafc;
+  border-bottom: 1px solid #e2e8f0;
+  white-space: nowrap;
+}
+
+.fac-ach-table td {
+  padding: 9px 8px;
+  color: #334155;
+  border-bottom: 1px solid #f1f5f9;
+  white-space: nowrap;
+}
+
+.fac-td-bold {
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.fac-th-right,
+.fac-td-right {
+  text-align: right;
+}
+
+.fac-icon-btn {
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  padding: 2px 5px;
+  font-size: 13px;
+  border-radius: 5px;
+}
+
+.fac-icon-btn.edit {
+  color: #0066ff;
+}
+
+.fac-icon-btn.delete {
+  color: #ef4444;
+}
+
+/* Student Achievers - Images */
+.fac-add-img-pill {
+  height: 30px;
+  padding: 0 11px;
+  border-radius: 7px;
+  border: 1px solid #bfdbfe;
+  background-color: #eff6ff;
+  color: #1d4ed8;
+  font-size: 11.5px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  cursor: pointer;
+}
+
+.fac-achievers-body {
+  display: grid;
+  grid-template-columns: 165px minmax(0, 1fr);
+  gap: 12px;
+  align-items: center;
+}
+
+@media (max-width: 600px) {
+  .fac-achievers-body {
+    grid-template-columns: 1fr;
+  }
+}
+
+.fac-upload-drop-box {
+  border: 1.5px dashed #93c5fd;
+  border-radius: 11px;
+  padding: 10px 8px;
+  background-color: #f8fbff;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 4px;
+}
+
+.fac-upload-cloud {
+  font-size: 16px;
+  color: #0066ff;
+}
+
+.fac-upload-main-txt {
+  margin: 0;
+  font-size: 11px;
+  font-weight: 700;
+  color: #1e293b;
+}
+
+.fac-upload-sub-txt {
+  margin: 0;
+  font-size: 9.5px;
+  color: #64748b;
+  line-height: 1.3;
+}
+
+.fac-choose-files-btn {
+  margin-top: 4px;
+  padding: 4px 10px;
+  border-radius: 6px;
+  border: 1px solid #93c5fd;
+  background-color: #ffffff;
+  color: #1d4ed8;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.fac-thumbs-row {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+@media (max-width: 480px) {
+  .fac-thumbs-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.fac-thumb-item {
+  position: relative;
+  height: 76px;
+  border-radius: 8px;
+  overflow: hidden;
+  border: 1px solid #e2e8f0;
+  background-color: #f1f5f9;
+}
+
+.fac-thumb-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.fac-thumb-remove {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  border: none;
+  background-color: rgba(15, 23, 42, 0.75);
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+/* Footer Navigation */
+.fac-footer-nav {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding-top: 6px;
+}
+
+.fac-footer-right {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.fac-btn-back {
+  height: 40px;
+  padding: 0 18px;
+  border-radius: 10px;
+  border: 1.5px solid #cbd5e1;
+  background-color: #ffffff;
+  color: #334155;
+  font-size: 13.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.fac-btn-save {
+  height: 40px;
+  padding: 0 18px;
+  border-radius: 10px;
+  border: 1.5px solid #0066ff;
+  background-color: #eff6ff;
+  color: #0066ff;
+  font-size: 13.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.fac-btn-save:hover {
+  background-color: #dbeafe;
+}
+
+.fac-btn-next {
+  height: 40px;
+  padding: 0 20px;
+  border-radius: 10px;
+  border: none;
+  background-color: #0066ff;
+  color: #ffffff;
+  font-size: 13.5px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.fac-btn-next:hover {
+  background-color: #0052cc;
+}
+
+/* Achievement Modal */
+.fac-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background-color: rgba(15, 23, 42, 0.48);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  z-index: 2000;
+}
+
+.fac-modal-card {
+  width: 100%;
+  max-width: 460px;
+  background-color: #ffffff;
+  border-radius: 16px;
+  padding: 20px 22px;
+  box-shadow: 0 20px 45px rgba(15, 23, 42, 0.22);
+}
+
+.fac-modal-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding-bottom: 12px;
+  border-bottom: 1px solid #f1f5f9;
+  margin-bottom: 14px;
+}
+
+.fac-modal-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 800;
+}
+
+.fac-modal-close {
+  border: none;
+  background: #f1f5f9;
+  border-radius: 8px;
+  width: 28px;
+  height: 28px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.fac-modal-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.fac-modal-row-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.fac-modal-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  padding-top: 10px;
+  border-top: 1px solid #f1f5f9;
+}
+/* Sports Achievement Event Image Column & Upload Box */
+.fac-ach-event-img-box {
+  width: 60px;
+  height: 42px;
+  border-radius: 8px;
+  overflow: hidden;
+  border: 1.5px solid #cbd5e1;
+  background-color: #f8fafc;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.fac-ach-event-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.fac-ach-event-empty {
+  font-size: 15px;
+}
+
+.fac-ach-upload-box {
+  border: 1.5px dashed #93c5fd;
+  border-radius: 12px;
+  background-color: #f8fbff;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.fac-ach-upload-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.fac-ach-upload-title {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 800;
+  color: #0f172a;
+}
+
+.fac-ach-upload-sub {
+  margin: 2px 0 0 0;
+  font-size: 11px;
+  color: #64748b;
+}
+
+.fac-ach-upload-btn {
+  height: 34px;
+  padding: 0 12px;
+  border-radius: 8px;
+  border: 1.5px solid #93c5fd;
+  background-color: #ffffff;
+  color: #0066ff;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.fac-ach-upload-error {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background-color: #fef2f2;
+  border: 1px solid #fecaca;
+  color: #b91c1c;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.fac-ach-upload-preview {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background-color: #ffffff;
+  border: 1px solid #e2e8f0;
+}
+
+.fac-ach-upload-thumb {
+  width: 54px;
+  height: 40px;
+  border-radius: 7px;
+  object-fit: cover;
+}
+
+.fac-ach-upload-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.fac-ach-upload-fname {
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.fac-ach-upload-fsize {
+  font-size: 11px;
+  font-weight: 700;
+  color: #15803d;
+}
+
+.fac-ach-remove-btn {
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 7px;
+  border: 1px solid #fecaca;
+  background-color: #fef2f2;
+  color: #dc2626;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+}

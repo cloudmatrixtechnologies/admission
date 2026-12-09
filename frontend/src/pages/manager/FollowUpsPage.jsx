@@ -8,7 +8,6 @@ const MONTH_NAMES = [
 
 const WEEK_DAYS = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
 
-// Initial Follow-up Records (Matching Manager Follow-ups UI)
 const INITIAL_FOLLOWUPS = [
   { id: 'FU-201', leadId: 'AP-1001', studentName: 'Arun Kumar', mobile: '9876543210', telecaller: 'Keerthana', scheduledTime: 'Today, 11:30 AM', scheduledDate: '2026-11-20', notes: 'Wants fee concession details for B.E. CSE', status: 'Pending' },
   { id: 'FU-202', leadId: 'AP-1002', studentName: 'Priya S', mobile: '9786543211', telecaller: 'Manikandan', scheduledTime: 'Today, 02:00 PM', scheduledDate: '2026-11-20', notes: 'Parent discussion pending regarding hostel', status: 'Pending' },
@@ -22,13 +21,11 @@ const INITIAL_FOLLOWUPS = [
 export default function FollowUpsPage() {
   const [followups, setFollowups] = useState(INITIAL_FOLLOWUPS);
 
-  // Draft Filter States (User select pannum podhu inga store aagum)
   const [draftSearch, setDraftSearch] = useState('');
   const [draftTelecaller, setDraftTelecaller] = useState('All Telecallers');
   const [draftStatus, setDraftStatus] = useState('All Status');
-  const [draftDate, setDraftDate] = useState(''); // 'YYYY-MM-DD'
+  const [draftDate, setDraftDate] = useState('');
 
-  // Applied Filter States ("Apply" button click panna apparam mattume table filter aagum)
   const [appliedFilters, setAppliedFilters] = useState({
     search: '',
     telecaller: 'All Telecallers',
@@ -36,12 +33,10 @@ export default function FollowUpsPage() {
     date: '',
   });
 
-  // Calendar Popover States
   const [showCalendar, setShowCalendar] = useState(false);
-  const [viewDate, setViewDate] = useState(new Date(2026, 10, 1)); // Nov 2026
+  const [viewDate, setViewDate] = useState(new Date(2026, 10, 1));
   const calendarRef = useRef(null);
 
-  // Outside click panna calendar close aaga
   useEffect(() => {
     const handleClickOutside = (event) => {
       if (calendarRef.current && !calendarRef.current.contains(event.target)) {
@@ -52,7 +47,6 @@ export default function FollowUpsPage() {
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
-  // Backend API Integration
   useEffect(() => {
     const fetchFollowups = async () => {
       try {
@@ -68,14 +62,12 @@ export default function FollowUpsPage() {
     fetchFollowups();
   }, []);
 
-  // 'YYYY-MM-DD' format generator
   const toDateKey = (year, month, day) => {
     const m = String(month + 1).padStart(2, '0');
     const d = String(day).padStart(2, '0');
     return `${year}-${m}-${d}`;
   };
 
-  // Button-la readable date kaatta (e.g., 20 Nov 2026)
   const formatDisplayDate = (dateStr) => {
     if (!dateStr) return 'Select Date';
     const [y, m, d] = dateStr.split('-').map(Number);
@@ -87,7 +79,6 @@ export default function FollowUpsPage() {
     });
   };
 
-  // Calendar Grid Calculation
   const year = viewDate.getFullYear();
   const month = viewDate.getMonth();
   const firstDayIndex = new Date(year, month, 1).getDay();
@@ -101,14 +92,11 @@ export default function FollowUpsPage() {
     calendarCells.push(day);
   }
 
-  // Date click panna draftDate-la highlight aagum
   const handleDateClick = (day) => {
     if (!day) return;
-    const clickedKey = toDateKey(year, month, day);
-    setDraftDate(clickedKey);
+    setDraftDate(toDateKey(year, month, day));
   };
 
-  // Today quick select
   const handleSelectToday = () => {
     const now = new Date();
     const todayKey = toDateKey(now.getFullYear(), now.getMonth(), now.getDate());
@@ -116,7 +104,6 @@ export default function FollowUpsPage() {
     setDraftDate(todayKey);
   };
 
-  // Apply Button Handler -> Selected date & filters-ai view-kku apply seiyum
   const handleApplyFilters = () => {
     setAppliedFilters({
       search: draftSearch.trim(),
@@ -127,7 +114,6 @@ export default function FollowUpsPage() {
     setShowCalendar(false);
   };
 
-  // Reset Button Handler
   const handleResetFilters = () => {
     setDraftSearch('');
     setDraftTelecaller('All Telecallers');
@@ -142,7 +128,6 @@ export default function FollowUpsPage() {
     setShowCalendar(false);
   };
 
-  // Quick Status Toggle Handler
   const handleToggleStatus = (id) => {
     setFollowups((prev) =>
       prev.map((item) => {
@@ -155,7 +140,6 @@ export default function FollowUpsPage() {
     );
   };
 
-  // Applied Filters vaitthu table data filter seithal
   const filteredFollowups = followups.filter((item) => {
     const query = appliedFilters.search.toLowerCase();
     const matchesSearch =
@@ -178,10 +162,14 @@ export default function FollowUpsPage() {
 
   const getStatusClass = (status) => {
     switch (status) {
-      case 'Completed': return 'completed';
-      case 'Overdue': return 'overdue';
-      case 'Rescheduled': return 'rescheduled';
-      default: return 'pending';
+      case 'Completed':
+        return 'completed';
+      case 'Overdue':
+        return 'overdue';
+      case 'Rescheduled':
+        return 'rescheduled';
+      default:
+        return 'pending';
     }
   };
 
@@ -198,7 +186,7 @@ export default function FollowUpsPage() {
       {/* Title & Breadcrumb */}
       <div>
         <h1 className="fu-title">Follow-ups Management</h1>
-        <p className="fu-breadcrumb">Admission Panel / Manager Admin / Follow-ups</p>
+        <p className="fu-breadcrumb">Admizan Panel / Manager Admin / Follow-ups</p>
       </div>
 
       {/* 4 Stat Metrics */}
@@ -206,10 +194,10 @@ export default function FollowUpsPage() {
         <div className="fu-metric-card">
           <div>
             <p className="fu-metric-label">Follow-ups Today</p>
-            <h3 className="fu-metric-val" style={{ color: '#0066ff' }}>{todayCount}</h3>
+            <h3 className="fu-metric-val val-blue">{todayCount}</h3>
           </div>
-          <div className="fu-metric-icon" style={{ backgroundColor: '#eff6ff', color: '#0066ff' }}>
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <div className="fu-metric-icon icon-blue">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
               <circle cx="12" cy="12" r="10" />
               <polyline points="12 6 12 12 16 14" />
             </svg>
@@ -219,10 +207,10 @@ export default function FollowUpsPage() {
         <div className="fu-metric-card">
           <div>
             <p className="fu-metric-label">Completed</p>
-            <h3 className="fu-metric-val" style={{ color: '#10b981' }}>{completedCount}</h3>
+            <h3 className="fu-metric-val val-green">{completedCount}</h3>
           </div>
-          <div className="fu-metric-icon" style={{ backgroundColor: '#ecfdf5', color: '#10b981' }}>
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <div className="fu-metric-icon icon-green">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
               <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" />
               <polyline points="22 4 12 14.01 9 11.01" />
             </svg>
@@ -232,10 +220,10 @@ export default function FollowUpsPage() {
         <div className="fu-metric-card">
           <div>
             <p className="fu-metric-label">Pending</p>
-            <h3 className="fu-metric-val" style={{ color: '#f59e0b' }}>{pendingCount}</h3>
+            <h3 className="fu-metric-val val-amber">{pendingCount}</h3>
           </div>
-          <div className="fu-metric-icon" style={{ backgroundColor: '#fffbeb', color: '#f59e0b' }}>
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <div className="fu-metric-icon icon-amber">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
               <circle cx="12" cy="12" r="10" />
               <line x1="12" y1="8" x2="12" y2="12" />
               <line x1="12" y1="16" x2="12.01" y2="16" />
@@ -246,10 +234,10 @@ export default function FollowUpsPage() {
         <div className="fu-metric-card">
           <div>
             <p className="fu-metric-label">Overdue</p>
-            <h3 className="fu-metric-val" style={{ color: '#ef4444' }}>{overdueCount}</h3>
+            <h3 className="fu-metric-val val-red">{overdueCount}</h3>
           </div>
-          <div className="fu-metric-icon" style={{ backgroundColor: '#fef2f2', color: '#ef4444' }}>
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <div className="fu-metric-icon icon-red">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
               <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
               <line x1="12" y1="9" x2="12" y2="13" />
               <line x1="12" y1="17" x2="12.01" y2="17" />
@@ -261,7 +249,7 @@ export default function FollowUpsPage() {
       {/* Filter Bar */}
       <div className="fu-filter-card">
         <div className="fu-search-box">
-          <svg className="fu-search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <svg className="fu-search-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
             <circle cx="11" cy="11" r="8" />
             <path d="m21 21-4.3-4.3" />
           </svg>
@@ -269,6 +257,9 @@ export default function FollowUpsPage() {
             type="text"
             value={draftSearch}
             onChange={(e) => setDraftSearch(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') handleApplyFilters();
+            }}
             placeholder="Search by student name, lead ID, or mobile..."
             className="fu-search-input"
           />
@@ -306,7 +297,7 @@ export default function FollowUpsPage() {
             onClick={() => setShowCalendar((prev) => !prev)}
             className={`fu-date-btn ${draftDate ? 'active' : ''}`}
           >
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#0066ff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#0066ff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
               <rect width="18" height="18" x="3" y="4" rx="2" ry="2" />
               <line x1="16" x2="16" y1="2" y2="6" />
               <line x1="8" x2="8" y1="2" y2="6" />
@@ -315,7 +306,6 @@ export default function FollowUpsPage() {
             <span>{formatDisplayDate(draftDate)}</span>
           </button>
 
-          {/* Calendar Dropdown Popover */}
           {showCalendar && (
             <div className="fu-calendar-popover">
               <div className="fu-cal-header">
@@ -368,7 +358,6 @@ export default function FollowUpsPage() {
                 })}
               </div>
 
-              {/* Calendar Footer with Apply Button */}
               <div className="fu-cal-footer">
                 <div className="fu-cal-footer-left">
                   <button
@@ -424,32 +413,32 @@ export default function FollowUpsPage() {
           <table className="fu-table">
             <thead>
               <tr>
-                <th style={{ paddingLeft: '24px' }}>Lead ID</th>
+                <th className="fu-th-first">Lead ID</th>
                 <th>Student Name</th>
                 <th>Mobile</th>
                 <th>Telecaller</th>
                 <th>Scheduled On</th>
-                <th>Call Notes & Discussion</th>
+                <th>Call Notes &amp; Discussion</th>
                 <th>Status</th>
-                <th style={{ textAlign: 'right', paddingRight: '24px' }}>Action</th>
+                <th className="fu-th-last">Action</th>
               </tr>
             </thead>
             <tbody>
               {filteredFollowups.length > 0 ? (
                 filteredFollowups.map((item) => (
-                  <tr key={item.id}>
-                    <td style={{ paddingLeft: '24px', fontWeight: 800, color: '#0f172a' }}>{item.leadId}</td>
-                    <td style={{ fontWeight: 700, color: '#0f172a' }}>{item.studentName}</td>
-                    <td style={{ fontFamily: 'monospace' }}>{item.mobile}</td>
-                    <td style={{ color: '#0066ff', fontWeight: 600 }}>{item.telecaller}</td>
-                    <td style={{ color: '#64748b' }}>{item.scheduledTime}</td>
-                    <td style={{ color: '#475569', maxWidth: '280px', whiteSpace: 'normal' }}>{item.notes}</td>
-                    <td>
+                  <tr key={item.id} className="fu-tr">
+                    <td className="fu-td fu-td-first fu-td-id">{item.leadId}</td>
+                    <td className="fu-td fu-td-name">{item.studentName}</td>
+                    <td className="fu-td fu-td-mono">{item.mobile}</td>
+                    <td className="fu-td fu-td-tc">{item.telecaller}</td>
+                    <td className="fu-td fu-td-muted">{item.scheduledTime}</td>
+                    <td className="fu-td fu-td-notes">{item.notes}</td>
+                    <td className="fu-td">
                       <span className={`fu-badge ${getStatusClass(item.status)}`}>
                         {item.status}
                       </span>
                     </td>
-                    <td style={{ textAlign: 'right', paddingRight: '24px' }}>
+                    <td className="fu-td fu-td-last">
                       <button
                         type="button"
                         onClick={() => handleToggleStatus(item.id)}
@@ -462,7 +451,7 @@ export default function FollowUpsPage() {
                 ))
               ) : (
                 <tr>
-                  <td colSpan="8" style={{ textAlign: 'center', padding: '44px', color: '#94a3b8', fontWeight: 600 }}>
+                  <td colSpan="8" className="fu-empty-cell">
                     {appliedFilters.date
                       ? `No follow-ups scheduled on ${formatDisplayDate(appliedFilters.date)}.`
                       : 'No follow-up records found matching your filters.'}
@@ -475,11 +464,13 @@ export default function FollowUpsPage() {
 
         {/* Footer Pagination */}
         <div className="fu-pagination">
-          <span>Showing 1 to {filteredFollowups.length} of {followups.length} follow-ups</span>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-            <button className="fu-page-btn">&lt;</button>
-            <button className="fu-page-btn active">1</button>
-            <button className="fu-page-btn">&gt;</button>
+          <span>
+            Showing 1 to {filteredFollowups.length} of {followups.length} follow-ups
+          </span>
+          <div className="fu-pagination-controls">
+            <button type="button" className="fu-page-btn">&lt;</button>
+            <button type="button" className="fu-page-btn active">1</button>
+            <button type="button" className="fu-page-btn">&gt;</button>
           </div>
         </div>
       </div>

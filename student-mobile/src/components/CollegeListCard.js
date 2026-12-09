@@ -3,6 +3,7 @@ import { View, Text, Image, TouchableOpacity, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useMobileWishlist } from '../context/MobileWishlistContext';
 
+
 function getBadgeStyle(badge) {
   if (!badge) return null;
   const lower = badge.toLowerCase();
@@ -142,8 +143,9 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   imageWrap: {
-    width: 122,
-    minHeight: 136,
+    width: 120,
+    height: 136,
+    alignSelf: 'center',
     borderRadius: 10,
     overflow: 'hidden',
     position: 'relative',
@@ -152,7 +154,8 @@ const styles = StyleSheet.create({
     borderColor: '#E2E8F0',
   },
   thumbnail: {
-    ...StyleSheet.absoluteFillObject,
+    width: '100%',
+    height: '100%',
   },
   emptyImageSlot: {
     ...StyleSheet.absoluteFillObject,

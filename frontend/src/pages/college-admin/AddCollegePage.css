@@ -1,556 +1,367 @@
-.acp-container {
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
-  width: 100%;
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  color: #1e293b;
+.anc-container,
+.anc-container * {
   box-sizing: border-box;
 }
 
-.acp-page-header {
+.anc-container {
   display: flex;
-  align-items: center;
+  flex-direction: column;
+  gap: 18px;
+  width: 100%;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  color: #0f172a;
+}
+
+.anc-top-header {
+  display: flex;
   justify-content: space-between;
+  align-items: center;
   flex-wrap: wrap;
   gap: 12px;
 }
 
-.acp-title {
-  font-size: 25px;
+.anc-title {
+  margin: 0;
+  font-size: 28px;
   font-weight: 900;
   color: #0f172a;
-  margin: 0;
-  letter-spacing: -0.4px;
 }
 
-.acp-subtitle {
-  font-size: 12px;
-  font-weight: 500;
+.anc-subtitle {
+  margin: 4px 0 0 0;
+  font-size: 13.5px;
   color: #64748b;
-  margin: 3px 0 0 0;
 }
 
-.acp-toast {
-  background-color: #dcfce7;
-  color: #15803d;
-  border: 1px solid #86efac;
-  padding: 7px 14px;
+.anc-edit-profile-btn {
+  height: 40px;
+  padding: 0 16px;
   border-radius: 10px;
-  font-size: 12px;
+  border: 1.5px solid #bfdbfe;
+  background-color: #eff6ff;
+  color: #0066ff;
+  font-size: 13.5px;
   font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
 }
 
-/* Row 1: Basic Info (~58%) + Cover Image (~42%) */
-.acp-top-grid {
+.anc-edit-profile-btn:hover {
+  background-color: #dbeafe;
+}
+
+.anc-edit-profile-btn.active {
+  background-color: #0066ff;
+  border-color: #0066ff;
+  color: #ffffff;
+}
+
+.anc-form-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.anc-section-intro {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-top: 4px;
+}
+
+.anc-section-intro-icon {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background-color: #eff6ff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 18px;
+}
+
+.anc-section-main-title {
+  margin: 0;
+  font-size: 19px;
+  font-weight: 800;
+}
+
+.anc-section-main-sub {
+  margin: 2px 0 0 0;
+  font-size: 12.5px;
+  color: #64748b;
+}
+
+.anc-card {
+  background-color: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 16px;
+  padding: 20px 22px;
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.03);
+}
+
+.anc-card-heading {
+  margin: 0 0 16px 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 15px;
+  font-weight: 800;
+  color: #0f172a;
+}
+
+.anc-mt-14 {
+  margin-top: 14px;
+}
+
+.anc-grid-3 {
   display: grid;
-  grid-template-columns: 1.38fr 1fr;
-  gap: 20px;
-  align-items: stretch;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  margin-bottom: 16px;
 }
 
-/* Row 2: Contact Information + College Overview + Quick Highlights */
-.acp-mid-grid {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 20px;
-  align-items: stretch;
-}
-
-/* Row 3: Facilities + Courses Offered + Approvals & Affiliations */
-.acp-facilities-courses-grid {
-  display: grid;
-  grid-template-columns: 1fr 1.55fr 0.95fr;
-  gap: 20px;
-  align-items: stretch;
-}
-
-/* Row 4: Social Media Links + Gallery Images & Actions */
-.acp-bottom-grid {
-  display: grid;
-  grid-template-columns: 1fr 1.45fr;
-  gap: 20px;
-  align-items: stretch;
-}
-
-@media (max-width: 1180px) {
-  .acp-top-grid,
-  .acp-mid-grid,
-  .acp-facilities-courses-grid,
-  .acp-bottom-grid {
+@media (max-width: 860px) {
+  .anc-grid-3 {
     grid-template-columns: 1fr;
   }
 }
 
-/* Section Card & Cover Card */
-.acp-card,
-.acp-cover-card {
-  background-color: #ffffff;
-  border: 1px solid #e2e8f0;
-  border-radius: 18px;
-  padding: 20px 22px;
-  box-shadow: 0 4px 16px rgba(15, 23, 42, 0.03);
+.anc-grid-2-split {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  align-items: stretch;
+}
+
+@media (max-width: 860px) {
+  .anc-grid-2-split {
+    grid-template-columns: 1fr;
+  }
+}
+
+.anc-left-col-stack {
   display: flex;
   flex-direction: column;
   gap: 14px;
-  box-sizing: border-box;
 }
 
-.acp-card-header,
-.acp-cover-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  flex-wrap: wrap;
+.anc-desc-col {
+  height: 100%;
 }
 
-.acp-card-title-wrap {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.acp-card-icon {
-  color: #0066ff;
-  display: inline-flex;
-  align-items: center;
-}
-
-.acp-card-title,
-.acp-cover-title {
-  font-size: 14.5px;
-  font-weight: 800;
-  color: #0f172a;
-  margin: 0;
-}
-
-/* 2-Column Field Grid */
-.acp-field-grid-2 {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 12px 16px;
-}
-
-@media (max-width: 640px) {
-  .acp-field-grid-2 {
-    grid-template-columns: 1fr;
-  }
-}
-
-.acp-field {
+.anc-field {
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 6px;
 }
 
-.acp-label {
-  font-size: 11.5px;
+.anc-label {
+  font-size: 12.5px;
   font-weight: 700;
-  color: #1e293b;
+  color: #334155;
 }
 
-.acp-req {
-  color: #ef4444;
-}
-
-.acp-input,
-.acp-select,
-.acp-textarea {
-  width: 100%;
-  padding: 8.5px 12px;
-  font-size: 12px;
-  border-radius: 8px;
-  border: 1px solid #cbd5e1;
-  background-color: #ffffff;
+.anc-input,
+.anc-select {
+  height: 40px;
+  padding: 0 12px;
+  border: 1.5px solid #e2e8f0;
+  border-radius: 10px;
+  font-size: 13.5px;
   color: #0f172a;
+  background-color: #ffffff;
   outline: none;
-  box-sizing: border-box;
-  transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 
-.acp-input:focus,
-.acp-select:focus,
-.acp-textarea:focus {
+.anc-input:focus,
+.anc-select:focus,
+.anc-textarea:focus {
   border-color: #0066ff;
-  box-shadow: 0 0 0 3px rgba(0, 102, 255, 0.08);
 }
 
-.acp-input::placeholder,
-.acp-textarea::placeholder {
+.anc-textarea {
+  flex: 1;
+  min-height: 165px;
+  padding: 12px;
+  border: 1.5px solid #e2e8f0;
+  border-radius: 10px;
+  font-size: 13.5px;
+  color: #0f172a;
+  resize: vertical;
+  outline: none;
+}
+
+.anc-char-count {
+  align-self: flex-end;
+  font-size: 11.5px;
   color: #94a3b8;
 }
 
-.acp-textarea {
-  min-height: 68px;
-  resize: vertical;
-}
-
-.acp-overview-textarea {
-  min-height: 126px;
-  resize: vertical;
-}
-
-/* Radio Group */
-.acp-radio-row {
+.anc-radio-group {
+  height: 40px;
   display: flex;
   align-items: center;
   gap: 20px;
-  height: 35px;
 }
 
-.acp-radio-label {
+.anc-radio-item {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  font-size: 12px;
+  gap: 7px;
+  font-size: 13.5px;
   font-weight: 600;
-  color: #334155;
   cursor: pointer;
 }
 
-/* Cover Image Section (Left Dashed Box + Right Tall Image) */
-.acp-cover-grid {
+.anc-bottom-grid-2 {
   display: grid;
-  grid-template-columns: 0.92fr 1.18fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 16px;
-  align-items: stretch;
-  flex: 1;
 }
 
-@media (max-width: 640px) {
-  .acp-cover-grid {
+@media (max-width: 960px) {
+  .anc-bottom-grid-2 {
     grid-template-columns: 1fr;
   }
 }
 
-.acp-upload-box {
-  border: 1.5px dashed #93c5fd;
-  background-color: #f8fbff;
-  border-radius: 12px;
-  padding: 20px 14px;
+.anc-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+@media (max-width: 640px) {
+  .anc-grid-2 {
+    grid-template-columns: 1fr;
+  }
+}
+
+.anc-social-list {
   display: flex;
   flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  text-align: center;
-  gap: 6px;
-  box-sizing: border-box;
-}
-
-.acp-upload-icon {
-  font-size: 22px;
-  line-height: 1.1;
-  color: #0066ff;
-}
-
-.acp-upload-title {
-  font-size: 12px;
-  font-weight: 700;
-  color: #1e293b;
-  margin: 0;
-}
-
-.acp-upload-hint {
-  font-size: 10.5px;
-  font-weight: 500;
-  color: #64748b;
-  margin: 0;
-}
-
-.acp-choose-btn {
-  margin-top: 6px;
-  padding: 7px 14px;
-  border-radius: 7px;
-  border: 1px solid #cbd5e1;
-  background-color: #ffffff;
-  color: #0f172a;
-  font-size: 11.5px;
-  font-weight: 700;
-  cursor: pointer;
-  transition: all 0.15s ease;
-}
-
-.acp-choose-btn:hover {
-  border-color: #0066ff;
-  color: #0066ff;
-  background-color: #eff6ff;
-}
-
-.acp-cover-preview {
-  border-radius: 12px;
-  overflow: hidden;
-  border: 1px solid #e2e8f0;
-  min-height: 190px;
-  height: 100%;
-  background-color: #f1f5f9;
-}
-
-.acp-cover-img {
-  width: 100%;
-  height: 100%;
-  min-height: 190px;
-  object-fit: cover;
-  display: block;
-}
-
-/* Quick Highlights 2x2 Grid */
-.acp-highlights-grid {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
   gap: 10px;
 }
 
-.acp-highlight-box {
-  border-radius: 12px;
-  padding: 11px 12px;
-  border: 1px solid #e2e8f0;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.acp-highlight-box.blue {
-  background-color: #eff6ff;
-  border-color: #dbeafe;
-}
-
-.acp-highlight-box.green {
-  background-color: #ecfdf5;
-  border-color: #d1fae5;
-}
-
-.acp-highlight-box.amber {
-  background-color: #fffbeb;
-  border-color: #fef3c7;
-}
-
-.acp-highlight-box.purple {
-  background-color: #f5f3ff;
-  border-color: #ede9fe;
-}
-
-.acp-highlight-lbl {
-  font-size: 11px;
-  font-weight: 700;
-  color: #1e293b;
-}
-
-.acp-highlight-input {
-  width: 100%;
-  padding: 6.5px 9px;
-  font-size: 11.5px;
-  border-radius: 7px;
-  border: 1px solid #cbd5e1;
-  background-color: #ffffff;
-  color: #0f172a;
-  box-sizing: border-box;
-}
-
-/* Facilities Buttons */
-.acp-facilities-grid {
+.anc-social-row {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 8px;
-}
-
-.acp-facility-btn {
-  padding: 8px 10px;
-  border-radius: 8px;
-  border: 1px solid #e2e8f0;
-  background-color: #f8fafc;
-  color: #334155;
-  font-size: 11.5px;
-  font-weight: 700;
-  text-align: left;
-  cursor: pointer;
-  transition: all 0.15s ease;
-}
-
-.acp-facility-btn.selected {
-  background-color: #eff6ff;
-  border-color: #0066ff;
-  color: #0066ff;
-}
-
-/* Courses Offered Table */
-.acp-add-course-btn {
-  padding: 6px 12px;
-  border-radius: 7px;
-  border: none;
-  background-color: #2563eb;
-  color: #ffffff;
-  font-size: 11.5px;
-  font-weight: 700;
-  cursor: pointer;
-}
-
-.acp-add-course-btn:hover {
-  background-color: #1d4ed8;
-}
-
-.acp-courses-scroll {
-  width: 100%;
-  overflow-x: auto;
-}
-
-.acp-courses-table {
-  width: 100%;
-  min-width: 440px;
-  border-collapse: collapse;
-  font-size: 11.5px;
-}
-
-.acp-courses-table th {
-  text-align: left;
-  color: #64748b;
-  font-weight: 700;
-  padding: 6px 6px;
-  border-bottom: 1px solid #e2e8f0;
-}
-
-.acp-courses-table td {
-  padding: 8px 6px;
-  vertical-align: middle;
-}
-
-.acp-del-btn {
-  background: transparent;
-  border: none;
-  color: #ef4444;
-  font-size: 14px;
-  cursor: pointer;
-  padding: 4px 6px;
-}
-
-/* Approvals Checkboxes */
-.acp-checks-list {
-  display: flex;
-  flex-direction: column;
-  gap: 9px;
-}
-
-.acp-check-item {
-  display: flex;
+  grid-template-columns: 44px minmax(0, 1fr);
+  gap: 12px;
   align-items: center;
-  gap: 8px;
-  font-size: 12px;
-  font-weight: 600;
-  color: #334155;
-  cursor: pointer;
 }
 
-/* Social Links */
-.acp-social-list {
-  display: flex;
-  flex-direction: column;
-  gap: 9px;
-}
-
-.acp-social-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.acp-social-badge {
-  width: 24px;
-  height: 24px;
-  border-radius: 6px;
-  font-size: 11px;
-  font-weight: 800;
-  color: #ffffff;
+.anc-social-logo-badge {
+  width: 44px;
+  height: 40px;
+  border-radius: 10px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
 }
 
-/* Gallery & Footer Actions */
-.acp-gallery-row {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-
-.acp-gallery-upload {
-  border: 1.5px dashed #93c5fd;
-  background-color: #f8fbff;
-  border-radius: 10px;
-  padding: 10px 12px;
-  text-align: center;
-  min-width: 145px;
-}
-
-.acp-gallery-thumbs {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
-.acp-gallery-thumb {
-  width: 62px;
-  height: 54px;
-  border-radius: 8px;
-  object-fit: cover;
-  border: 1px solid #cbd5e1;
-}
-
-.acp-gallery-more {
-  width: 58px;
-  height: 54px;
-  border-radius: 8px;
-  background-color: #1e293b;
+.anc-social-logo-badge.ig {
+  background: linear-gradient(45deg, #f58529, #dd2a7b, #8134af);
   color: #ffffff;
-  font-size: 10.5px;
-  font-weight: 700;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  text-align: center;
-  padding: 4px;
-  box-sizing: border-box;
 }
 
-.acp-footer-actions {
+.anc-social-logo-badge.fb {
+  background-color: #eff6ff;
+  color: #1877f2;
+}
+
+.anc-social-logo-badge.li {
+  background-color: #e0f2fe;
+  color: #0a66c2;
+}
+
+.anc-social-logo-badge.yt {
+  background-color: #fef2f2;
+  color: #ff0000;
+}
+
+.anc-facilities-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+@media (max-width: 720px) {
+  .anc-facilities-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.anc-facility-item {
   display: flex;
   align-items: center;
-  justify-content: flex-end;
   gap: 10px;
-  margin-top: 8px;
+  padding: 12px 14px;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
 }
 
-.acp-cancel-btn {
-  padding: 9px 18px;
-  border-radius: 8px;
-  border: 1px solid #cbd5e1;
+.anc-footer-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 12px;
+  padding-top: 6px;
+}
+
+.anc-cancel-btn {
+  height: 40px;
+  padding: 0 18px;
+  border-radius: 10px;
+  border: 1.5px solid #cbd5e1;
   background-color: #ffffff;
   color: #334155;
-  font-size: 12px;
+  font-size: 13.5px;
   font-weight: 700;
   cursor: pointer;
 }
 
-.acp-cancel-btn:hover {
-  background-color: #f8fafc;
+.anc-cancel-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 
-.acp-save-btn {
-  padding: 9px 18px;
-  border-radius: 8px;
+.anc-save-btn {
+  height: 40px;
+  padding: 0 18px;
+  border-radius: 10px;
+  border: 1.5px solid #0066ff;
+  background-color: #eff6ff;
+  color: #0066ff;
+  font-size: 13.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.anc-save-btn:hover {
+  background-color: #dbeafe;
+}
+
+.anc-next-btn {
+  height: 40px;
+  padding: 0 20px;
+  border-radius: 10px;
   border: none;
   background-color: #0066ff;
   color: #ffffff;
-  font-size: 12px;
+  font-size: 13.5px;
   font-weight: 700;
-  cursor: pointer;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
+  cursor: pointer;
 }
 
-.acp-save-btn:hover {
+.anc-next-btn:hover {
   background-color: #0052cc;
 }

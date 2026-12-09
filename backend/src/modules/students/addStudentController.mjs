@@ -124,7 +124,7 @@ export async function addStudentController(req, res, next) {
           studentUser: null,
           parentRelationship: data.parentRelationship,
           studentMobile: studentMobile || undefined,
-
+          
           fullName: data.fullName,
           email: data.email,
           dateOfBirth: studentDob,
@@ -168,6 +168,7 @@ export async function addStudentController(req, res, next) {
           message: "Student profile added successfully.",
           student: {
             id: studentProfile._id.toString(),
+            studentId: studentProfile.studentId,
             fullName: studentProfile.fullName,
             parentRelationship: studentProfile.parentRelationship,
             email: studentProfile.email,

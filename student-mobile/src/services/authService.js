@@ -5,7 +5,7 @@ import {
   removeAuthToken,
 } from './mobileApiClient';
 
-export async function requestRegistrationOtp(mobileNumber) {
+export async function requestRegistrationOtp(mobileNumber, mobileCountry = 'IN') {
   if (USE_MOCK_AUTH) {
     await new Promise((r) => setTimeout(r, 350));
     return {
@@ -17,14 +17,14 @@ export async function requestRegistrationOtp(mobileNumber) {
   return apiRequest('/auth/otp/request', {
     method: 'POST',
     body: {
-      mobileNumber: mobileNumber.trim(),
-      country: 'IN',
+      mobileNumber: String(mobileNumber || '').trim(),
+      mobileCountry: mobileCountry || 'IN',
       purpose: 'registration',
     },
   });
 }
 
-export async function verifyRegistrationOtp(mobileNumber, otp) {
+export async function verifyRegistrationOtp(mobileNumber, otp, mobileCountry = 'IN') {
   if (USE_MOCK_AUTH) {
     await new Promise((r) => setTimeout(r, 350));
     return {
@@ -36,9 +36,9 @@ export async function verifyRegistrationOtp(mobileNumber, otp) {
   const result = await apiRequest('/auth/otp/verify', {
     method: 'POST',
     body: {
-      mobileNumber: mobileNumber.trim(),
-      country: 'IN',
-      otp: otp.trim(),
+      mobileNumber: String(mobileNumber || '').trim(),
+      mobileCountry: mobileCountry || 'IN',
+      otp: String(otp || '').trim(),
       purpose: 'registration',
     },
   });
@@ -60,7 +60,10 @@ export async function verifyRegistrationOtp(mobileNumber, otp) {
 }
 
 export async function registerStudentAccount(formData) {
+  const studentCountry = formData.mobileCountry || 'IN';
+  const parentCountry = formData.guardianCountry || 'IN';
   const isSameNumber =
+    studentCountry === parentCountry &&
     formData.mobileNumber.trim() === formData.guardianMobile.trim();
 
   if (USE_MOCK_AUTH) {
@@ -74,7 +77,9 @@ export async function registerStudentAccount(formData) {
       user: {
         fullName: formData.fullName.trim(),
         mobileNumber: formData.mobileNumber.trim(),
+        mobileCountry: studentCountry,
         guardianMobile: formData.guardianMobile.trim(),
+        guardianCountry: parentCountry,
         email: formData.email.trim(),
         accountType: isSameNumber ? 'parentOnly' : 'parentAndStudent',
       },
@@ -83,9 +88,9 @@ export async function registerStudentAccount(formData) {
 
   const payload = {
     mobileNumber: formData.mobileNumber.trim(),
-    mobileCountry: 'IN',
+    mobileCountry: studentCountry,
     guardianMobile: formData.guardianMobile.trim(),
-    guardianCountry: 'IN',
+    guardianCountry: parentCountry,
     fullName: formData.fullName.trim(),
     email: formData.email.trim(),
     dob: formData.dob.trim(),
@@ -109,7 +114,11 @@ export async function registerStudentAccount(formData) {
   return result;
 }
 
-export async function loginStudentAccount({ mobileNumber, password }) {
+export async function loginStudentAccount({
+  mobileNumber,
+  mobileCountry = 'IN',
+  password,
+}) {
   if (USE_MOCK_AUTH) {
     await new Promise((r) => setTimeout(r, 400));
     const mockToken = `mock_jwt_${Date.now()}`;
@@ -120,6 +129,7 @@ export async function loginStudentAccount({ mobileNumber, password }) {
       user: {
         fullName: 'Student User',
         mobileNumber: mobileNumber.trim(),
+        mobileCountry: mobileCountry || 'IN',
         email: 'student@admizan.in',
         accountType: 'parentAndStudent',
       },
@@ -130,6 +140,7 @@ export async function loginStudentAccount({ mobileNumber, password }) {
     method: 'POST',
     body: {
       mobileNumber: mobileNumber.trim(),
+      mobileCountry: mobileCountry || 'IN',
       password,
     },
   });
@@ -142,4 +153,31 @@ export async function loginStudentAccount({ mobileNumber, password }) {
 
 export async function logoutStudentAccount() {
   await removeAuthToken();
+}
+
+export async function resetStudentPassword({
+  mobileNumber,
+  mobileCountry = 'IN',
+  otp,
+  newPassword,
+  confirmPassword,
+}) {
+  if (USE_MOCK_AUTH) {
+    await new Promise((r) => setTimeout(r, 400));
+    return {
+      success: true,
+      message: 'OTP verified and new password saved.',
+    };
+  }
+
+  return apiRequest('/auth/password/reset', {
+    method: 'POST',
+    body: {
+      mobileNumber: String(mobileNumber || '').trim(),
+      mobileCountry: mobileCountry || 'IN',
+      otp: String(otp || '').trim(),
+      newPassword,
+      confirmPassword,
+    },
+  });
 }

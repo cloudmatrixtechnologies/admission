@@ -1,25 +1,33 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import './CollegeAdminDashboard.css';
 import CollegeLeadsPage from './CollegeLeadsPage';
 import AddCollegePage from './AddCollegePage';
 import MemberAccountsPage from './MemberAccountsPage';
 
-const COLLEGE_PROFILE = {
-  collegeName: 'AVS Engineering College',
-  collegeCode: 'ABC-ENG-001',
-  establishedYear: 2004,
-  institutionType: 'Autonomous',
-  affiliatedUniversity: 'Anna University',
-  approvedBy: 'AICTE, New Delhi',
-  city: 'Salem',
-  state: 'Tamil Nadu',
-  shortDescription:
-    'Premier autonomous technical institution offering industry-driven engineering & technology programs.',
-  totalStudents: 4500,
-  facultyCount: 280,
-  totalDepartments: 12,
-  placementSupport: '98% Placement Assistance',
+const COLLEGE_PROFILES = {
+  'ABC-ENG-001': {
+    collegeName: 'AVS Engineering College',
+    collegeCode: 'ABC-ENG-001',
+    establishedYear: 2004,
+    institutionType: 'Autonomous',
+    affiliatedUniversity: 'Anna University',
+    approvedBy: 'AICTE, New Delhi',
+    city: 'Salem',
+    state: 'Tamil Nadu',
+    totalStudents: 4500,
+    facultyCount: 280,
+    totalDepartments: 12,
+    bgImage: '/colleges/avs-engineering-college.jpg',
+  },
 };
+
+const ADD_COLLEGE_SUB_ITEMS = [
+  { id: 'college-info', step: 1, label: 'College Information' },
+  { id: 'courses-offered', step: 2, label: 'Courses Offered' },
+  { id: 'placement-support', step: 3, label: 'Placement Support' },
+  { id: 'facilities', step: 4, label: 'Facilities' },
+  { id: 'upload-images', step: 5, label: 'Upload Images' },
+];
 
 const MOCK_LEADS = [
   {
@@ -71,16 +79,46 @@ const MOCK_LEADS = [
 
 export default function CollegeAdminDashboard({ onLogout }) {
   const [activeMenu, setActiveMenu] = useState('c-dashboard');
+  const [addCollegeExpanded, setAddCollegeExpanded] = useState(false);
+  const [addCollegeStep, setAddCollegeStep] = useState(1);
+  const [activeSubTab, setActiveSubTab] = useState('college-info');
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [college] = useState(COLLEGE_PROFILE);
+
+  const [collegeMap, setCollegeMap] = useState(COLLEGE_PROFILES);
+  const [selectedCode] = useState('ABC-ENG-001');
+  const [collegeNameInput, setCollegeNameInput] = useState(
+    COLLEGE_PROFILES['ABC-ENG-001'].collegeName
+  );
+  const [isEditingCollegeName, setIsEditingCollegeName] = useState(false);
+  const [bgBroken, setBgBroken] = useState(false);
   const [leads] = useState(MOCK_LEADS);
 
-  const menuItems = [
-    { id: 'c-dashboard', label: 'Dashboard' },
-    { id: 'c-leads', label: 'Leads' },
-    { id: 'c-add-college', label: 'Add College' },
-    { id: 'c-members', label: 'Member Accounts' },
-  ];
+  const collegeNameInputRef = useRef(null);
+
+  const college = collegeMap[selectedCode] || COLLEGE_PROFILES['ABC-ENG-001'];
+
+  // Listen when "Set as Background" is clicked inside UploadImagesPage / AddCollegePage
+  useEffect(() => {
+    const handleAdminBgEvent = (event) => {
+      const nextBg = event?.detail || '';
+      setCollegeMap((prev) => {
+        const current = prev[selectedCode] || COLLEGE_PROFILES['ABC-ENG-001'];
+        return {
+          ...prev,
+          [selectedCode]: {
+            ...current,
+            bgImage: nextBg,
+          },
+        };
+      });
+      setBgBroken(false);
+    };
+
+    window.addEventListener('setCollegeAdminBackground', handleAdminBgEvent);
+    return () => {
+      window.removeEventListener('setCollegeAdminBackground', handleAdminBgEvent);
+    };
+  }, [selectedCode]);
 
   const getStatusClass = (status) => {
     switch (status) {
@@ -91,6 +129,55 @@ export default function CollegeAdminDashboard({ onLogout }) {
       default:
         return 'pending';
     }
+  };
+
+  const handleSaveCollegeName = (e) => {
+    if (e) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+    const cleanName = collegeNameInput.trim();
+    if (!cleanName) return;
+
+    setCollegeMap((prev) => ({
+      ...prev,
+      [selectedCode]: {
+        ...prev[selectedCode],
+        collegeName: cleanName,
+      },
+    }));
+    setCollegeNameInput(cleanName);
+    setIsEditingCollegeName(false);
+  };
+
+  const handleEditCollegeName = (e) => {
+    if (e) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+    setIsEditingCollegeName(true);
+    setTimeout(() => {
+      const el = collegeNameInputRef.current;
+      if (el) {
+        el.focus();
+        el.select();
+      }
+    }, 0);
+  };
+
+  const handleAddCollegeParentClick = () => {
+    setActiveMenu('c-add-college');
+    setAddCollegeExpanded((prev) => (activeMenu === 'c-add-college' ? !prev : true));
+    setAddCollegeStep(1);
+    setActiveSubTab('college-info');
+  };
+
+  const handleSubItemClick = (subItem) => {
+    setActiveMenu('c-add-college');
+    setAddCollegeExpanded(true);
+    setActiveSubTab(subItem.id);
+    setAddCollegeStep(subItem.step);
+    setSidebarOpen(false);
   };
 
   const totalLeads = leads.length;
@@ -108,7 +195,7 @@ export default function CollegeAdminDashboard({ onLogout }) {
           <div className="cad-sidebar-header">
             <div className="cad-sidebar-brand">
               <div className="cad-logo-badge">
-                <img src="/brand_logo.png" alt="Admizon Logo" className="cad-logo-img" />
+                <img src="/brand_logo.png" alt="Admizan Logo" className="cad-logo-img" />
               </div>
               <div>
                 <h2 className="cad-sidebar-title">College Admin</h2>
@@ -128,19 +215,74 @@ export default function CollegeAdminDashboard({ onLogout }) {
 
           <p className="cad-menu-label">MAIN NAVIGATION</p>
           <nav className="cad-nav">
-            {menuItems.map((item) => (
+            <button
+              type="button"
+              onClick={() => {
+                setActiveMenu('c-dashboard');
+                setSidebarOpen(false);
+              }}
+              className={`cad-nav-btn ${activeMenu === 'c-dashboard' ? 'active' : ''}`}
+            >
+              <span>Dashboard</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setActiveMenu('c-leads');
+                setSidebarOpen(false);
+              }}
+              className={`cad-nav-btn ${activeMenu === 'c-leads' ? 'active' : ''}`}
+            >
+              <span>Leads</span>
+            </button>
+
+            {/* Add College Expandable Parent & Sub-Menu */}
+            <div className="cad-nav-group">
               <button
-                key={item.id}
                 type="button"
-                onClick={() => {
-                  setActiveMenu(item.id);
-                  setSidebarOpen(false);
-                }}
-                className={`cad-nav-btn ${activeMenu === item.id ? 'active' : ''}`}
+                onClick={handleAddCollegeParentClick}
+                className={`cad-nav-btn cad-nav-parent ${
+                  activeMenu === 'c-add-college' ? 'active' : ''
+                }`}
               >
-                <span>{item.label}</span>
+                <span>Add College</span>
+                <span className="cad-chevron">
+                  {addCollegeExpanded ? '▾' : '▸'}
+                </span>
               </button>
-            ))}
+
+              {addCollegeExpanded && (
+                <div className="cad-sub-menu">
+                  {ADD_COLLEGE_SUB_ITEMS.map((sub) => (
+                    <button
+                      key={sub.id}
+                      type="button"
+                      onClick={() => handleSubItemClick(sub)}
+                      className={`cad-sub-nav-btn ${
+                        activeMenu === 'c-add-college' && activeSubTab === sub.id
+                          ? 'active'
+                          : ''
+                      }`}
+                    >
+                      <span className="cad-sub-dot" />
+                      <span>{sub.label}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => {
+                setActiveMenu('c-members');
+                setSidebarOpen(false);
+              }}
+              className={`cad-nav-btn ${activeMenu === 'c-members' ? 'active' : ''}`}
+            >
+              <span>Member Accounts</span>
+            </button>
           </nav>
         </div>
 
@@ -153,6 +295,16 @@ export default function CollegeAdminDashboard({ onLogout }) {
       </aside>
 
       <div className="cad-main">
+        {!bgBroken && college.bgImage && (
+          <img
+            src={college.bgImage}
+            alt={`${college.collegeName} campus`}
+            className="cad-bg-image"
+            onError={() => setBgBroken(true)}
+          />
+        )}
+        <div className="cad-bg-overlay" />
+
         <header className="cad-header">
           <button
             type="button"
@@ -166,6 +318,43 @@ export default function CollegeAdminDashboard({ onLogout }) {
               <line x1="3" y1="18" x2="21" y2="18" />
             </svg>
           </button>
+
+          {/* Initially only Edit button; Save appears after clicking Edit */}
+          <div className="cad-bg-toolbar">
+            <div className="cad-bg-form">
+              <input
+                ref={collegeNameInputRef}
+                type="text"
+                value={collegeNameInput}
+                onChange={(e) => setCollegeNameInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && isEditingCollegeName) {
+                    handleSaveCollegeName(e);
+                  }
+                }}
+                placeholder="Enter college name..."
+                readOnly={!isEditingCollegeName}
+                className={`cad-bg-input ${isEditingCollegeName ? 'editing' : ''}`}
+              />
+              {isEditingCollegeName ? (
+                <button
+                  type="button"
+                  onClick={handleSaveCollegeName}
+                  className="cad-bg-apply-btn"
+                >
+                  Save
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={handleEditCollegeName}
+                  className="cad-bg-edit-btn"
+                >
+                  Edit
+                </button>
+              )}
+            </div>
+          </div>
 
           <div className="cad-header-actions">
             <div className="cad-preview-pill">
@@ -196,33 +385,43 @@ export default function CollegeAdminDashboard({ onLogout }) {
             <>
               <div>
                 <h1 className="cad-title">College Admin Dashboard</h1>
-                <p className="cad-breadcrumb">Admission Panel / College Admin / Overview</p>
+                <p className="cad-breadcrumb">Admizan Panel / College Admin / Overview</p>
               </div>
 
               <div className="cad-college-banner">
-                <div className="cad-banner-left">
-                  <span className="cad-badge-code">{college.collegeCode}</span>
-                  <h3 className="cad-banner-heading">
-                    {college.collegeName} ({college.institutionType})
-                  </h3>
-                  <p className="cad-banner-sub">
-                    Estd. {college.establishedYear} • {college.affiliatedUniversity} •{' '}
-                    {college.approvedBy} • {college.city}, {college.state}
-                  </p>
-                </div>
+                {!bgBroken && college.bgImage && (
+                  <img
+                    src={college.bgImage}
+                    alt={college.collegeName}
+                    className="cad-banner-bg"
+                    onError={() => setBgBroken(true)}
+                  />
+                )}
+                <div className="cad-banner-content">
+                  <div className="cad-banner-left">
+                    <span className="cad-badge-code">{college.collegeCode}</span>
+                    <h3 className="cad-banner-heading">
+                      {college.collegeName} ({college.institutionType})
+                    </h3>
+                    <p className="cad-banner-sub">
+                      Estd. {college.establishedYear} • {college.affiliatedUniversity} •{' '}
+                      {college.approvedBy} • {college.city}, {college.state}
+                    </p>
+                  </div>
 
-                <div className="cad-banner-metrics">
-                  <div className="cad-banner-metric-item">
-                    <p className="cad-banner-metric-lbl">STUDENTS</p>
-                    <p className="cad-banner-metric-val blue">{college.totalStudents}+</p>
-                  </div>
-                  <div className="cad-banner-metric-item">
-                    <p className="cad-banner-metric-lbl">FACULTY</p>
-                    <p className="cad-banner-metric-val dark">{college.facultyCount}</p>
-                  </div>
-                  <div className="cad-banner-metric-item">
-                    <p className="cad-banner-metric-lbl">DEPARTMENTS</p>
-                    <p className="cad-banner-metric-val green">{college.totalDepartments}</p>
+                  <div className="cad-banner-metrics">
+                    <div className="cad-banner-metric-item">
+                      <p className="cad-banner-metric-lbl">STUDENTS</p>
+                      <p className="cad-banner-metric-val blue">{college.totalStudents}+</p>
+                    </div>
+                    <div className="cad-banner-metric-item">
+                      <p className="cad-banner-metric-lbl">FACULTY</p>
+                      <p className="cad-banner-metric-val dark">{college.facultyCount}</p>
+                    </div>
+                    <div className="cad-banner-metric-item">
+                      <p className="cad-banner-metric-lbl">DEPARTMENTS</p>
+                      <p className="cad-banner-metric-val green">{college.totalDepartments}</p>
+                    </div>
                   </div>
                 </div>
               </div>
@@ -329,23 +528,19 @@ export default function CollegeAdminDashboard({ onLogout }) {
 
           {activeMenu === 'c-leads' && <CollegeLeadsPage />}
 
-          {activeMenu === 'c-add-college' && <AddCollegePage />}
+          {activeMenu === 'c-add-college' && (
+            <AddCollegePage
+              initialStep={addCollegeStep}
+              onStepChange={(step) => {
+                setAddCollegeStep(step);
+                const matched = ADD_COLLEGE_SUB_ITEMS.find((s) => s.step === step);
+                if (matched) setActiveSubTab(matched.id);
+              }}
+              onCancel={() => setActiveMenu('c-dashboard')}
+            />
+          )}
 
           {activeMenu === 'c-members' && <MemberAccountsPage />}
-
-          {activeMenu !== 'c-dashboard' &&
-            activeMenu !== 'c-leads' &&
-            activeMenu !== 'c-add-college' &&
-            activeMenu !== 'c-members' && (
-              <div className="cad-fallback-card">
-                <h2 className="cad-fallback-title">
-                  {activeMenu.replace('c-', '').replace('-', ' ')}
-                </h2>
-                <p className="cad-fallback-desc">
-                  This section is ready. Click <strong>Dashboard</strong> to return.
-                </p>
-              </div>
-            )}
         </main>
       </div>
     </div>

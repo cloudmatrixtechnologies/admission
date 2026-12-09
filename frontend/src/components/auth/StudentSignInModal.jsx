@@ -5,6 +5,7 @@ import {
   requestRegistrationOtp,
   resetStudentPassword,
 } from '../../services/authService';
+import { useAuth } from '../../context/AuthContext';
 import CountryPhoneInput from '../common/CountryPhoneInput';
 import { getCountryByDialCode, isValidPhoneForDialCode } from '../../services/countries';
 import './StudentSignInModal.css';
@@ -15,6 +16,9 @@ export default function StudentSignInModal({
   onLoginSuccess,
   onSwitchToRegister,
 }) {
+  const auth = useAuth();
+  const setUser = auth?.setUser;
+
   const [mobileCountry, setMobileCountry] = useState('+91');
   const [mobileNumber, setMobileNumber] = useState('');
   const [password, setPassword] = useState('');
@@ -165,8 +169,7 @@ export default function StudentSignInModal({
         password,
       });
 
-      const userData = result?.data || result || {};
-      const token = userData.token || result?.token || '';
+      const userData = result?.data?.user || result?.data || result?.user || result || {};
       const sessionPayload = {
         isRegistered: true,
         fullName: userData.fullName || 'Student',
@@ -176,12 +179,15 @@ export default function StudentSignInModal({
       };
 
       try {
-        if (token) localStorage.setItem('auth_token', token);
         localStorage.setItem('user_role', sessionPayload.role);
         localStorage.setItem('studentIdDisplay', sessionPayload.studentIdDisplay);
         localStorage.setItem('admizan_student_session', JSON.stringify(sessionPayload));
       } catch {
         // Ignore storage errors
+      }
+
+      if (typeof setUser === 'function') {
+        setUser(sessionPayload);
       }
 
       setPassword('');
@@ -298,6 +304,17 @@ export default function StudentSignInModal({
                 <button type="submit" className="signin-submit-btn" disabled={isLoading}>
                   {isLoading ? 'Please wait...' : 'Sign In'}
                 </button>
+
+                {onSwitchToRegister && (
+                  <button
+                    type="button"
+                    className="signin-forgot-link"
+                    onClick={onSwitchToRegister}
+                    disabled={isLoading}
+                  >
+                    New student? Register here
+                  </button>
+                )}
               </>
             ) : (
               <>
