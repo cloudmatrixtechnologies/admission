@@ -36,6 +36,7 @@
   top: 0;
   left: 0;
   width: 100%;
+  max-width: 100vw;
   height: 74px;
   z-index: 900;
   /* Low-opacity white lets the sky and green trees show through clearly */
@@ -46,17 +47,23 @@
   box-shadow: 0 4px 20px rgba(15, 23, 42, 0.05);
   display: flex;
   align-items: center;
+  overflow-x: auto;
+  overflow-y: visible;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: thin;
   box-sizing: border-box;
 }
 
 .navbar-content {
   position: relative;
   width: 100%;
+  min-width: max-content;
   max-width: 100%;
   padding: 0 36px;
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 16px;
   box-sizing: border-box;
 }
 
@@ -66,13 +73,39 @@
 .navbar-brand:visited {
   display: inline-flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
   text-decoration: none !important;
   user-select: none;
   cursor: pointer;
   flex-shrink: 0;
   z-index: 10;
   transition: transform 0.2s ease;
+}
+
+.navbar-logo-img {
+  height: 40px;
+  width: auto;
+  max-width: 180px;
+  object-fit: contain;
+  display: block;
+  flex-shrink: 0;
+}
+
+@media (max-width: 1024px) {
+  .navbar-content {
+    padding: 0 16px;
+    gap: 12px;
+  }
+
+  .nav-pill-capsule {
+    gap: 16px;
+    padding: 7px 18px;
+  }
+
+  .navbar-logo-img {
+    height: 34px;
+    max-width: 150px;
+  }
 }
 
 .navbar-brand:hover {
@@ -128,12 +161,11 @@
 
 /* 3. Center: Mathematically Centered Frosted Glass Capsule */
 .nav-pill-capsule {
-  position: absolute;
-  left: 50%;
-  transform: translateX(-50%);
+  position: relative;
   display: inline-flex;
   align-items: center;
   gap: 26px;
+  flex-shrink: 0;
   background: rgba(255, 255, 255, 0.62);
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);

@@ -1,0 +1,13 @@
+.sp-results-section .sp-records-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+@media (max-width: 640px) {
+  .sp-results-section .sp-record-card-row {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+  }
+}

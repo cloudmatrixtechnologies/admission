@@ -6,7 +6,7 @@ import './CountryPhoneInput.css';
 
 export default function CountryPhoneInput({
   id,
-  country = '+91',
+  country = 'IN',
   onCountryChange,
   value = '',
   onChange,
