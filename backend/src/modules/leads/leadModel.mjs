@@ -1,3 +1,4 @@
+
 import mongoose from "mongoose";
 
 const followUpSchema = new mongoose.Schema(
@@ -6,19 +7,16 @@ const followUpSchema = new mongoose.Schema(
       type: Date,
       required: true,
     },
-
     notes: {
       type: String,
       trim: true,
       maxlength: 1000,
     },
-
     status: {
       type: String,
       enum: ["pending", "completed", "missed"],
       default: "pending",
     },
-
     createdBy: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "User",
@@ -33,22 +31,19 @@ const leadHistorySchema = new mongoose.Schema(
     action: {
       type: String,
       required: true,
+      trim: true,
     },
-
     previousStatus: {
       type: String,
     },
-
     newStatus: {
       type: String,
     },
-
     remarks: {
       type: String,
       trim: true,
       maxlength: 1000,
     },
-
     performedBy: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "User",
@@ -67,11 +62,13 @@ const leadSchema = new mongoose.Schema(
       immutable: true,
     },
 
-    interestedCollege: {
-      type: mongoose.Schema.Types.ObjectId,
-      ref: "College",
-      required: true,
-    },
+    interestedColleges: [
+      {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: "College",
+        required: true,
+      },
+    ],
 
     interestedCourses: [
       {
@@ -83,13 +80,7 @@ const leadSchema = new mongoose.Schema(
 
     source: {
       type: String,
-      enum: [
-        "website",
-        "wishlist",
-        "direct",
-        "telecaller",
-        "other",
-      ],
+      enum: ["website", "wishlist", "direct", "telecaller", "other"],
       default: "website",
     },
 
@@ -160,6 +151,7 @@ const leadSchema = new mongoose.Schema(
       type: String,
       trim: true,
       maxlength: 1000,
+      default: "",
     },
 
     followUps: {
@@ -190,25 +182,10 @@ const leadSchema = new mongoose.Schema(
   }
 );
 
-leadSchema.index({
-  student: 1,
-  interestedCollege: 1,
-});
-
-leadSchema.index({
-  assignedTelecaller: 1,
-  status: 1,
-});
-
-leadSchema.index({
-  assignedAdmin: 1,
-  assignedAdminRole: 1,
-  status: 1,
-});
-
-leadSchema.index({
-  createdAt: -1,
-});
+leadSchema.index({ student: 1, interestedColleges: 1 });
+leadSchema.index({ assignedTelecaller: 1, status: 1 });
+leadSchema.index({ assignedAdmin: 1, assignedAdminRole: 1, status: 1 });
+leadSchema.index({ createdAt: -1 });
 
 const Lead = mongoose.model("Lead", leadSchema);
 

@@ -1,5 +1,4 @@
 
-
 import express from "express";
 
 import {
@@ -13,28 +12,36 @@ import {
   rejectCollegeController,
 } from "./collegeController.mjs";
 
-import { requireAuth, allowRoles } from "../../middleware/authMiddleware.mjs";
+import {
+  requireAuth,
+  allowRoles,
+} from "../../middleware/authMiddleware.mjs";
 
 const router = express.Router();
 
+// Get all published colleges
 router.get("/", getPublishedCollegesController);
 
+// Get college by ID
+router.get("/:collegeId", getCollegeByIdController);
+
+// Get logged-in college admin colleges
 router.get(
   "/my-colleges",
   requireAuth,
-  allowRoles("college_admin"),
+  allowRoles("collegeAdmin"),
   getMyCollegesController
 );
 
+// Get pending college requests
 router.get(
   "/admin/requests",
   requireAuth,
-  allowRoles("super_admin"),
+  allowRoles("superAdmin"),
   getPendingCollegeRequestsController
 );
 
-router.get("/:collegeId", getCollegeByIdController);
-
+// Create college
 router.post(
   "/",
   requireAuth,
@@ -42,22 +49,23 @@ router.post(
   createCollegeController
 );
 
+// Approve college
 router.patch(
   "/:collegeId/approve",
   requireAuth,
-  allowRoles("super_admin"),
+  allowRoles("superAdmin"),
   approveCollegeController
 );
 
+// Reject college
 router.patch(
   "/:collegeId/reject",
   requireAuth,
-  allowRoles("super_admin"),
+  allowRoles("superAdmin"),
   rejectCollegeController
-  allowRoles("collegeAdmin"),
-  getMyCollegesController
 );
 
+// Update college
 router.patch(
   "/:collegeId",
   requireAuth,

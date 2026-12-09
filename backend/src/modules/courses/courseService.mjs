@@ -1,3 +1,5 @@
+
+import mongoose from "mongoose";
 import Course from "./courseModel.mjs";
 
 const allowedCourseFields = [
@@ -9,9 +11,37 @@ const allowedCourseFields = [
   "status",
 ];
 
+const getSafeCourseData = (courseData = {}) => {
+  const safeData = {};
+
+  for (const field of allowedCourseFields) {
+    if (Object.prototype.hasOwnProperty.call(courseData, field)) {
+      safeData[field] = courseData[field];
+    }
+  }
+
+  return safeData;
+};
+
+const validateCourseId = (courseId) => {
+  if (!mongoose.Types.ObjectId.isValid(courseId)) {
+    throw new Error("Invalid course ID");
+  }
+};
+
 export const createCourse = async (courseData, userId) => {
+  if (!userId) {
+    throw new Error("User ID is required");
+  }
+
+  const safeData = getSafeCourseData(courseData);
+
+  if (!safeData.courseName || !safeData.category) {
+    throw new Error("Course name and category are required");
+  }
+
   const course = await Course.create({
-    ...courseData,
+    ...safeData,
     createdBy: userId,
   });
 
@@ -34,12 +64,20 @@ export const getActiveCourses = async (filters = {}) => {
 };
 
 export const getCourseById = async (courseId) => {
-  return Course.findOne({
+  validateCourseId(courseId);
+
+  const course = await Course.findOne({
     _id: courseId,
     status: "active",
   })
     .select("-createdBy")
     .lean();
+
+  if (!course) {
+    throw new Error("Course not found");
+  }
+
+  return course;
 };
 
 export const getAllCourses = async (filters = {}) => {
@@ -59,15 +97,15 @@ export const getAllCourses = async (filters = {}) => {
 };
 
 export const updateCourse = async (courseId, updateData) => {
-  const safeUpdateData = {};
+  validateCourseId(courseId);
 
-  for (const field of allowedCourseFields) {
-    if (Object.hasOwn(updateData, field)) {
-      safeUpdateData[field] = updateData[field];
-    }
+  const safeUpdateData = getSafeCourseData(updateData);
+
+  if (Object.keys(safeUpdateData).length === 0) {
+    throw new Error("No valid course fields provided");
   }
 
-  return Course.findByIdAndUpdate(
+  const course = await Course.findByIdAndUpdate(
     courseId,
     {
       $set: safeUpdateData,
@@ -77,10 +115,18 @@ export const updateCourse = async (courseId, updateData) => {
       runValidators: true,
     }
   );
+
+  if (!course) {
+    throw new Error("Course not found");
+  }
+
+  return course;
 };
 
 export const deleteCourse = async (courseId) => {
-  return Course.findByIdAndUpdate(
+  validateCourseId(courseId);
+
+  const course = await Course.findByIdAndUpdate(
     courseId,
     {
       $set: {
@@ -89,6 +135,13 @@ export const deleteCourse = async (courseId) => {
     },
     {
       new: true,
+      runValidators: true,
     }
   );
+
+  if (!course) {
+    throw new Error("Course not found");
+  }
+
+  return course;
 };
