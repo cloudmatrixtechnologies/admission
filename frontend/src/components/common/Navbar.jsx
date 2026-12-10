@@ -1,7 +1,7 @@
 // src/components/common/Navbar.jsx
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
-import { Link, useLocation } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import StudentSignInModal from '../auth/StudentSignInModal';
 import WishlistAuthModal from '../auth/WishlistAuthModal';
@@ -10,6 +10,7 @@ import './Navbar.css';
 
 export default function Navbar({ wishlistCount = 0 }) {
   const location = useLocation();
+  const navigate = useNavigate();
   const currentPath = location.pathname.toLowerCase();
   const auth = useAuth();
   const authUser = auth?.user;
@@ -75,18 +76,32 @@ export default function Navbar({ wishlistCount = 0 }) {
 
   const handleLogout = async () => {
     try {
-      localStorage.removeItem('auth_token');
-      localStorage.removeItem('token');
-      localStorage.removeItem('user_role');
-      localStorage.removeItem('studentIdDisplay');
-      localStorage.removeItem('admizan_student_session');
+      [
+        'auth_token',
+        'token',
+        'user_role',
+        'studentIdDisplay',
+        'admizan_student_session',
+        'admizan_student_profile',
+        'admizan_student_applications',
+        'admizan_user',
+        'admizan_last_activity_at',
+      ].forEach((k) => localStorage.removeItem(k));
+      sessionStorage.removeItem('pendingWishlistCollege');
+      window.dispatchEvent(new Event('admizan-session-updated'));
+      window.dispatchEvent(new Event('admizan-applications-updated'));
     } catch {
       // Ignore storage errors
     }
     setStudentSession(null);
     if (typeof contextLogout === 'function') {
-      await contextLogout();
+      try {
+        await contextLogout();
+      } catch {
+        // Ignore logout errors
+      }
     }
+    navigate('/', { replace: true });
   };
 
   const navItems = [
@@ -124,9 +139,14 @@ export default function Navbar({ wishlistCount = 0 }) {
   }}
 >
   <img
-    src="/Admizan-logo.PNG"
+    src="/brand_logo.png"
+    alt="ADMIZAN Icon"
+    className="navbar-logo-icon"
+  />
+  <img
+    src="/brand name.png"
     alt="ADMIZAN - Your Future Your Choice"
-    className="navbar-logo-img"
+    className="navbar-brand-png"
   />
 </Link>
 

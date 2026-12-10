@@ -224,9 +224,13 @@ export default function StudentSignInModal({
           </div>
 
           <h2 className="signin-heading">
-            <span className="signin-admizan">ADMIZAN</span>
-            <br />
-            {isForgotMode ? 'Reset Password' : 'Sign in'}
+            <div className="auth-brand-header">
+  <img
+    src="/brand name.png"
+    alt="ADMIZAN - Your Future Your Choice"
+    className="auth-brand-logo-img"
+  />
+</div>
           </h2>
 
           {errorMessage && <div className="signin-alert-error">{errorMessage}</div>}

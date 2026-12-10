@@ -19,6 +19,29 @@ const WARNING_AFTER_MS = 13 * 60 * 1000; // ~13 minutes of inactivity
 const ACTIVITY_THROTTLE_MS = 30 * 1000; // Avoid spamming /api/auth/activity
 const ACTIVITY_SYNC_KEY = "admizan_last_activity_at";
 
+const STUDENT_STORAGE_KEYS = [
+  "admizan_student_profile",
+  "admizan_student_session",
+  "admizan_student_applications",
+  "auth_token",
+  "token",
+  "user_role",
+  "studentIdDisplay",
+  "admizan_user",
+  ACTIVITY_SYNC_KEY,
+];
+
+function clearStudentStoredData() {
+  try {
+    STUDENT_STORAGE_KEYS.forEach((key) => localStorage.removeItem(key));
+    sessionStorage.removeItem("pendingWishlistCollege");
+    window.dispatchEvent(new Event("admizan-session-updated"));
+    window.dispatchEvent(new Event("admizan-applications-updated"));
+  } catch {
+    // Ignore storage errors
+  }
+}
+
 const AuthContext = createContext(null);
 
 export function AuthProvider({ children }) {
@@ -48,6 +71,7 @@ export function AuthProvider({ children }) {
     } catch {
       // Clear local auth state even if network request fails
     } finally {
+      clearStudentStoredData();
       setSessionExpiredMessage("");
       clearSessionState("");
     }
