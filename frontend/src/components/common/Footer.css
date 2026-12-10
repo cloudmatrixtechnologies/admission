@@ -10,9 +10,9 @@
   color: #ffffff;
   /* Deep royal navy gradient with radiant corner glows */
   background: 
-    radial-gradient(circle at -5% 100%, rgba(37, 99, 235, 0.45) 0%, transparent 45%),
-    radial-gradient(circle at 105% 30%, rgba(29, 78, 216, 0.5) 0%, transparent 45%),
-    linear-gradient(135deg, #021338 0%, #072366 55%, #051a4f 100%);
+    radial-gradient(circle at -5% 100%, rgba(67, 90, 136, 0.958)0%, transparent 45%),
+    radial-gradient(circle at 105% 30%, rgba(0, 0, 0, 0.804) 0%, transparent 45%),
+    linear-gradient(135deg, #021338 0%, #172a56 55%, #132141 100%);
   padding: 56px 24px 28px 24px;
 }
 
@@ -45,7 +45,7 @@
 }
 
 .footer-logo-img {
-  height: 36px;
+  height: 56px;
   width: auto;
   max-width: 180px;
   object-fit: contain;

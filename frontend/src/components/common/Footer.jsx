@@ -45,13 +45,12 @@ export default function Footer() {
           {/* Brand Info Column */}
           <div className="footer-brand-column">
             <div className="footer-logo">
-              <img
-                src="/brand_logo.png"
-                alt="Admizan Logo"
-                className="footer-logo-img"
-              />
-              <span className="footer-brand-name">Admizan</span>
-            </div>
+  <img
+    src="/brand_icon.png"
+    alt="ADMIZAN - Your Future Your Choice"
+    className="footer-logo-img"
+  />
+</div>
             <p className="footer-tagline">
               Your trusted companion for discovering colleges, planning courses and
               building your future.

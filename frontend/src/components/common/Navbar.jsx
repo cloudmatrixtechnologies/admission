@@ -139,12 +139,7 @@ export default function Navbar({ wishlistCount = 0 }) {
   }}
 >
   <img
-    src="/brand_logo.png"
-    alt="ADMIZAN Icon"
-    className="navbar-logo-icon"
-  />
-  <img
-    src="/brand name.png"
+    src="/brand_icon.png"
     alt="ADMIZAN - Your Future Your Choice"
     className="navbar-brand-png"
   />
