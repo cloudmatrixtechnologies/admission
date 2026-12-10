@@ -7,7 +7,6 @@ import AdminAccountDetailsPage from './AdminAccountDetailsPage';
 import TelecallerActivityPage from './TelecallerActivityPage';
 import FollowUpResultsPage from './FollowUpResultsPage';
 
-// Mock Data
 const MOCK_METRICS = {
   totalLeads: '1,248',
   adminAccounts: '24',
@@ -165,7 +164,11 @@ export default function SuperAdminDashboard({ onLogout }) {
               </div>
             </div>
 
-            <button type="button" onClick={onLogout} className="sa-logout-btn">
+            <button
+              type="button"
+              onClick={onLogout}
+              className="sa-logout-btn"
+            >
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                 <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
                 <polyline points="16 17 21 12 16 7" />
@@ -320,8 +323,8 @@ export default function SuperAdminDashboard({ onLogout }) {
                         </tr>
                       </thead>
                       <tbody>
-                        {MOCK_TELECALLERS.map((t, idx) => (
-                          <tr key={idx}>
+                        {MOCK_TELECALLERS.map((t) => (
+                          <tr key={t.name}>
                             <td className="sa-td-bold">{t.name}</td>
                             <td className="sa-td-center">{t.assigned}</td>
                             <td className="sa-td-center sa-num-green">{t.completed}</td>
@@ -400,8 +403,8 @@ export default function SuperAdminDashboard({ onLogout }) {
                     <h2 className="sa-section-heading">Follow-up Summary</h2>
                   </div>
                   <div className="sa-summary-list">
-                    {MOCK_FOLLOWUP_SUMMARY.map((item, idx) => (
-                      <div key={idx} className="sa-summary-item">
+                    {MOCK_FOLLOWUP_SUMMARY.map((item) => (
+                      <div key={item.label} className="sa-summary-item">
                         <span className="sa-summary-label">{item.label}</span>
                         <span className={`sa-summary-badge tone-${item.tone}`}>
                           {item.count}

@@ -25,10 +25,10 @@ import AdminLoginPage from './pages/auth/AdminLoginPage';
 import ForgotPasswordPage from './pages/auth/ForgotPasswordPage';
 
 // 3. Dhanush: Admin Dashboards & Role Pages
-import SuperAdminDashboard from './pages/super-admin/SuperAdminDashboard';
+import SuperAdminDashboard from './pages/superadmin/SuperAdminDashboard';
 import ManagerDashboard from './pages/manager/ManagerDashboard';
 import TelecallerDashboard from './pages/telecaller/TelecallerDashboard';
-import CollegeAdminDashboard from './pages/college-admin/CollegeAdminDashboard';
+import CollegeAdminDashboard from './pages/collegeAdmin/CollegeAdminDashboard';
 import ConsultationDashboard from './pages/consultation/ConsultationDashboard';
 
 // ==========================================
@@ -229,9 +229,9 @@ export default function App() {
           {/* 3. Dhanush: Super Admin Portal Routes                    */}
           {/* ======================================================== */}
           <Route path="/superadmin" element={<SuperAdminWrapper />} />
-          <Route path="/admin/super-admin" element={<SuperAdminWrapper />} />
+          <Route path="/admin/superadmin" element={<SuperAdminWrapper />} />
           <Route path="/admin" element={<SuperAdminWrapper />} />
-          <Route path="/super-admin/dashboard" element={<SuperAdminWrapper />} />
+          <Route path="/superadmin/dashboard" element={<SuperAdminWrapper />} />
 
           {/* ======================================================== */}
           {/* 4. Dhanush: Manager Admin Portal Routes                  */}
@@ -248,8 +248,8 @@ export default function App() {
           {/* ======================================================== */}
           {/* 6. Dhanush: College Admin Portal Routes                  */}
           {/* ======================================================== */}
-          <Route path="/college-admin" element={<CollegeAdminWrapper />} />
-          <Route path="/college-admin/dashboard" element={<CollegeAdminWrapper />} />
+          <Route path="/collegeadmin" element={<CollegeAdminWrapper />} />
+          <Route path="/collegeadmin/dashboard" element={<CollegeAdminWrapper />} />
 
           {/* ======================================================== */}
           {/* 7. Dhanush: Consultation Admin Portal Routes             */}
