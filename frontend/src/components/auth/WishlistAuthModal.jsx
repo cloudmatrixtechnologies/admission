@@ -415,11 +415,14 @@ export default function WishlistAuthModal({
                 className="wl-brand-logo"
               />
             </div>
-            <h2 className="wl-brand-heading">
-              <span className="wl-brand-name">ADMIZAN</span>
-              <br />
-              Registration
-            </h2>
+            <div className="auth-brand-header">
+  <img
+    src="/brand name.png"
+    alt="ADMIZAN - Your Future Your Choice"
+    className="auth-brand-logo-img"
+  />
+</div>
+<h2>Registration</h2>
           </div>
 
           {step === 1 ? (

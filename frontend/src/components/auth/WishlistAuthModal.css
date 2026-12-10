@@ -358,6 +358,44 @@ select.wl-input {
   cursor: pointer;
 }
 
+.auth-brand-header {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.auth-brand-icon-img {
+  height: 36px;
+  width: auto;
+  max-width: 44px;
+  object-fit: contain;
+  display: block;
+  user-select: none;
+}
+
+.auth-brand-logo-img {
+  height: 82px;
+  width: auto;
+  max-width: 240px;
+  object-fit: contain;
+  display: block;
+  user-select: none;
+}
+
+@media (max-width: 768px) {
+  .auth-brand-icon-img {
+    height: 30px;
+    max-width: 38px;
+  }
+
+  .auth-brand-logo-img {
+    height: 44px;
+    max-width: 200px;
+  }
+}
+
 .wl-input:focus,
 select.wl-input:focus {
   border-color: #2563eb;

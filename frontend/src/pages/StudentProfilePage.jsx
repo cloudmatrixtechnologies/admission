@@ -3,6 +3,7 @@ import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { request } from '../services/apiClient';
+import { logoutSession } from '../services/authService';
 import {
   createStudentEducation,
   updateStudentEducation,
@@ -116,6 +117,42 @@ function normalizeGenderLabel(gender) {
   if (lower === 'female') return 'Female';
   if (lower === 'other') return 'Other';
   return 'Male';
+}
+
+function mergeSessionIntoProfile(prevProfile, sess) {
+  if (!sess || typeof sess !== 'object') return prevProfile;
+
+  const formattedMobile = sess.mobileNumber
+    ? String(sess.mobileNumber).startsWith('+') || !sess.mobileCountry
+      ? String(sess.mobileNumber)
+      : `${sess.mobileCountry} ${sess.mobileNumber}`
+    : '';
+
+  const formattedGuardian = sess.guardianMobile
+    ? String(sess.guardianMobile).startsWith('+') || !sess.guardianCountry
+      ? String(sess.guardianMobile)
+      : `${sess.guardianCountry} ${sess.guardianMobile}`
+    : '';
+
+  return {
+    ...prevProfile,
+    studentCode: sess.studentIdDisplay || sess.studentCode || prevProfile.studentCode || '',
+    personal: {
+      ...prevProfile.personal,
+      avatarUrl: sess.avatarUrl || prevProfile.personal.avatarUrl || '',
+      fullName: sess.fullName || prevProfile.personal.fullName || '',
+      dateOfBirth: sess.dateOfBirth || sess.dob || prevProfile.personal.dateOfBirth || '',
+      gender: sess.gender ? normalizeGenderLabel(sess.gender) : prevProfile.personal.gender || 'Male',
+      mobileNumber: formattedMobile || prevProfile.personal.mobileNumber || '',
+      email: sess.email || prevProfile.personal.email || '',
+      community: sess.community || prevProfile.personal.community || '',
+      religion: sess.religion || prevProfile.personal.religion || '',
+      parentRelationship:
+        sess.parentRelationship || formattedGuardian || prevProfile.personal.parentRelationship || '',
+      district: sess.district || prevProfile.personal.district || '',
+      state: sess.state || prevProfile.personal.state || 'Tamil Nadu',
+    },
+  };
 }
 
 function mapStudentFromBackend(s, fallbackId = '', authUser = null, prevProfile = DEFAULT_PROFILE_DATA) {
@@ -329,11 +366,12 @@ export default function StudentProfilePage({ wishlistCount = 0 }) {
   const [applications, setApplications] = useState(() => getSavedApplications());
 
   const [profile, setProfile] = useState(() => {
+    let baseProfile = DEFAULT_PROFILE_DATA;
     try {
       const saved = localStorage.getItem(STORAGE_PROFILE_KEY);
       if (saved) {
         const parsed = JSON.parse(saved);
-        return {
+        baseProfile = {
           ...DEFAULT_PROFILE_DATA,
           ...parsed,
           personal: { ...DEFAULT_PROFILE_DATA.personal, ...(parsed.personal || {}) },
@@ -354,21 +392,13 @@ export default function StudentProfilePage({ wishlistCount = 0 }) {
       const raw = localStorage.getItem('admizan_student_session');
       if (raw) {
         const sess = JSON.parse(raw);
-        return {
-          ...DEFAULT_PROFILE_DATA,
-          personal: {
-            ...DEFAULT_PROFILE_DATA.personal,
-            fullName: sess.fullName || '',
-            mobileNumber: sess.mobileNumber || '',
-            email: sess.email || '',
-          },
-        };
+        baseProfile = mergeSessionIntoProfile(baseProfile, sess);
       }
     } catch {
       // Ignore parse error
     }
 
-    return DEFAULT_PROFILE_DATA;
+    return baseProfile;
   });
 
   const [activeEditSection, setActiveEditSection] = useState(null);
@@ -500,13 +530,39 @@ export default function StudentProfilePage({ wishlistCount = 0 }) {
     };
   }, [authLoading, isAuthenticated, authUser]);
 
+  const resetAllStudentViewState = useCallback(() => {
+    setSessionInfo(null);
+    setApplications([]);
+    setProfile(DEFAULT_PROFILE_DATA);
+    setDraftPersonal(DEFAULT_PROFILE_DATA.personal);
+    setActiveSidebarTab('profile');
+    setActiveEditSection(null);
+    setIsPreviewOpen(false);
+    setViewingApp(null);
+    setShowDeleteConfirm(false);
+  }, []);
+
   useEffect(() => {
     const syncSession = () => {
       try {
         const raw = localStorage.getItem('admizan_student_session');
-        setSessionInfo(raw ? JSON.parse(raw) : null);
+        if (!raw) {
+          resetAllStudentViewState();
+          return;
+        }
+        const parsed = JSON.parse(raw);
+        setSessionInfo(parsed);
+        setProfile((prev) => {
+          const nextProfile = mergeSessionIntoProfile(prev, parsed);
+          try {
+            localStorage.setItem(STORAGE_PROFILE_KEY, JSON.stringify(nextProfile));
+          } catch {
+            // Ignore storage error
+          }
+          return nextProfile;
+        });
       } catch {
-        setSessionInfo(null);
+        resetAllStudentViewState();
       }
     };
     window.addEventListener('storage', syncSession);
@@ -515,7 +571,7 @@ export default function StudentProfilePage({ wishlistCount = 0 }) {
       window.removeEventListener('storage', syncSession);
       window.removeEventListener('admizan-session-updated', syncSession);
     };
-  }, []);
+  }, [resetAllStudentViewState]);
 
   useEffect(() => {
     const syncApps = () => {
@@ -530,27 +586,47 @@ export default function StudentProfilePage({ wishlistCount = 0 }) {
     };
   }, []);
 
-  const handleConfirmDeleteAccount = async () => {
+  const performLogoutAndRefresh = useCallback(async () => {
     try {
-      localStorage.removeItem(STORAGE_PROFILE_KEY);
-      localStorage.removeItem('admizan_student_session');
-      localStorage.removeItem('auth_token');
-      localStorage.removeItem('token');
-      localStorage.removeItem('admizan_user');
+      [
+        STORAGE_PROFILE_KEY,
+        APPS_STORAGE_KEY,
+        'admizan_student_session',
+        'auth_token',
+        'token',
+        'user_role',
+        'studentIdDisplay',
+        'admizan_user',
+        'admizan_last_activity_at',
+      ].forEach((k) => localStorage.removeItem(k));
       sessionStorage.removeItem('pendingWishlistCollege');
       window.dispatchEvent(new Event('admizan-session-updated'));
+      window.dispatchEvent(new Event('admizan-applications-updated'));
     } catch {
       // Ignore storage error
     }
+
+    resetAllStudentViewState();
+
     if (typeof contextLogout === 'function') {
       try {
         await contextLogout();
       } catch {
         // Ignore logout error
       }
+    } else {
+      try {
+        await logoutSession();
+      } catch {
+        // Ignore network/backend logout error
+      }
     }
-    setShowDeleteConfirm(false);
-    navigate('/');
+
+    navigate('/', { replace: true });
+  }, [contextLogout, navigate, resetAllStudentViewState]);
+
+  const handleConfirmDeleteAccount = async () => {
+    await performLogoutAndRefresh();
   };
 
   const handleOpenViewApplication = (app) => {
