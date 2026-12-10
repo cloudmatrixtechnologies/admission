@@ -64,7 +64,7 @@ router.patch(
 
   allowRoles("superAdmin"),
   rejectCollegeController,
-  allowRoles("super_admin"),
+  allowRoles("superAdmin"),
   rejectCollegeController,
   allowRoles("collegeAdmin"),
   getMyCollegesController

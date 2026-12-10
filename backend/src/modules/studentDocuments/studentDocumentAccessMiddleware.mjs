@@ -82,7 +82,6 @@ export async function requireStudentDocumentAccess(
         }
 
         // Super Admin and Manager Admin have global staff access.
-        // They do not need an assigned Lead.
         if (
             role === "superAdmin" ||
             role === "managerAdmin"
@@ -93,7 +92,6 @@ export async function requireStudentDocumentAccess(
             return next();
         }
 
-        // Other staff members must have an active assigned Lead.
         const leadFilter = {
             student: student._id,
             isActive: true,
@@ -103,10 +101,16 @@ export async function requireStudentDocumentAccess(
             leadFilter.assignedTelecaller = userId;
         } else if (role === "collegeAdmin") {
             leadFilter.assignedAdmin = userId;
-            leadFilter.assignedAdminRole = "college_admin";
+            leadFilter.assignedAdminRole = "collegeAdmin";
+
+            // College Admin gets document access only after acceptance
+            // or when the application is re-requested.
+            leadFilter.status = {
+                $in: ["accepted", "re_requested"],
+            };
         } else if (role === "consultationAdmin") {
             leadFilter.assignedAdmin = userId;
-            leadFilter.assignedAdminRole = "consultation_admin";
+            leadFilter.assignedAdminRole = "consultationAdmin";
         }
 
         const authorizedLead = await Lead.exists(leadFilter);
@@ -125,4 +129,18 @@ export async function requireStudentDocumentAccess(
     } catch (error) {
         return next(error);
     }
+}
+export function requireStudentDocumentOwner(
+    req,
+    res,
+    next
+) {
+    if (req.studentDocumentAccess !== "owner") {
+        return res.status(403).json({
+            success: false,
+            message: "Only the parent or student can download this document.",
+        });
+    }
+
+    return next();
 }

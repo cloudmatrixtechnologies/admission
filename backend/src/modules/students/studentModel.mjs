@@ -1,3 +1,4 @@
+
 import mongoose from "mongoose";
 import { randomInt } from "node:crypto";
 
@@ -16,7 +17,7 @@ function generateStudentId() {
   return `ADM-${new Date().getFullYear()}-${uniqueCode}`;
 }
 
-// Subject-wise marks for school education.
+// Reusable subject-wise marks schema.
 const subjectMarkSchema = new mongoose.Schema(
   {
     subjectName: {
@@ -25,13 +26,11 @@ const subjectMarkSchema = new mongoose.Schema(
       trim: true,
       maxlength: 100,
     },
-
     marksObtained: {
       type: Number,
       required: true,
       min: 0,
     },
-
     maximumMarks: {
       type: Number,
       required: true,
@@ -58,10 +57,7 @@ subjectMarkSchema.pre("validate", function () {
 });
 
 // Shared validation for semester, year and professional-phase results.
-function createHigherEducationResultSchema(
-  periodField,
-  periodLabel
-) {
+function createHigherEducationResultSchema(periodField, periodLabel) {
   const resultSchema = new mongoose.Schema(
     {
       [periodField]: {
@@ -110,6 +106,19 @@ function createHigherEducationResultSchema(
         min: 1,
       },
 
+      // Optional percentage for this period.
+      percentage: {
+        type: Number,
+        min: 0,
+        max: 100,
+      },
+
+      // Optional subject-wise marks for this period.
+      subjectMarks: {
+        type: [subjectMarkSchema],
+        default: [],
+      },
+
       // Historical arrear details.
       hasArrear: {
         type: Boolean,
@@ -129,13 +138,10 @@ function createHigherEducationResultSchema(
   );
 
   resultSchema.pre("validate", function () {
-    const hasMarksObtained =
-      this.marksObtained != null;
+    const hasMarksObtained = this.marksObtained != null;
+    const hasMaximumMarks = this.maximumMarks != null;
 
-    const hasMaximumMarks =
-      this.maximumMarks != null;
-
-    // Both marks fields must be entered together.
+    // Both overall marks fields must be entered together.
     if (hasMarksObtained !== hasMaximumMarks) {
       this.invalidate(
         "maximumMarks",
@@ -155,24 +161,27 @@ function createHigherEducationResultSchema(
       );
     }
 
-    // At least one result value is required.
+    const hasSubjectMarks =
+      Array.isArray(this.subjectMarks) &&
+      this.subjectMarks.length > 0;
+
+    // At least one type of result information is required.
     if (
       this.sgpa == null &&
       this.cgpa == null &&
       !hasMarksObtained &&
-      !hasMaximumMarks
+      !hasMaximumMarks &&
+      this.percentage == null &&
+      !hasSubjectMarks
     ) {
       this.invalidate(
         "sgpa",
-        `Enter SGPA, CGPA, or both marks to record a ${periodLabel} result.`
+        `Enter SGPA, CGPA, overall marks, percentage, or subject-wise marks for a ${periodLabel} result.`
       );
     }
 
     // Validate against the institution's maximum grade point.
-    if (
-      this.maximumGradePoint != null &&
-      this.maximumGradePoint >= 0.01
-    ) {
+    if (this.maximumGradePoint != null) {
       if (
         this.sgpa != null &&
         this.sgpa > this.maximumGradePoint
@@ -214,23 +223,20 @@ function createHigherEducationResultSchema(
 }
 
 // Three supported higher-education result structures.
-const semesterResultSchema =
-  createHigherEducationResultSchema(
-    "semesterNumber",
-    "semester"
-  );
+const semesterResultSchema = createHigherEducationResultSchema(
+  "semesterNumber",
+  "semester"
+);
 
-const yearResultSchema =
-  createHigherEducationResultSchema(
-    "yearNumber",
-    "year"
-  );
+const yearResultSchema = createHigherEducationResultSchema(
+  "yearNumber",
+  "year"
+);
 
-const professionalPhaseResultSchema =
-  createHigherEducationResultSchema(
-    "phaseNumber",
-    "professional phase"
-  );
+const professionalPhaseResultSchema = createHigherEducationResultSchema(
+  "phaseNumber",
+  "professional phase"
+);
 
 // Preserve the existing academic schema for API compatibility.
 const academicSchema = new mongoose.Schema(
@@ -261,19 +267,16 @@ const academicSchema = new mongoose.Schema(
               trim: true,
               maxlength: 100,
             },
-
             marksObtained: {
               type: Number,
               required: true,
               min: 0,
             },
-
             maximumMarks: {
               type: Number,
               required: true,
               min: 1,
             },
-
             percentage: {
               type: Number,
               min: 0,
@@ -315,26 +318,22 @@ const academicSchema = new mongoose.Schema(
               required: true,
               min: 1,
             },
-
             subjectName: {
               type: String,
               required: true,
               trim: true,
               maxlength: 100,
             },
-
             marksObtained: {
               type: Number,
               required: true,
               min: 0,
             },
-
             maximumMarks: {
               type: Number,
               required: true,
               min: 1,
             },
-
             percentage: {
               type: Number,
               min: 0,
@@ -357,7 +356,6 @@ const academicSchema = new mongoose.Schema(
 );
 
 // One record represents one qualification or education course.
-// Mongoose automatically creates an _id for each education record.
 const educationRecordSchema = new mongoose.Schema(
   {
     educationLevel: {
@@ -419,7 +417,6 @@ const educationRecordSchema = new mongoose.Schema(
       max: 2100,
     },
 
-    // Overall school marks. Values are stored as entered.
     totalMarksObtained: {
       type: Number,
       min: 0,
@@ -430,14 +427,12 @@ const educationRecordSchema = new mongoose.Schema(
       min: 1,
     },
 
-    // School percentage entered by the student.
     percentage: {
       type: Number,
       min: 0,
       max: 100,
     },
 
-    // Overall CGPA, when applicable.
     cgpa: {
       type: Number,
       min: 0,
@@ -448,7 +443,7 @@ const educationRecordSchema = new mongoose.Schema(
       min: 0.01,
     },
 
-    // Subject-wise marks for school education.
+    // School subject-wise marks.
     subjectMarks: {
       type: [subjectMarkSchema],
       default: [],
@@ -466,25 +461,21 @@ const educationRecordSchema = new mongoose.Schema(
       default: 0,
     },
 
-    // Student selects the result structure used by the institution.
     resultStructure: {
       type: String,
       enum: ["semester", "year", "professionalPhase"],
     },
 
-    // Semester-wise higher-education results.
     semesterResults: {
       type: [semesterResultSchema],
       default: [],
     },
 
-    // Year-wise higher-education results.
     yearResults: {
       type: [yearResultSchema],
       default: [],
     },
 
-    // Professional-phase higher-education results.
     professionalPhaseResults: {
       type: [professionalPhaseResultSchema],
       default: [],
@@ -547,8 +538,6 @@ educationRecordSchema.pre("validate", function () {
   }
 
   // Preserve compatibility with existing semester records.
-  // If old data has semester results but no selected structure,
-  // treat that existing record as semester-based.
   if (
     !isSchool &&
     !this.resultStructure &&
@@ -591,7 +580,6 @@ educationRecordSchema.pre("validate", function () {
       );
     }
 
-    // Results must have a selected structure.
     if (
       (hasSemesterResults ||
         hasYearResults ||
@@ -606,62 +594,61 @@ educationRecordSchema.pre("validate", function () {
   }
 
   const hasTotalMarksObtained =
-    this.totalMarksObtained !== undefined &&
-    this.totalMarksObtained !== null;
+    this.totalMarksObtained != null;
 
   const hasMaximumTotalMarks =
-    this.maximumTotalMarks !== undefined &&
-    this.maximumTotalMarks !== null;
+    this.maximumTotalMarks != null;
 
   const hasSubjectMarks =
     Array.isArray(this.subjectMarks) &&
     this.subjectMarks.length > 0;
 
+  // Percentage alone is allowed for optional school results.
+  // If actual marks are entered, require complete subject and total marks.
   const hasSchoolMarks =
     hasSubjectMarks ||
     hasTotalMarksObtained ||
-    hasMaximumTotalMarks ||
-    this.percentage != null;
+    hasMaximumTotalMarks;
 
   if (isSchool) {
-    const isBelow10th =
-      ["below9th", "9th"].includes(this.schoolClass);
+    const isBelow9th = this.schoolClass === "below9th";
+    const is9th = this.schoolClass === "9th";
+    const is10th = this.schoolClass === "10th";
+    const is11th = this.schoolClass === "11th";
+    const is12th = this.schoolClass === "12th";
 
-    const isAdmissionRelevantClass =
-      ["10th", "11th", "12th"].includes(this.schoolClass);
-
-    // Below 10th: school marks must not be collected.
-    if (isBelow10th && hasSchoolMarks) {
+    // Below 9th: marks are not collected.
+    if (isBelow9th && (hasSchoolMarks || this.percentage != null)) {
       this.invalidate(
         "subjectMarks",
-        "Marks are not collected for below 10th and 9th classes."
+        "Marks are not collected for below 9th."
       );
     }
 
-    // Completed 10th, 11th and 12th records require marks.
+    // Completed 10th and 12th require complete marks.
     if (
-      isAdmissionRelevantClass &&
+      (is10th || is12th) &&
       this.status === "completed"
     ) {
       if (!hasSubjectMarks) {
         this.invalidate(
           "subjectMarks",
-          "Subject-wise marks are required for completed school classes."
+          "Subject-wise marks are required for completed 10th and 12th records."
         );
       }
 
       if (!hasTotalMarksObtained || !hasMaximumTotalMarks) {
         this.invalidate(
           "totalMarksObtained",
-          "Overall marks obtained and maximum marks are required for completed school classes."
+          "Overall marks obtained and maximum marks are required for completed 10th and 12th records."
         );
       }
     }
 
-    // If marks are entered for a school record,
-    // require complete subject-wise and overall marks.
+    // 9th, 10th, 11th and 12th may have optional marks.
+    // Whenever actual marks are entered, require complete marks details.
     if (
-      isAdmissionRelevantClass &&
+      (is9th || is10th || is11th || is12th) &&
       hasSchoolMarks &&
       (!hasSubjectMarks ||
         !hasTotalMarksObtained ||
@@ -669,7 +656,7 @@ educationRecordSchema.pre("validate", function () {
     ) {
       this.invalidate(
         "subjectMarks",
-        "Enter complete subject-wise and overall marks."
+        "When school marks are entered, provide complete subject-wise and overall marks."
       );
     }
   }
@@ -693,6 +680,43 @@ educationRecordSchema.pre("validate", function () {
       "Total marks obtained cannot exceed maximum total marks."
     );
   }
+
+  // Subject-wise totals must match the overall totals.
+  if (
+    hasSubjectMarks &&
+    hasTotalMarksObtained &&
+    hasMaximumTotalMarks
+  ) {
+    const subjectMarksObtained = this.subjectMarks.reduce(
+      (total, subject) => total + subject.marksObtained,
+      0
+    );
+
+    const subjectMaximumMarks = this.subjectMarks.reduce(
+      (total, subject) => total + subject.maximumMarks,
+      0
+    );
+
+    // Small tolerance handles decimal floating-point differences.
+    if (
+      Math.abs(subjectMarksObtained - this.totalMarksObtained) > 0.001
+    ) {
+      this.invalidate(
+        "totalMarksObtained",
+        "Total marks obtained must match the sum of subject marks."
+      );
+    }
+
+    if (
+      Math.abs(subjectMaximumMarks - this.maximumTotalMarks) > 0.001
+    ) {
+      this.invalidate(
+        "maximumTotalMarks",
+        "Maximum total marks must match the sum of subject maximum marks."
+      );
+    }
+  }
+
 
   // Current arrear validation.
   if (this.hasCurrentArrear && this.currentArrearCount < 1) {
@@ -756,7 +780,6 @@ educationRecordSchema.pre("validate", function () {
 
 const studentSchema = new mongoose.Schema(
   {
-    // Permanent, backend-generated student identification number.
     studentId: {
       type: String,
       trim: true,
@@ -764,7 +787,6 @@ const studentSchema = new mongoose.Schema(
       match: /^ADM-\d{4}-[A-HJ-NP-Z2-9]{6}$/,
     },
 
-    // Every student profile belongs to a parent account.
     parentUser: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "User",
@@ -773,7 +795,6 @@ const studentSchema = new mongoose.Schema(
       index: true,
     },
 
-    // Null means the student does not yet have a separate login.
     studentUser: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "User",
@@ -832,17 +853,15 @@ const studentSchema = new mongoose.Schema(
       maxlength: 100,
     },
 
-    // Flexible text: do not restrict caste names to a fixed list.
     caste: {
       type: String,
       trim: true,
       maxlength: 100,
     },
 
-    // Existing broad community categories are preserved.
     community: {
       type: String,
-      enum: ["OC", "BC", "MBC", "SC", "ST","BCM","SCA"],
+      enum: ["OC", "BC", "MBC", "SC", "ST", "BCM", "SCA"],
     },
 
     motherTongue: {
@@ -851,13 +870,15 @@ const studentSchema = new mongoose.Schema(
       maxlength: 100,
     },
 
-    // All eight standard ABO/Rh blood groups.
     bloodGroup: {
       type: String,
-      enum: ["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-","A1+","A1-","A2+","A2-","A1B+","A1B-","A2B+","A2B-"],
+      enum: [
+        "A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-",
+        "A1+", "A1-", "A2+", "A2-", "A1B+", "A1B-",
+        "A2B+", "A2B-", "Bombay oh",
+      ],
     },
 
-    // Student profile photo metadata.
     photo: {
       storageKey: {
         type: String,
@@ -871,13 +892,13 @@ const studentSchema = new mongoose.Schema(
       },
     },
 
-    // Existing academic field retained for compatibility.
+    // Retained for compatibility with existing records.
     academic: {
       type: academicSchema,
       default: () => ({}),
     },
 
-    // Complete education history.
+    // Single source of truth for new education data.
     educationHistory: {
       type: [educationRecordSchema],
       default: [],
@@ -895,11 +916,8 @@ const studentSchema = new mongoose.Schema(
   }
 );
 
-// Generate the ID once for a new document.
-// Repeated validation restores the same generated ID.
-// Also validate duplicate school classes.
+// Generate permanent Student ID and prevent duplicate school classes.
 studentSchema.pre("validate", function () {
-  // Generate the permanent Student ID.
   if (this.isNew) {
     if (!this.$locals.generatedStudentId) {
       this.$locals.generatedStudentId = generateStudentId();
@@ -908,7 +926,6 @@ studentSchema.pre("validate", function () {
     this.studentId = this.$locals.generatedStudentId;
   }
 
-  // Prevent duplicate school-class records in education history.
   const seenSchoolClasses = new Set();
   const educationHistory = this.educationHistory || [];
 
@@ -929,7 +946,7 @@ studentSchema.pre("validate", function () {
   });
 });
 
-// Ensure Student IDs are unique across all student profiles.
+// Unique Student ID.
 studentSchema.index(
   { studentId: 1 },
   {
@@ -946,7 +963,7 @@ studentSchema.index({
   createdAt: -1,
 });
 
-// Prevent one student login from being linked to multiple profiles.
+// One student login cannot be linked to multiple profiles.
 studentSchema.index(
   { studentUser: 1 },
   {
