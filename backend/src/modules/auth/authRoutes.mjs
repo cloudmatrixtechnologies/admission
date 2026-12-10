@@ -168,7 +168,7 @@ router.post(
 router.post("/register", registrationLimiter, registerController);
 router.post("/login", loginLimiter, loginController);
 router.post(
-  "/super-admin/login",
+  "/superAdmin/login",
   loginLimiter,
   superAdminLoginController
 );

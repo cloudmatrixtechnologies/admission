@@ -75,11 +75,11 @@ export const addStudentSchema = z
     gender: z.enum(["male", "female", "other"]).optional(),
     religion: z.string().trim().max(100).optional(),
     caste: z.string().trim().max(100).optional(),
-    community: z.enum(["OC", "BC", "MBC", "SC", "ST"]).optional(),
+    community: z.enum(["OC", "BC", "MBC", "SC", "ST","BCM","SCA"]).optional(),
     motherTongue: z.string().trim().max(100).optional(),
 
     bloodGroup: z
-      .enum(["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"])
+      .enum(["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-","A1+","A1-","A2+","A2-","A1B+","A1B-","A2B+","A2B-,Bombay oh"])
       .optional(),
 
     mobileVerificationToken: optionalVerificationTokenSchema,
