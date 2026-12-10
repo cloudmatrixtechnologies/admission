@@ -140,25 +140,18 @@
   justify-content: center;
   align-items: center;
   margin-bottom: 12px;
+  height: 96px;
 }
 
 .signin-brand-logo {
-  height: 46px;
+  height: 156px;
   width: auto;
   max-width: 160px;
   object-fit: contain;
   display: block;
 }
 
-.signin-admizan {
-  font-family: 'Prompt', sans-serif;
-  font-size: 25px;
-  font-weight: 800;
-  color: #123082;
-  text-align: center;
-  letter-spacing: 0.09em;
-  margin: 0 0 26px 0;
-}
+
 .signin-heading {
   font-size: 25px;
   font-weight: 700;

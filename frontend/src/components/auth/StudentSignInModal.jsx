@@ -216,22 +216,12 @@ export default function StudentSignInModal({
 
         <div className="signin-modal-body">
           <div className="signin-brand-logo-wrap">
-            <img
-              src="/brand_logo.png"
-              alt="ADMIZAN"
-              className="signin-brand-logo"
-            />
-          </div>
-
-          <h2 className="signin-heading">
-            <div className="auth-brand-header">
   <img
-    src="/brand name.png"
+    src="/brand_icon.png"
     alt="ADMIZAN - Your Future Your Choice"
-    className="auth-brand-logo-img"
+    className="signin-brand-logo"
   />
 </div>
-          </h2>
 
           {errorMessage && <div className="signin-alert-error">{errorMessage}</div>}
           {infoMessage && <div className="signin-alert-info">{infoMessage}</div>}
