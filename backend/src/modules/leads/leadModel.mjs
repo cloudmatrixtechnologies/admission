@@ -132,7 +132,7 @@ const leadSchema = new mongoose.Schema(
 
     assignedAdminRole: {
       type: String,
-      enum: ["college_admin", "consultation_admin"],
+      enum: ["collegeAdmin", "consultationAdmin"],
       default: null,
     },
 

@@ -28,9 +28,7 @@ const validateReportFilters = (query) => {
     endDate &&
     new Date(startDate) > new Date(endDate)
   ) {
-    throw createError(
-      "Start date cannot be after end date"
-    );
+    throw createError("Start date cannot be after end date");
   }
 
   const idFields = [
@@ -47,11 +45,14 @@ const validateReportFilters = (query) => {
     }
   }
 
+  const allowedAdminRoles = [
+    "collegeAdmin",
+    "consultationAdmin",
+  ];
+
   if (
     query.assignedAdminRole &&
-    !["college_admin", "consultation_admin"].includes(
-      query.assignedAdminRole
-    )
+    !allowedAdminRoles.includes(query.assignedAdminRole)
   ) {
     throw createError("Invalid admin role");
   }
@@ -63,7 +64,7 @@ const getReportFilters = (query, user) => {
     endDate: query.endDate,
   };
 
-  if (["super_admin", "manager_admin"].includes(user.role)) {
+  if (["superAdmin", "managerAdmin"].includes(user.role)) {
     if (query.assignedTelecaller) {
       filters.assignedTelecaller = query.assignedTelecaller;
     }
@@ -78,7 +79,7 @@ const getReportFilters = (query, user) => {
   } else if (user.role === "telecaller") {
     filters.assignedTelecaller = user.id;
   } else if (
-    ["college_admin", "consultation_admin"].includes(user.role)
+    ["collegeAdmin", "consultationAdmin"].includes(user.role)
   ) {
     filters.assignedAdmin = user.id;
     filters.assignedAdminRole = user.role;
@@ -97,6 +98,7 @@ const handleReportRequest = async (
     validateReportFilters(req.query);
 
     const filters = getReportFilters(req.query, req.user);
+
     const report = await reportFunction(filters);
 
     return res.status(200).json({

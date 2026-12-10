@@ -28,15 +28,15 @@ const validateIds = (ids, fieldName = "IDs") => {
 };
 
 const validateRole = (role) => {
-  if (
-    ![
-      "super_admin",
-      "manager_admin",
-      "telecaller",
-      "college_admin",
-      "consultation_admin",
-    ].includes(role)
-  ) {
+  const allowedRoles = [
+    "superAdmin",
+    "managerAdmin",
+    "telecaller",
+    "collegeAdmin",
+    "consultationAdmin",
+  ];
+
+  if (!allowedRoles.includes(role)) {
     throw createError("Unauthorized role", 403);
   }
 };
@@ -133,11 +133,7 @@ export const createLead = async (leadData, userId) => {
   });
 };
 
-export const getLeads = async (
-  filters = {},
-  userId,
-  role
-) => {
+export const getLeads = async (filters = {}, userId, role) => {
   validateId(userId, "User ID");
   validateRole(role);
 
@@ -145,8 +141,8 @@ export const getLeads = async (
     isActive: true,
   };
 
-  if (["super_admin", "manager_admin"].includes(role)) {
-    // Admin roles can view all active leads.
+  if (["superAdmin", "managerAdmin"].includes(role)) {
+    // These roles can view all active leads.
   } else if (role === "telecaller") {
     searchFilters.assignedTelecaller = userId;
   } else {
@@ -163,20 +159,35 @@ export const getLeads = async (
     searchFilters.interestedColleges = filters.interestedCollege;
   }
 
-  if (filters.assignedTelecaller &&
-      ["super_admin", "manager_admin"].includes(role)) {
+  if (
+    filters.assignedTelecaller &&
+    ["superAdmin", "managerAdmin"].includes(role)
+  ) {
     validateId(filters.assignedTelecaller, "Telecaller ID");
     searchFilters.assignedTelecaller = filters.assignedTelecaller;
   }
 
-  if (filters.assignedAdmin &&
-      ["super_admin", "manager_admin"].includes(role)) {
+  if (
+    filters.assignedAdmin &&
+    ["superAdmin", "managerAdmin"].includes(role)
+  ) {
     validateId(filters.assignedAdmin, "Admin ID");
     searchFilters.assignedAdmin = filters.assignedAdmin;
   }
 
-  if (filters.assignedAdminRole &&
-      ["super_admin", "manager_admin"].includes(role)) {
+  if (
+    filters.assignedAdminRole &&
+    ["superAdmin", "managerAdmin"].includes(role)
+  ) {
+    const allowedAdminRoles = [
+      "collegeAdmin",
+      "consultationAdmin",
+    ];
+
+    if (!allowedAdminRoles.includes(filters.assignedAdminRole)) {
+      throw createError("Invalid admin role", 400);
+    }
+
     searchFilters.assignedAdminRole = filters.assignedAdminRole;
   }
 
@@ -203,13 +214,13 @@ export const getLeadById = async (leadId, userId, role) => {
   }
 
   const isAuthorized =
-    ["super_admin", "manager_admin"].includes(role) ||
+    ["superAdmin", "managerAdmin"].includes(role) ||
     (
       role === "telecaller" &&
       String(lead.assignedTelecaller?._id) === String(userId)
     ) ||
     (
-      ["college_admin", "consultation_admin"].includes(role) &&
+      ["collegeAdmin", "consultationAdmin"].includes(role) &&
       String(lead.assignedAdmin?._id) === String(userId) &&
       lead.assignedAdminRole === role
     );
@@ -229,6 +240,16 @@ export const assignLeadToTelecaller = async (
   validateId(leadId, "Lead ID");
   validateId(telecallerId, "Telecaller ID");
   validateId(managerId, "Manager ID");
+
+  const manager = await User.findOne({
+    _id: managerId,
+    role: "managerAdmin",
+    status: "active",
+  });
+
+  if (!manager) {
+    throw createError("Active Manager Admin not found", 403);
+  }
 
   const telecaller = await User.findOne({
     _id: telecallerId,
@@ -278,10 +299,18 @@ export const shareLeadWithAdmin = async (
   validateId(adminId, "Admin ID");
   validateId(managerId, "Manager ID");
 
-  if (
-    !["college_admin", "consultation_admin"].includes(adminRole)
-  ) {
+  if (!["collegeAdmin", "consultationAdmin"].includes(adminRole)) {
     throw createError("Invalid admin role", 400);
+  }
+
+  const manager = await User.findOne({
+    _id: managerId,
+    role: "managerAdmin",
+    status: "active",
+  });
+
+  if (!manager) {
+    throw createError("Active Manager Admin not found", 403);
   }
 
   const admin = await User.findOne({
@@ -303,7 +332,7 @@ export const shareLeadWithAdmin = async (
     return null;
   }
 
-  if (adminRole === "college_admin") {
+  if (adminRole === "collegeAdmin") {
     const collegeAccess = await College.findOne({
       _id: { $in: lead.interestedColleges },
       collegeAdmin: adminId,
@@ -461,15 +490,11 @@ export const reviewLead = async (
   validateId(leadId, "Lead ID");
   validateId(adminId, "Admin ID");
 
-  if (
-    !["college_admin", "consultation_admin"].includes(adminRole)
-  ) {
+  if (!["collegeAdmin", "consultationAdmin"].includes(adminRole)) {
     throw createError("Invalid admin role", 400);
   }
 
-  if (
-    !["accepted", "rejected", "re_requested"].includes(decision)
-  ) {
+  if (!["accepted", "rejected", "re_requested"].includes(decision)) {
     throw createError("Invalid review decision", 400);
   }
 

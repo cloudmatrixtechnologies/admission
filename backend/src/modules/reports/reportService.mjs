@@ -40,9 +40,7 @@ const buildDateFilter = (filters = {}) => {
     dateFilter.$lte &&
     dateFilter.$gte > dateFilter.$lte
   ) {
-    throw createError(
-      "Start date cannot be after end date"
-    );
+    throw createError("Start date cannot be after end date");
   }
 
   return Object.keys(dateFilter).length
@@ -57,10 +55,7 @@ const buildMatchFilter = (filters = {}) => {
   };
 
   if (filters.assignedTelecaller) {
-    validateObjectId(
-      filters.assignedTelecaller,
-      "Telecaller ID"
-    );
+    validateObjectId(filters.assignedTelecaller, "Telecaller ID");
 
     match.assignedTelecaller = new mongoose.Types.ObjectId(
       filters.assignedTelecaller
@@ -68,10 +63,7 @@ const buildMatchFilter = (filters = {}) => {
   }
 
   if (filters.assignedAdmin) {
-    validateObjectId(
-      filters.assignedAdmin,
-      "Admin ID"
-    );
+    validateObjectId(filters.assignedAdmin, "Admin ID");
 
     match.assignedAdmin = new mongoose.Types.ObjectId(
       filters.assignedAdmin
@@ -79,11 +71,12 @@ const buildMatchFilter = (filters = {}) => {
   }
 
   if (filters.assignedAdminRole) {
-    if (
-      !["college_admin", "consultation_admin"].includes(
-        filters.assignedAdminRole
-      )
-    ) {
+    const allowedAdminRoles = [
+      "collegeAdmin",
+      "consultationAdmin",
+    ];
+
+    if (!allowedAdminRoles.includes(filters.assignedAdminRole)) {
       throw createError("Invalid admin role");
     }
 
@@ -143,7 +136,38 @@ export const getTelecallerPerformanceReport = async (
     {
       $group: {
         _id: "$assignedTelecaller",
+
         totalLeads: { $sum: 1 },
+
+        totalCalls: {
+          $sum: {
+            $cond: [
+              { $ne: ["$callStatus", "not_called"] },
+              1,
+              0,
+            ],
+          },
+        },
+
+        connectedCalls: {
+          $sum: {
+            $cond: [
+              { $eq: ["$callStatus", "connected"] },
+              1,
+              0,
+            ],
+          },
+        },
+
+        notConnectedCalls: {
+          $sum: {
+            $cond: [
+              { $eq: ["$callStatus", "not_connected"] },
+              1,
+              0,
+            ],
+          },
+        },
 
         interestedLeads: {
           $sum: {
@@ -194,6 +218,10 @@ export const getTelecallerPerformanceReport = async (
             ],
           },
         },
+
+        totalFollowUps: {
+          $sum: { $size: { $ifNull: ["$followUps", []] } },
+        },
       },
     },
     {
@@ -217,6 +245,10 @@ export const getTelecallerPerformanceReport = async (
         telecallerName: "$telecaller.fullName",
         telecallerMobile: "$telecaller.mobileNumber",
         totalLeads: 1,
+        totalCalls: 1,
+        connectedCalls: 1,
+        notConnectedCalls: 1,
+        totalFollowUps: 1,
         interestedLeads: 1,
         followUpLeads: 1,
         acceptedLeads: 1,
@@ -231,7 +263,7 @@ export const getTelecallerPerformanceReport = async (
 export const getCollegeLeadReport = async (filters = {}) => {
   const match = {
     ...buildMatchFilter(filters),
-    assignedAdminRole: "college_admin",
+    assignedAdminRole: "collegeAdmin",
   };
 
   return Lead.aggregate([
@@ -240,7 +272,6 @@ export const getCollegeLeadReport = async (filters = {}) => {
     {
       $group: {
         _id: "$interestedColleges",
-
         totalLeads: { $sum: 1 },
 
         acceptedLeads: {
@@ -313,7 +344,7 @@ export const getConsultationLeadReport = async (
 ) => {
   const match = {
     ...buildMatchFilter(filters),
-    assignedAdminRole: "consultation_admin",
+    assignedAdminRole: "consultationAdmin",
     assignedAdmin: { $ne: null },
   };
 
@@ -322,7 +353,6 @@ export const getConsultationLeadReport = async (
     {
       $group: {
         _id: "$assignedAdmin",
-
         totalLeads: { $sum: 1 },
 
         acceptedLeads: {
@@ -399,7 +429,6 @@ export const getLeadConversionReport = async (filters = {}) => {
     {
       $group: {
         _id: null,
-
         totalLeads: { $sum: 1 },
 
         acceptedLeads: {
@@ -472,4 +501,3 @@ export const getLeadConversionReport = async (filters = {}) => {
     }
   );
 };
-
