@@ -1,3 +1,4 @@
+
 import { Router } from "express";
 
 import { requireAuth } from "../auth/authMiddleware.mjs";
@@ -16,6 +17,7 @@ import {
 
 const router = Router();
 
+// Create student or parent lead.
 router.post(
   "/",
   requireAuth,
@@ -23,46 +25,51 @@ router.post(
   createLeadController
 );
 
+// View leads.
 router.get(
   "/",
   requireAuth,
   allowRoles(
-    "super_admin",
-    "manager_admin",
+    "superAdmin",
+    "managerAdmin",
     "telecaller",
-    "college_admin",
-    "consultation_admin"
+    "collegeAdmin",
+    "consultationAdmin"
   ),
   getLeadsController
 );
 
+// View individual lead.
 router.get(
   "/:leadId",
   requireAuth,
   allowRoles(
-    "super_admin",
-    "manager_admin",
+    "superAdmin",
+    "managerAdmin",
     "telecaller",
-    "college_admin",
-    "consultation_admin"
+    "collegeAdmin",
+    "consultationAdmin"
   ),
   getLeadByIdController
 );
 
+// Assign lead to telecaller.
 router.patch(
   "/:leadId/assign-telecaller",
   requireAuth,
-  allowRoles("manager_admin"),
+  allowRoles("managerAdmin"),
   assignLeadController
 );
 
+// Share lead with admin.
 router.patch(
   "/:leadId/share",
   requireAuth,
-  allowRoles("manager_admin"),
+  allowRoles("managerAdmin"),
   shareLeadController
 );
 
+// Update lead call status.
 router.patch(
   "/:leadId/call-status",
   requireAuth,
@@ -70,6 +77,7 @@ router.patch(
   updateLeadCallStatusController
 );
 
+// Add lead follow-up.
 router.post(
   "/:leadId/follow-ups",
   requireAuth,
@@ -77,10 +85,11 @@ router.post(
   addLeadFollowUpController
 );
 
+// Review lead.
 router.patch(
   "/:leadId/review",
   requireAuth,
-  allowRoles("college_admin", "consultation_admin"),
+  allowRoles("collegeAdmin", "consultationAdmin"),
   reviewLeadController
 );
 

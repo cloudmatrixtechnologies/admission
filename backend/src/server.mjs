@@ -8,7 +8,9 @@ import rateLimit from "express-rate-limit";
 import mongoose from "mongoose";
 
 import authRoutes from "./modules/auth/authRoutes.mjs";
+import superAdminRoutes from "./modules/superAdmin/superAdminRoutes.mjs";
 import studentRoutes from "./modules/students/studentRoutes.mjs";
+import reportRoutes from "./modules/reports/reportRoutes.mjs";
 import { requireTrustedOrigin } from "./middleware/requireTrustedOrigin.mjs";
 import connectDB from "./config/db.js";
 
@@ -90,7 +92,9 @@ app.get("/api/health", (req, res) => {
 });
 
 app.use("/api/auth", authRoutes);
+app.use("/api/superAdmin", superAdminRoutes);
 app.use("/api/students", studentRoutes);
+app.use("/api/reports", reportRoutes);
 
 // Handle unknown routes.
 app.use((req, res) => {

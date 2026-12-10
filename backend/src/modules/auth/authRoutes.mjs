@@ -10,9 +10,7 @@ import {
 import { resetPasswordController } from "./resetPasswordController.mjs";
 import { registerController } from "./registrationController.mjs";
 import { loginController } from "./loginController.mjs";
-import {
-  superAdminLoginController,
-} from "./superAdminLoginController.mjs";
+import { superAdminLoginController } from "./superAdminLoginController.mjs";
 import { refreshController } from "./refreshController.mjs";
 import { requireAuth } from "./authMiddleware.mjs";
 import { changePasswordController } from "./changePasswordController.mjs";
@@ -168,7 +166,7 @@ router.post(
 router.post("/register", registrationLimiter, registerController);
 router.post("/login", loginLimiter, loginController);
 router.post(
-  "/super-admin/login",
+  "/superAdmin/login",
   loginLimiter,
   superAdminLoginController
 );

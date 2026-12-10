@@ -15,39 +15,44 @@ import {
 const router = Router();
 
 const reportRoles = [
-  "super_admin",
-  "manager_admin",
+  "superAdmin",
+  "managerAdmin",
   "telecaller",
-  "college_admin",
-  "consultation_admin",
+  "collegeAdmin",
+  "consultationAdmin",
 ];
 
 router.use(requireAuth);
 
+// Lead summary report
 router.get(
   "/summary",
   allowRoles(...reportRoles),
   getLeadSummaryReportController
 );
 
+// Super Admin and Manager Admin only
 router.get(
-  "/telecaller-performance",
-  allowRoles(...reportRoles),
+  "/telecallerPerformance",
+  allowRoles("superAdmin", "managerAdmin"),
   getTelecallerPerformanceReportController
 );
 
+// College lead report
 router.get(
-  "/college-leads",
-  allowRoles("super_admin", "manager_admin", "college_admin"),
+  "/collegeLeads",
+  allowRoles("superAdmin", "managerAdmin", "collegeAdmin"),
   getCollegeLeadReportController
 );
 
+// Consultation lead report
 router.get(
-  "/consultation-leads",
-  allowRoles("super_admin", "manager_admin", "consultation_admin"),
+  "/consultationLeads",
+  allowRoles("superAdmin", "managerAdmin", "consultationAdmin"),
   getConsultationLeadReportController
 );
 
+// Lead conversion report
 router.get(
   "/conversion",
   allowRoles(...reportRoles),

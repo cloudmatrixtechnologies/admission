@@ -4,22 +4,48 @@ import Session from "./sessionModel.mjs";
 const INACTIVITY_TIMEOUT_MS = 15 * 60 * 1000;
 const ABSOLUTE_SESSION_TIMEOUT_MS = 8 * 60 * 60 * 1000;
 
+// Added for daily 3 AM IST admin session expiry.
+const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
+
+const adminRoles = [
+  "superAdmin",
+  "managerAdmin",
+  "telecaller",
+  "collegeAdmin",
+  "consultationAdmin",
+];
+
+function getNextThreeAmIst(now = new Date()) {
+  const istTime = new Date(now.getTime() + IST_OFFSET_MS);
+
+  istTime.setUTCHours(3, 0, 0, 0);
+
+  if (istTime.getTime() <= now.getTime() + IST_OFFSET_MS) {
+    istTime.setUTCDate(istTime.getUTCDate() + 1);
+  }
+
+  return new Date(istTime.getTime() - IST_OFFSET_MS);
+}
+
 // Create a new server-side session.
-export async function createSession(userId, refreshTokenHash) {
+export async function createSession(userId, refreshTokenHash, role) {
   if (!userId || !refreshTokenHash) {
     throw new Error("User ID and refresh token hash are required.");
   }
 
   const now = new Date();
 
+  // Added: Admin sessions expire at the next 3 AM IST.
+  const absoluteExpiresAt = adminRoles.includes(role)
+    ? getNextThreeAmIst(now)
+    : new Date(now.getTime() + ABSOLUTE_SESSION_TIMEOUT_MS);
+
   const session = await Session.create({
     user: userId,
     refreshTokenHash,
     lastActivityAt: now,
     lastRefreshAt: now,
-    absoluteExpiresAt: new Date(
-      now.getTime() + ABSOLUTE_SESSION_TIMEOUT_MS
-    ),
+    absoluteExpiresAt,
   });
 
   return session;
@@ -51,7 +77,7 @@ export function getSessionExpiryReason(session, now = new Date()) {
 }
 
 // Update meaningful authenticated activity.
-// Never extend the original 8-hour absolute expiry.
+// Never extend the original absolute expiry.
 
 export async function updateSessionActivity(sessionId, now = new Date()) {
   const inactivityCutoff = new Date(
@@ -76,7 +102,6 @@ export async function updateSessionActivity(sessionId, now = new Date()) {
   );
 }
 
-
 // Revoke a session immediately.
 export async function revokeSession(sessionId) {
   if (!sessionId) {
@@ -98,6 +123,7 @@ export async function revokeSession(sessionId) {
     }
   );
 }
+
 export async function revokeAllUserSessions(userId, mongoSession = null) {
   if (!userId) return null;
 
