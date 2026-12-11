@@ -1,5 +1,5 @@
 // src/App.jsx
-import { useState } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { BrowserRouter as Router, Routes, Route, useNavigate } from 'react-router-dom';
 
 // Session Context & Warning Modal
@@ -77,12 +77,33 @@ function SessionWarningOverlay() {
   );
 }
 
+function SessionRedirectBridge() {
+  const navigate = useNavigate();
+  const { isAuthenticated, sessionExpiredMessage } = useAuth();
+  const wasAuthenticatedRef = useRef(isAuthenticated);
+
+  useEffect(() => {
+    const expiredOrLoggedOut =
+      Boolean(sessionExpiredMessage) ||
+      (wasAuthenticatedRef.current && !isAuthenticated);
+
+    if (expiredOrLoggedOut) {
+      navigate('/', { replace: true });
+    }
+
+    wasAuthenticatedRef.current = isAuthenticated;
+  }, [isAuthenticated, sessionExpiredMessage, navigate]);
+
+  return null;
+}
+
 export default function App() {
   const [wishlistCount, setWishlistCount] = useState(0);
 
   return (
     <AuthProvider>
       <Router>
+        <SessionRedirectBridge />
         <SessionWarningOverlay />
         <Routes>
           {/* ======================================================== */}
