@@ -26,6 +26,27 @@ const cleanOrNull = (val) => {
   return trimmed === '' ? null : trimmed;
 };
 
+const EMPTY_EDU_FORM = {
+  id: '',
+  level: 'School (12th / HSC)',
+  educationLevel: 'school',
+  schoolClass: '12th',
+  status: 'completed',
+  institution: '',
+  boardOrUniversity: '',
+  streamOrCourse: '',
+  yearOfPassing: '',
+  totalMarksObtained: '',
+  maximumTotalMarks: '',
+  hasCurrentArrear: false,
+  currentArrearCount: '',
+  resultStructure: '',
+  subjectMarks: [],
+  semesterResults: [],
+  yearResults: [],
+  professionalPhaseResults: [],
+};
+
 const DEFAULT_PROFILE_DATA = {
   backendId: '',
   studentCode: '',
@@ -136,6 +157,13 @@ function normalizeGenderLabel(gender) {
   return null;
 }
 
+function normalizeRelationshipValue(val) {
+  if (!val) return '';
+  const lower = String(val).trim().toLowerCase();
+  if (lower === 'father' || lower === 'mother' || lower === 'guardian') return lower;
+  return '';
+}
+
 function mergeSessionIntoProfile(prevProfile, sess) {
   if (!sess || typeof sess !== 'object') return prevProfile;
 
@@ -143,12 +171,6 @@ function mergeSessionIntoProfile(prevProfile, sess) {
     ? String(sess.mobileNumber).startsWith('+') || !sess.mobileCountry
       ? String(sess.mobileNumber)
       : `${sess.mobileCountry} ${sess.mobileNumber}`
-    : null;
-
-  const formattedGuardian = sess.guardianMobile
-    ? String(sess.guardianMobile).startsWith('+') || !sess.guardianCountry
-      ? String(sess.guardianMobile)
-      : `${sess.guardianCountry} ${sess.guardianMobile}`
     : null;
 
   const prevAddr = prevProfile.personal?.currentAddress || {};
@@ -163,8 +185,7 @@ function mergeSessionIntoProfile(prevProfile, sess) {
       fullName: cleanOrNull(sess.fullName) ?? prevProfile.personal.fullName ?? null,
       email: cleanOrNull(sess.email) ?? prevProfile.personal.email ?? null,
       parentRelationship:
-        cleanOrNull(sess.parentRelationship) ??
-        cleanOrNull(formattedGuardian) ??
+        cleanOrNull(normalizeRelationshipValue(sess.parentRelationship)) ??
         prevProfile.personal.parentRelationship ??
         null,
       dateOfBirth:
@@ -189,18 +210,21 @@ function mergeSessionIntoProfile(prevProfile, sess) {
   };
 }
 
-function formatSemesterResultsSummary(semesterResults = []) {
-  if (!Array.isArray(semesterResults) || semesterResults.length === 0) return '';
-  return semesterResults
-    .map((sem) => {
-      const semNum = sem.semesterNumber ?? '';
+function formatPeriodResultsSummary(results = [], prefix, numKey, nameKey = '') {
+  if (!Array.isArray(results) || results.length === 0) return '';
+  return results
+    .map((item) => {
+      const label = nameKey && item?.[nameKey]
+        ? `${prefix} ${item?.[numKey]} (${item[nameKey]})`
+        : `${prefix} ${item?.[numKey]}`;
       const gpaParts = [];
-      if (sem.sgpa !== undefined && sem.sgpa !== null) gpaParts.push(`SGPA ${sem.sgpa}`);
-      if (sem.cgpa !== undefined && sem.cgpa !== null) gpaParts.push(`CGPA ${sem.cgpa}`);
-      if (sem.hasArrear || (Number(sem.arrearCount) || 0) > 0) {
-        gpaParts.push(`Arrears: ${sem.arrearCount || 1}`);
+      if (item?.sgpa !== undefined && item?.sgpa !== null) gpaParts.push(`SGPA ${item.sgpa}`);
+      if (item?.cgpa !== undefined && item?.cgpa !== null) gpaParts.push(`CGPA ${item.cgpa}`);
+      if (item?.percentage !== undefined && item?.percentage !== null) gpaParts.push(`${item.percentage}%`);
+      if (item?.hasArrear || (Number(item?.arrearCount) || 0) > 0) {
+        gpaParts.push(`Arrears: ${item.arrearCount || 1}`);
       }
-      return `Sem ${semNum}${gpaParts.length ? ` (${gpaParts.join(', ')})` : ''}`;
+      return `${label}${gpaParts.length ? ` (${gpaParts.join(', ')})` : ''}`;
     })
     .join(' • ');
 }
@@ -228,29 +252,60 @@ function mapStudentFromBackend(s, fallbackId = '', authUser = null, prevProfile 
       '';
     const institutionLabel =
       rec.institutionName || rec.institution || rec.schoolName || rec.collegeName || 'Institution';
-    const yearLabel = rec.yearOfPassing
-      ? String(rec.yearOfPassing)
+    const yearValue = rec.completionYear ?? rec.yearOfPassing ?? '';
+    const yearLabel = yearValue
+      ? String(yearValue)
       : rec.status
       ? String(rec.status)
       : '';
-    const semSummary = formatSemesterResultsSummary(rec.semesterResults);
+
+    const periodSummary =
+      rec.resultStructure === 'year'
+        ? formatPeriodResultsSummary(rec.yearResults, 'Year', 'yearNumber')
+        : rec.resultStructure === 'professionalPhase'
+        ? formatPeriodResultsSummary(
+            rec.professionalPhaseResults,
+            'Phase',
+            'phaseNumber',
+            'phaseName'
+          )
+        : formatPeriodResultsSummary(rec.semesterResults, 'Sem', 'semesterNumber');
+
     const totalMarksLabel =
-      rec.totalMarksObtained !== undefined && rec.maximumTotalMarks !== undefined
-        ? `${rec.totalMarksObtained}/${rec.maximumTotalMarks}`
+      rec.totalMarksObtained !== undefined &&
+      rec.totalMarksObtained !== null &&
+      rec.maximumTotalMarks !== undefined &&
+      rec.maximumTotalMarks !== null
+        ? `Total: ${rec.totalMarksObtained}/${rec.maximumTotalMarks}`
+        : '';
+
+    const arrearSummary =
+      rec.hasCurrentArrear || (Number(rec.currentArrearCount) || 0) > 0
+        ? `Current Arrears: ${rec.currentArrearCount || 1}`
         : '';
 
     return {
       id: rec.id || rec._id || `edu_be_${idx}`,
       level: levelLabel,
+      educationLevel: rec.educationLevel || levelLabel,
       schoolClass: rec.schoolClass || '',
       status: rec.status || '',
       institution: institutionLabel,
       boardOrUniversity: rec.boardOrUniversity || rec.board || rec.university || '',
       streamOrCourse: classOrCourse,
       yearOfPassing: yearLabel,
+      totalMarksObtained: rec.totalMarksObtained ?? '',
+      maximumTotalMarks: rec.maximumTotalMarks ?? '',
+      hasCurrentArrear: Boolean(rec.hasCurrentArrear),
+      currentArrearCount: rec.currentArrearCount ?? '',
       resultStructure: rec.resultStructure || '',
+      subjectMarks: Array.isArray(rec.subjectMarks) ? rec.subjectMarks : [],
       semesterResults: Array.isArray(rec.semesterResults) ? rec.semesterResults : [],
-      detailSummary: [totalMarksLabel, semSummary].filter(Boolean).join(' • '),
+      yearResults: Array.isArray(rec.yearResults) ? rec.yearResults : [],
+      professionalPhaseResults: Array.isArray(rec.professionalPhaseResults)
+        ? rec.professionalPhaseResults
+        : [],
+      detailSummary: [totalMarksLabel, arrearSummary, periodSummary].filter(Boolean).join(' • '),
     };
   });
 
@@ -258,14 +313,22 @@ function mapStudentFromBackend(s, fallbackId = '', authUser = null, prevProfile 
     mappedEducation.push({
       id: 'edu_acad_1',
       level: acad.currentEducationLevel || acad.highestQualification || 'Current Education',
+      educationLevel: acad.currentEducationLevel || '',
       schoolClass: '',
       status: '',
       institution: acad.board || 'Institution',
       boardOrUniversity: acad.board || '',
       streamOrCourse: acad.courseName || acad.streamOrGroup || '',
       yearOfPassing: acad.yearOfPassing ? String(acad.yearOfPassing) : '',
+      totalMarksObtained: '',
+      maximumTotalMarks: '',
+      hasCurrentArrear: false,
+      currentArrearCount: '',
       resultStructure: '',
+      subjectMarks: [],
       semesterResults: [],
+      yearResults: [],
+      professionalPhaseResults: [],
       detailSummary: acad.courseDuration ? `Duration: ${acad.courseDuration}` : '',
     });
   }
@@ -440,7 +503,7 @@ function mapStudentFromBackend(s, fallbackId = '', authUser = null, prevProfile 
       religion: cleanOrNull(s.religion) ?? prevProfile.personal.religion ?? null,
       caste: cleanOrNull(s.caste) ?? prevProfile.personal.caste ?? null,
       parentRelationship:
-        cleanOrNull(s.parentRelationship || s.parentGuardian) ??
+        cleanOrNull(normalizeRelationshipValue(s.parentRelationship)) ??
         prevProfile.personal.parentRelationship ??
         null,
       district: cleanOrNull(s.district) ?? prevProfile.personal.district ?? null,
@@ -503,24 +566,8 @@ export default function StudentProfilePage({ wishlistCount = 0 }) {
 
   const [applications, setApplications] = useState(() => getSavedApplications());
 
-  const [profile, setProfile] = useState(() => {
-    let parsedSession = null;
-    try {
-      const rawSession = localStorage.getItem('admizan_student_session');
-      parsedSession = rawSession ? JSON.parse(rawSession) : null;
-    } catch {
-      parsedSession = null;
-    }
-
-    const hasSessionMarker = Boolean(
-      localStorage.getItem('auth_token') ||
-        localStorage.getItem('token') ||
-        parsedSession?.isRegistered ||
-        parsedSession?.fullName ||
-        parsedSession?.mobileNumber
-    );
-
-    if (!hasSessionMarker) {
+ const [profile, setProfile] = useState(() => {
+    if (!isAuthenticated) {
       return DEFAULT_PROFILE_DATA;
     }
 
@@ -553,8 +600,13 @@ export default function StudentProfilePage({ wishlistCount = 0 }) {
       // Ignore parse error
     }
 
-    if (parsedSession) {
-      baseProfile = mergeSessionIntoProfile(baseProfile, parsedSession);
+    try {
+      const rawSession = localStorage.getItem('admizan_student_session');
+      if (rawSession) {
+        baseProfile = mergeSessionIntoProfile(baseProfile, JSON.parse(rawSession));
+      }
+    } catch {
+      // Ignore parse error
     }
 
     return baseProfile;
@@ -574,14 +626,7 @@ export default function StudentProfilePage({ wishlistCount = 0 }) {
   });
 
   const [draftPersonal, setDraftPersonal] = useState(profile.personal);
-  const [eduForm, setEduForm] = useState({
-    id: '',
-    level: 'School (12th / HSC)',
-    institution: '',
-    boardOrUniversity: '',
-    streamOrCourse: '',
-    yearOfPassing: '',
-  });
+  const [eduForm, setEduForm] = useState(EMPTY_EDU_FORM);
   const [resultForm, setResultForm] = useState({
     id: '',
     title: '',
@@ -625,26 +670,10 @@ export default function StudentProfilePage({ wishlistCount = 0 }) {
     [showToast]
   );
 
-  useEffect(() => {
+ useEffect(() => {
     if (authLoading) return;
 
-    let parsedSession = null;
-    try {
-      const rawSession = localStorage.getItem('admizan_student_session');
-      parsedSession = rawSession ? JSON.parse(rawSession) : null;
-    } catch {
-      parsedSession = null;
-    }
-
-    const hasTokenOrMarker = Boolean(
-      localStorage.getItem('auth_token') ||
-        localStorage.getItem('token') ||
-        parsedSession?.isRegistered ||
-        parsedSession?.fullName ||
-        parsedSession?.mobileNumber
-    );
-
-    if (!isAuthenticated && !hasTokenOrMarker) {
+    if (!isAuthenticated) {
       try {
         localStorage.removeItem(STORAGE_PROFILE_KEY);
         localStorage.removeItem('admizan_student_session');
@@ -707,8 +736,7 @@ export default function StudentProfilePage({ wishlistCount = 0 }) {
     return () => {
       cancelled = true;
     };
-  }, [authLoading, isAuthenticated, authUser]);
-
+  }, [authLoading, isAuthenticated, authUser]); 
   const resetAllStudentViewState = useCallback(() => {
     setSessionInfo(null);
     setApplications([]);
@@ -911,16 +939,23 @@ export default function StudentProfilePage({ wishlistCount = 0 }) {
 
     if (profile.backendId) {
       try {
+        const normalizedRel = normalizeRelationshipValue(draftPersonal.parentRelationship);
+        const body = {
+          fullName: draftPersonal.fullName?.trim(),
+          email: draftPersonal.email?.trim(),
+          dateOfBirth: draftPersonal.dateOfBirth || undefined,
+          gender: String(draftPersonal.gender || 'male').toLowerCase(),
+          community: draftPersonal.community || undefined,
+          religion: draftPersonal.religion?.trim() || undefined,
+          caste: draftPersonal.caste?.trim() || undefined,
+          motherTongue: draftPersonal.motherTongue?.trim() || undefined,
+          bloodGroup: draftPersonal.bloodGroup || undefined,
+          ...(normalizedRel ? { parentRelationship: normalizedRel } : {}),
+        };
+
         await request(`/students/${profile.backendId}`, {
           method: 'PATCH',
-          body: {
-            fullName: draftPersonal.fullName?.trim(),
-            email: draftPersonal.email?.trim(),
-            dateOfBirth: draftPersonal.dateOfBirth || undefined,
-            gender: String(draftPersonal.gender || 'male').toLowerCase(),
-            community: draftPersonal.community || undefined,
-            religion: draftPersonal.religion || undefined,
-          },
+          body,
         });
       } catch (err) {
         showToast(err?.message || 'Failed to update personal profile on server.');
@@ -969,7 +1004,23 @@ export default function StudentProfilePage({ wishlistCount = 0 }) {
       }
     }
 
-    const entry = { ...eduForm, id: savedId };
+    const totalMarksLabel =
+      eduForm.totalMarksObtained !== '' && eduForm.maximumTotalMarks !== ''
+        ? `Total: ${eduForm.totalMarksObtained}/${eduForm.maximumTotalMarks}`
+        : '';
+    const arrearLabel =
+      eduForm.hasCurrentArrear || Number(eduForm.currentArrearCount) > 0
+        ? `Current Arrears: ${eduForm.currentArrearCount || 1}`
+        : '';
+
+    const entry = {
+      ...eduForm,
+      id: savedId,
+      detailSummary: [totalMarksLabel, arrearLabel, eduForm.detailSummary]
+        .filter(Boolean)
+        .join(' • '),
+    };
+
     const existsInList = profile.educationHistory.some(
       (item) => item.id === entry.id || (isExisting && item.id === eduForm.id)
     );
@@ -984,14 +1035,7 @@ export default function StudentProfilePage({ wishlistCount = 0 }) {
       isExisting ? 'Education record updated.' : 'Education record added.'
     );
 
-    setEduForm({
-      id: '',
-      level: 'School (12th / HSC)',
-      institution: '',
-      boardOrUniversity: '',
-      streamOrCourse: '',
-      yearOfPassing: '',
-    });
+    setEduForm(EMPTY_EDU_FORM);
   };
 
   const handleDeleteEducation = async (eduId) => {
@@ -1199,6 +1243,11 @@ export default function StudentProfilePage({ wishlistCount = 0 }) {
     .slice(0, 2)
     .map((part) => part[0].toUpperCase())
     .join('');
+
+  const isSchoolSelection =
+    ['school', 'School (10th / SSLC)', 'School (12th / HSC)', 'School (10th)', 'School (12th)'].includes(
+      eduForm.level
+    ) || eduForm.educationLevel === 'school';
 
   return (
     <div className="sp-page-shell">
@@ -1730,15 +1779,19 @@ export default function StudentProfilePage({ wishlistCount = 0 }) {
                     />
                   </div>
                   <div>
-                    <label className="sp-input-label">Parent / Guardian Relationship *</label>
-                    <input
-                      type="text"
+                    <label className="sp-input-label">Parent / Guardian Relationship</label>
+                    <select
                       className="sp-input"
-                      value={draftPersonal.parentRelationship ?? ''}
+                      value={normalizeRelationshipValue(draftPersonal.parentRelationship)}
                       onChange={(e) =>
                         setDraftPersonal({ ...draftPersonal, parentRelationship: e.target.value })
                       }
-                    />
+                    >
+                      <option value="">Select</option>
+                      <option value="father">Father</option>
+                      <option value="mother">Mother</option>
+                      <option value="guardian">Guardian</option>
+                    </select>
                   </div>
                   <div>
                     <label className="sp-input-label">Date of Birth *</label>
@@ -1934,7 +1987,23 @@ export default function StudentProfilePage({ wishlistCount = 0 }) {
                       <select
                         className="sp-input"
                         value={eduForm.level ?? ''}
-                        onChange={(e) => setEduForm({ ...eduForm, level: e.target.value })}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          const nextIsSchool = [
+                            'school',
+                            'School (10th / SSLC)',
+                            'School (12th / HSC)',
+                            'School (10th)',
+                            'School (12th)',
+                          ].includes(val);
+                          setEduForm({
+                            ...eduForm,
+                            level: val,
+                            educationLevel: nextIsSchool ? 'school' : val.toLowerCase(),
+                            schoolClass: nextIsSchool ? eduForm.schoolClass || '12th' : '',
+                            resultStructure: nextIsSchool ? '' : eduForm.resultStructure || 'semester',
+                          });
+                        }}
                       >
                         <option value="School (10th / SSLC)">School (10th / SSLC)</option>
                         <option value="School (12th / HSC)">School (12th / HSC)</option>
@@ -1946,6 +2015,51 @@ export default function StudentProfilePage({ wishlistCount = 0 }) {
                         <option value="Postgraduate (PG)">Postgraduate (PG)</option>
                       </select>
                     </div>
+
+                    {isSchoolSelection ? (
+                      <div>
+                        <label className="sp-input-label">School Class *</label>
+                        <select
+                          className="sp-input"
+                          value={eduForm.schoolClass ?? ''}
+                          onChange={(e) => setEduForm({ ...eduForm, schoolClass: e.target.value })}
+                        >
+                          <option value="below9th">below9th</option>
+                          <option value="9th">9th</option>
+                          <option value="10th">10th</option>
+                          <option value="11th">11th</option>
+                          <option value="12th">12th</option>
+                        </select>
+                      </div>
+                    ) : (
+                      <div>
+                        <label className="sp-input-label">Result Structure</label>
+                        <select
+                          className="sp-input"
+                          value={eduForm.resultStructure ?? ''}
+                          onChange={(e) => setEduForm({ ...eduForm, resultStructure: e.target.value })}
+                        >
+                          <option value="">None</option>
+                          <option value="semester">semester</option>
+                          <option value="year">year</option>
+                          <option value="professionalPhase">professionalPhase</option>
+                        </select>
+                      </div>
+                    )}
+
+                    <div>
+                      <label className="sp-input-label">Status *</label>
+                      <select
+                        className="sp-input"
+                        value={eduForm.status ?? 'completed'}
+                        onChange={(e) => setEduForm({ ...eduForm, status: e.target.value })}
+                      >
+                        <option value="completed">completed</option>
+                        <option value="currentlyStudying">currentlyStudying</option>
+                        <option value="discontinued">discontinued</option>
+                      </select>
+                    </div>
+
                     <div>
                       <label className="sp-input-label">School / College Name *</label>
                       <input
@@ -1978,7 +2092,7 @@ export default function StudentProfilePage({ wishlistCount = 0 }) {
                       />
                     </div>
                     <div>
-                      <label className="sp-input-label">Year of Passing *</label>
+                      <label className="sp-input-label">Year of Passing / Completion *</label>
                       <input
                         type="text"
                         required
@@ -1989,6 +2103,51 @@ export default function StudentProfilePage({ wishlistCount = 0 }) {
                         onChange={(e) =>
                           setEduForm({ ...eduForm, yearOfPassing: e.target.value.replace(/\D/g, '') })
                         }
+                      />
+                    </div>
+                    <div>
+                      <label className="sp-input-label">Total Marks Obtained</label>
+                      <input
+                        type="number"
+                        min="0"
+                        className="sp-input"
+                        placeholder="e.g. 450"
+                        value={eduForm.totalMarksObtained ?? ''}
+                        onChange={(e) =>
+                          setEduForm({ ...eduForm, totalMarksObtained: e.target.value })
+                        }
+                      />
+                    </div>
+                    <div>
+                      <label className="sp-input-label">Maximum Total Marks</label>
+                      <input
+                        type="number"
+                        min="1"
+                        className="sp-input"
+                        placeholder="e.g. 500"
+                        value={eduForm.maximumTotalMarks ?? ''}
+                        onChange={(e) =>
+                          setEduForm({ ...eduForm, maximumTotalMarks: e.target.value })
+                        }
+                      />
+                    </div>
+                    <div>
+                      <label className="sp-input-label">Current Arrear Count</label>
+                      <input
+                        type="number"
+                        min="0"
+                        className="sp-input"
+                        placeholder="e.g. 0"
+                        value={eduForm.currentArrearCount ?? ''}
+                        onChange={(e) => {
+                          const raw = e.target.value;
+                          const count = Number(raw);
+                          setEduForm({
+                            ...eduForm,
+                            currentArrearCount: raw,
+                            hasCurrentArrear: raw !== '' && count > 0,
+                          });
+                        }}
                       />
                     </div>
                     <div style={{ display: 'flex', alignItems: 'flex-end' }}>
@@ -2008,13 +2167,24 @@ export default function StudentProfilePage({ wishlistCount = 0 }) {
                             {edu.level} — {edu.institution}
                           </div>
                           <div className="sp-doc-upload-sub">
-                            {[edu.boardOrUniversity, edu.streamOrCourse, edu.yearOfPassing, edu.detailSummary]
+                            {[
+                              edu.schoolClass ? `Class: ${edu.schoolClass}` : '',
+                              edu.status ? `Status: ${edu.status}` : '',
+                              edu.boardOrUniversity,
+                              edu.streamOrCourse,
+                              edu.yearOfPassing,
+                              edu.detailSummary,
+                            ]
                               .filter(Boolean)
                               .join(' • ')}
                           </div>
                         </div>
                         <div className="sp-doc-upload-actions">
-                          <button type="button" className="btn-sp-cancel" onClick={() => setEduForm(edu)}>
+                          <button
+                            type="button"
+                            className="btn-sp-cancel"
+                            onClick={() => setEduForm({ ...EMPTY_EDU_FORM, ...edu })}
+                          >
                             Edit
                           </button>
                           <button type="button" className="btn-sp-remove-doc" onClick={() => handleDeleteEducation(edu.id)}>
@@ -2259,7 +2429,14 @@ export default function StudentProfilePage({ wishlistCount = 0 }) {
                   profile.educationHistory.map((edu) => (
                     <p key={edu.id}>
                       • <strong>{edu.level}</strong> — {edu.institution}{' '}
-                      {[edu.boardOrUniversity, edu.streamOrCourse, edu.yearOfPassing, edu.detailSummary]
+                      {[
+                        edu.schoolClass ? `Class: ${edu.schoolClass}` : '',
+                        edu.status ? `Status: ${edu.status}` : '',
+                        edu.boardOrUniversity,
+                        edu.streamOrCourse,
+                        edu.yearOfPassing,
+                        edu.detailSummary,
+                      ]
                         .filter(Boolean)
                         .join(' • ')}
                     </p>

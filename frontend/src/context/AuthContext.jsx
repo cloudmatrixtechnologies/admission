@@ -15,7 +15,8 @@ import {
   markSessionActive,
 } from "../services/authService";
 
-const WARNING_AFTER_MS = 13 * 60 * 1000; // ~13 minutes of inactivity
+const WARNING_AFTER_MS = 13 * 60 * 1000; // 13 minutes: show warning
+const AUTO_LOGOUT_AFTER_MS = 15 * 60 * 1000; // 15 minutes: auto-logout if still inactive
 const ACTIVITY_THROTTLE_MS = 30 * 1000; // Avoid spamming /api/auth/activity
 const ACTIVITY_SYNC_KEY = "admizan_last_activity_at";
 
@@ -200,18 +201,27 @@ export function AuthProvider({ children }) {
     return () => window.removeEventListener("storage", onStorage);
   }, [isAuthenticated]);
 
-  // Trigger 13-minute inactivity warning
+  // Trigger 13-minute inactivity warning and 15-minute auto-logout
   useEffect(() => {
     if (!isAuthenticated) return;
 
     const timer = setInterval(() => {
-      if (Date.now() - lastActivityRef.current >= WARNING_AFTER_MS) {
+      const idleMs = Date.now() - lastActivityRef.current;
+
+      if (idleMs >= AUTO_LOGOUT_AFTER_MS) {
+        clearStudentStoredData();
+        logoutSession().catch(() => {});
+        clearSessionState("Your session has expired. Please log in again.");
+        return;
+      }
+
+      if (idleMs >= WARNING_AFTER_MS) {
         setShowSessionWarning(true);
       }
     }, 10 * 1000);
 
     return () => clearInterval(timer);
-  }, [isAuthenticated]);
+  }, [isAuthenticated, clearSessionState]);
 
   return (
     <AuthContext.Provider

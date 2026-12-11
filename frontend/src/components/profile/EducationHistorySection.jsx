@@ -1,6 +1,28 @@
 import React from 'react';
 import './EducationHistorySection.css';
 
+function formatPeriodList(results = [], prefix, numKey, nameKey = '') {
+  if (!Array.isArray(results) || results.length === 0) return '';
+  return results
+    .map((item) => {
+      const label = nameKey && item?.[nameKey]
+        ? `${prefix} ${item?.[numKey]} (${item[nameKey]})`
+        : `${prefix} ${item?.[numKey]}`;
+      const metrics = [];
+      if (item?.sgpa !== undefined && item?.sgpa !== null) metrics.push(`SGPA ${item.sgpa}`);
+      if (item?.cgpa !== undefined && item?.cgpa !== null) metrics.push(`CGPA ${item.cgpa}`);
+      if (item?.percentage !== undefined && item?.percentage !== null) metrics.push(`${item.percentage}%`);
+      if (item?.marksObtained !== undefined && item?.maximumMarks !== undefined) {
+        metrics.push(`${item.marksObtained}/${item.maximumMarks}`);
+      }
+      if (item?.hasArrear || (Number(item?.arrearCount) || 0) > 0) {
+        metrics.push(`Arrears: ${item.arrearCount || 1}`);
+      }
+      return metrics.length ? `${label} [${metrics.join(', ')}]` : label;
+    })
+    .join(' • ');
+}
+
 export default function EducationHistorySection({
   profile,
   isEducationComplete,
@@ -36,13 +58,40 @@ export default function EducationHistorySection({
       {educationHistory.length > 0 && (
         <div className="sp-records-list">
           {educationHistory.map((edu) => {
+            const totalPair =
+              edu.totalMarksObtained !== undefined &&
+              edu.totalMarksObtained !== null &&
+              edu.maximumTotalMarks !== undefined &&
+              edu.maximumTotalMarks !== null
+                ? `Total Marks: ${edu.totalMarksObtained}/${edu.maximumTotalMarks}`
+                : '';
+
+            const arrearLabel =
+              edu.hasCurrentArrear || (Number(edu.currentArrearCount) || 0) > 0
+                ? `Current Arrears: ${edu.currentArrearCount || 1}`
+                : '';
+
+            const periodSummary =
+              edu.resultStructure === 'year'
+                ? formatPeriodList(edu.yearResults, 'Year', 'yearNumber')
+                : edu.resultStructure === 'professionalPhase'
+                ? formatPeriodList(
+                    edu.professionalPhaseResults,
+                    'Phase',
+                    'phaseNumber',
+                    'phaseName'
+                  )
+                : formatPeriodList(edu.semesterResults, 'Sem', 'semesterNumber');
+
             const metaParts = [
               edu.schoolClass ? `Class: ${edu.schoolClass}` : '',
               edu.status ? `Status: ${edu.status}` : '',
               edu.boardOrUniversity || '',
               edu.streamOrCourse || '',
               edu.yearOfPassing ? `Year: ${edu.yearOfPassing}` : '',
-              edu.detailSummary || '',
+              totalPair,
+              arrearLabel,
+              periodSummary || edu.detailSummary || '',
               profile?.academic?.higherEducationPath
                 ? `Path: ${String(profile.academic.higherEducationPath).toUpperCase()}`
                 : '',
@@ -60,7 +109,9 @@ export default function EducationHistorySection({
                   </div>
                   <div className="sp-record-sub">{metaParts.join(' • ')}</div>
                 </div>
-                {edu.yearOfPassing && <span className="sp-record-tag">{edu.yearOfPassing}</span>}
+                {edu.yearOfPassing && (
+                  <span className="sp-record-tag">{edu.yearOfPassing}</span>
+                )}
               </div>
             );
           })}
