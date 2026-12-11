@@ -20,23 +20,39 @@ const APPS_STORAGE_KEY = 'admizan_student_applications';
 const DEFAULT_COLLEGE_THUMB =
   'https://images.unsplash.com/photo-1562774053-701939374585?auto=format&fit=crop&w=400&q=80';
 
+const cleanOrNull = (val) => {
+  if (val === undefined || val === null) return null;
+  const trimmed = String(val).trim();
+  return trimmed === '' ? null : trimmed;
+};
+
 const DEFAULT_PROFILE_DATA = {
   backendId: '',
   studentCode: '',
   accountStatus: '',
   createdAt: '',
   personal: {
-    avatarUrl: '',
-    fullName: '',
-    dateOfBirth: '',
-    gender: '',
-    mobileNumber: '',
-    email: '',
-    community: '',
-    religion: '',
-    parentRelationship: '',
-    district: '',
-    state: 'Tamil Nadu',
+    avatarUrl: null,
+    fullName: null,
+    email: null,
+    parentRelationship: null,
+    dateOfBirth: null,
+    gender: null,
+    community: null,
+    bloodGroup: null,
+    motherTongue: null,
+    religion: null,
+    caste: null,
+    mobileNumber: null,
+    district: null,
+    state: null,
+    currentAddress: {
+      addressLine1: null,
+      addressLine2: null,
+      state: null,
+      district: null,
+      pincode: null,
+    },
   },
   academic: {
     currentEducationLevel: '',
@@ -112,11 +128,12 @@ export function createCollegeApplication(college, courseName = 'General Admissio
 }
 
 function normalizeGenderLabel(gender) {
-  if (!gender) return 'Male';
-  const lower = String(gender).toLowerCase();
+  if (!gender) return null;
+  const lower = String(gender).trim().toLowerCase();
+  if (lower === 'male') return 'Male';
   if (lower === 'female') return 'Female';
   if (lower === 'other') return 'Other';
-  return 'Male';
+  return null;
 }
 
 function mergeSessionIntoProfile(prevProfile, sess) {
@@ -126,91 +143,178 @@ function mergeSessionIntoProfile(prevProfile, sess) {
     ? String(sess.mobileNumber).startsWith('+') || !sess.mobileCountry
       ? String(sess.mobileNumber)
       : `${sess.mobileCountry} ${sess.mobileNumber}`
-    : '';
+    : null;
 
   const formattedGuardian = sess.guardianMobile
     ? String(sess.guardianMobile).startsWith('+') || !sess.guardianCountry
       ? String(sess.guardianMobile)
       : `${sess.guardianCountry} ${sess.guardianMobile}`
-    : '';
+    : null;
+
+  const prevAddr = prevProfile.personal?.currentAddress || {};
+  const sessAddr = sess.currentAddress || {};
 
   return {
     ...prevProfile,
     studentCode: sess.studentIdDisplay || sess.studentCode || prevProfile.studentCode || '',
     personal: {
       ...prevProfile.personal,
-      avatarUrl: sess.avatarUrl || prevProfile.personal.avatarUrl || '',
-      fullName: sess.fullName || prevProfile.personal.fullName || '',
-      dateOfBirth: sess.dateOfBirth || sess.dob || prevProfile.personal.dateOfBirth || '',
-      gender: sess.gender ? normalizeGenderLabel(sess.gender) : prevProfile.personal.gender || 'Male',
-      mobileNumber: formattedMobile || prevProfile.personal.mobileNumber || '',
-      email: sess.email || prevProfile.personal.email || '',
-      community: sess.community || prevProfile.personal.community || '',
-      religion: sess.religion || prevProfile.personal.religion || '',
+      avatarUrl: cleanOrNull(sess.avatarUrl) ?? prevProfile.personal.avatarUrl ?? null,
+      fullName: cleanOrNull(sess.fullName) ?? prevProfile.personal.fullName ?? null,
+      email: cleanOrNull(sess.email) ?? prevProfile.personal.email ?? null,
       parentRelationship:
-        sess.parentRelationship || formattedGuardian || prevProfile.personal.parentRelationship || '',
-      district: sess.district || prevProfile.personal.district || '',
-      state: sess.state || prevProfile.personal.state || 'Tamil Nadu',
+        cleanOrNull(sess.parentRelationship) ??
+        cleanOrNull(formattedGuardian) ??
+        prevProfile.personal.parentRelationship ??
+        null,
+      dateOfBirth:
+        cleanOrNull(sess.dateOfBirth || sess.dob) ?? prevProfile.personal.dateOfBirth ?? null,
+      gender: sess.gender ? normalizeGenderLabel(sess.gender) : prevProfile.personal.gender ?? null,
+      community: cleanOrNull(sess.community) ?? prevProfile.personal.community ?? null,
+      bloodGroup: cleanOrNull(sess.bloodGroup) ?? prevProfile.personal.bloodGroup ?? null,
+      motherTongue: cleanOrNull(sess.motherTongue) ?? prevProfile.personal.motherTongue ?? null,
+      religion: cleanOrNull(sess.religion) ?? prevProfile.personal.religion ?? null,
+      caste: cleanOrNull(sess.caste) ?? prevProfile.personal.caste ?? null,
+      mobileNumber: cleanOrNull(formattedMobile) ?? prevProfile.personal.mobileNumber ?? null,
+      district: cleanOrNull(sess.district) ?? prevProfile.personal.district ?? null,
+      state: cleanOrNull(sess.state) ?? prevProfile.personal.state ?? null,
+      currentAddress: {
+        addressLine1: cleanOrNull(sessAddr.addressLine1) ?? prevAddr.addressLine1 ?? null,
+        addressLine2: cleanOrNull(sessAddr.addressLine2) ?? prevAddr.addressLine2 ?? null,
+        state: cleanOrNull(sessAddr.state ?? sess.state) ?? prevAddr.state ?? null,
+        district: cleanOrNull(sessAddr.district ?? sess.district) ?? prevAddr.district ?? null,
+        pincode: cleanOrNull(sessAddr.pincode) ?? prevAddr.pincode ?? null,
+      },
     },
   };
+}
+
+function formatSemesterResultsSummary(semesterResults = []) {
+  if (!Array.isArray(semesterResults) || semesterResults.length === 0) return '';
+  return semesterResults
+    .map((sem) => {
+      const semNum = sem.semesterNumber ?? '';
+      const gpaParts = [];
+      if (sem.sgpa !== undefined && sem.sgpa !== null) gpaParts.push(`SGPA ${sem.sgpa}`);
+      if (sem.cgpa !== undefined && sem.cgpa !== null) gpaParts.push(`CGPA ${sem.cgpa}`);
+      if (sem.hasArrear || (Number(sem.arrearCount) || 0) > 0) {
+        gpaParts.push(`Arrears: ${sem.arrearCount || 1}`);
+      }
+      return `Sem ${semNum}${gpaParts.length ? ` (${gpaParts.join(', ')})` : ''}`;
+    })
+    .join(' • ');
 }
 
 function mapStudentFromBackend(s, fallbackId = '', authUser = null, prevProfile = DEFAULT_PROFILE_DATA) {
   const acad = s.academic || s.academicDetails || {};
 
   const rawEducation =
-    Array.isArray(s.educationRecords) && s.educationRecords.length > 0
-      ? s.educationRecords
-      : Array.isArray(s.educationHistory) && s.educationHistory.length > 0
+    Array.isArray(s.educationHistory) && s.educationHistory.length > 0
       ? s.educationHistory
+      : Array.isArray(s.educationRecords) && s.educationRecords.length > 0
+      ? s.educationRecords
       : Array.isArray(acad.educationRecords)
       ? acad.educationRecords
       : [];
 
-  const mappedEducation = rawEducation.map((rec, idx) => ({
-    id: rec.id || rec._id || `edu_be_${idx}`,
-    level: rec.level || rec.educationLevel || rec.stage || 'Education Record',
-    institution: rec.institution || rec.schoolName || rec.collegeName || 'Institution',
-    boardOrUniversity: rec.boardOrUniversity || rec.board || rec.university || '',
-    streamOrCourse: rec.streamOrCourse || rec.stream || rec.courseName || '',
-    yearOfPassing: rec.yearOfPassing ? String(rec.yearOfPassing) : '',
-  }));
+  const mappedEducation = rawEducation.map((rec, idx) => {
+    const levelLabel = rec.educationLevel || rec.level || rec.stage || 'Education Record';
+    const classOrCourse =
+      rec.schoolClass ||
+      rec.courseName ||
+      rec.streamOrCourse ||
+      rec.streamOrGroup ||
+      rec.qualificationName ||
+      '';
+    const institutionLabel =
+      rec.institutionName || rec.institution || rec.schoolName || rec.collegeName || 'Institution';
+    const yearLabel = rec.yearOfPassing
+      ? String(rec.yearOfPassing)
+      : rec.status
+      ? String(rec.status)
+      : '';
+    const semSummary = formatSemesterResultsSummary(rec.semesterResults);
+    const totalMarksLabel =
+      rec.totalMarksObtained !== undefined && rec.maximumTotalMarks !== undefined
+        ? `${rec.totalMarksObtained}/${rec.maximumTotalMarks}`
+        : '';
+
+    return {
+      id: rec.id || rec._id || `edu_be_${idx}`,
+      level: levelLabel,
+      schoolClass: rec.schoolClass || '',
+      status: rec.status || '',
+      institution: institutionLabel,
+      boardOrUniversity: rec.boardOrUniversity || rec.board || rec.university || '',
+      streamOrCourse: classOrCourse,
+      yearOfPassing: yearLabel,
+      resultStructure: rec.resultStructure || '',
+      semesterResults: Array.isArray(rec.semesterResults) ? rec.semesterResults : [],
+      detailSummary: [totalMarksLabel, semSummary].filter(Boolean).join(' • '),
+    };
+  });
 
   if (mappedEducation.length === 0 && (acad.currentEducationLevel || acad.board || acad.courseName)) {
     mappedEducation.push({
       id: 'edu_acad_1',
       level: acad.currentEducationLevel || acad.highestQualification || 'Current Education',
+      schoolClass: '',
+      status: '',
       institution: acad.board || 'Institution',
       boardOrUniversity: acad.board || '',
       streamOrCourse: acad.courseName || acad.streamOrGroup || '',
       yearOfPassing: acad.yearOfPassing ? String(acad.yearOfPassing) : '',
+      resultStructure: '',
+      semesterResults: [],
+      detailSummary: acad.courseDuration ? `Duration: ${acad.courseDuration}` : '',
     });
   }
 
   const mappedResults = [];
   if (Array.isArray(acad.marksDetails) && acad.marksDetails.length > 0) {
+    const totalObtained = acad.marksDetails.reduce(
+      (acc, m) => acc + (Number(m.marksObtained ?? m.marks) || 0),
+      0
+    );
+    const totalMax = acad.marksDetails.reduce(
+      (acc, m) => acc + (Number(m.maximumMarks ?? m.maxMarks) || 0),
+      0
+    );
+    const overallPct =
+      totalMax > 0 ? `${((totalObtained / totalMax) * 100).toFixed(1)}%` : null;
+
     acad.marksDetails.forEach((m, idx) => {
+      const obtained = m.marksObtained ?? m.marks;
+      const maxMarks = m.maximumMarks ?? m.maxMarks;
       const pct =
-        m.percentage !== undefined
+        m.percentage !== undefined && m.percentage !== null
           ? `${m.percentage}%`
-          : m.cgpa !== undefined
+          : m.cgpa !== undefined && m.cgpa !== null
           ? `${m.cgpa} CGPA`
-          : 'Recorded';
+          : overallPct || 'Recorded';
       const avgPct =
-        m.percentage !== undefined
+        m.percentage !== undefined && m.percentage !== null
           ? Number(m.percentage)
-          : m.cgpa !== undefined
+          : m.cgpa !== undefined && m.cgpa !== null
           ? Number(m.cgpa) * 10
           : 0;
+      const marksPair =
+        obtained !== undefined && maxMarks !== undefined
+          ? `${obtained}/${maxMarks}`
+          : obtained !== undefined
+          ? `${obtained}`
+          : '';
       const subjectSummary = Array.isArray(m.subjects)
         ? m.subjects.map((sub) => `${sub.name}: ${sub.marks}/${sub.maxMarks}`).join(', ')
+        : totalMax > 0
+        ? `Total: ${totalObtained}/${totalMax}${overallPct ? ` (${overallPct})` : ''}`
         : '';
 
       mappedResults.push({
         id: m.id || m._id || `res_be_${idx}`,
-        title: m.examName || m.title || `Exam Record ${idx + 1}`,
+        title: m.subjectName || m.examName || m.title || `Subject ${idx + 1}`,
         linkedEducationId: '',
-        marksOrGrade: m.grade || '',
+        marksOrGrade: marksPair || m.grade || '',
         percentageOrCgpa: pct,
         numericScore: Number.isFinite(avgPct) ? avgPct : 0,
         subjectNotes: subjectSummary || m.remarks || '',
@@ -219,31 +323,46 @@ function mapStudentFromBackend(s, fallbackId = '', authUser = null, prevProfile 
   }
 
   if (Array.isArray(acad.semesterMarks) && acad.semesterMarks.length > 0) {
+    const groupedBySem = new Map();
     acad.semesterMarks.forEach((sem, idx) => {
-      const totalObtained = Array.isArray(sem.subjects)
-        ? sem.subjects.reduce((acc, sub) => acc + (Number(sub.marksObtained) || 0), 0)
-        : 0;
-      const totalMax = Array.isArray(sem.subjects)
-        ? sem.subjects.reduce((acc, sub) => acc + (Number(sub.maxMarks) || 100), 0)
-        : 0;
-      const semPct = totalMax > 0 ? ((totalObtained / totalMax) * 100).toFixed(1) : '0';
-      const subjectSummary = Array.isArray(sem.subjects)
-        ? sem.subjects.map((sub) => `${sub.subjectName}: ${sub.marksObtained}/${sub.maxMarks}`).join(', ')
-        : '';
+      const key =
+        sem.semesterLabel ||
+        (sem.semester !== undefined ? `Semester ${sem.semester}` : `Semester ${idx + 1}`);
+      if (!groupedBySem.has(key)) {
+        groupedBySem.set(key, {
+          id: sem.id || sem._id || `sem_be_${idx}`,
+          title: key,
+          items: [],
+          totalObtained: 0,
+          totalMax: 0,
+        });
+      }
+      const group = groupedBySem.get(key);
+      const obtained = Number(sem.marksObtained ?? 0) || 0;
+      const maxMarks = Number(sem.maximumMarks ?? sem.maxMarks ?? 100) || 100;
+      group.totalObtained += obtained;
+      group.totalMax += maxMarks;
+      if (sem.subjectName) {
+        group.items.push(`${sem.subjectName}: ${obtained}/${maxMarks}`);
+      }
+    });
 
+    groupedBySem.forEach((group) => {
+      const semPct =
+        group.totalMax > 0 ? `${((group.totalObtained / group.totalMax) * 100).toFixed(1)}%` : 'Recorded';
       mappedResults.push({
-        id: sem.id || sem._id || `sem_be_${idx}`,
-        title: sem.semesterLabel || `Semester ${sem.semesterNumber || idx + 1}`,
+        id: group.id,
+        title: group.title,
         linkedEducationId: '',
-        marksOrGrade: totalMax > 0 ? `${totalObtained}/${totalMax}` : '',
-        percentageOrCgpa: `${semPct}%`,
-        numericScore: parseFloat(semPct) || 0,
-        subjectNotes: subjectSummary,
+        marksOrGrade: group.totalMax > 0 ? `${group.totalObtained}/${group.totalMax}` : '',
+        percentageOrCgpa: semPct,
+        numericScore: group.totalMax > 0 ? (group.totalObtained / group.totalMax) * 100 : 0,
+        subjectNotes: group.items.join(', '),
       });
     });
   }
 
-  const dobFormatted = s.dateOfBirth ? String(s.dateOfBirth).slice(0, 10) : '';
+  const dobFormatted = s.dateOfBirth ? String(s.dateOfBirth).slice(0, 10) : null;
   const resolvedBackendId = s.id || s._id || fallbackId || prevProfile.backendId;
 
   const existingDocs = Array.isArray(prevProfile?.documents)
@@ -290,34 +409,53 @@ function mapStudentFromBackend(s, fallbackId = '', authUser = null, prevProfile 
     return doc;
   });
 
+  const prevAddr = prevProfile.personal?.currentAddress || {};
+  const backendAddr = s.currentAddress || {};
+
   return {
     ...DEFAULT_PROFILE_DATA,
     ...prevProfile,
     backendId: resolvedBackendId,
     studentCode: s.studentCode || s.studentIdDisplay || s.studentId || prevProfile.studentCode || '',
-    accountStatus: s.accountStatus || s.status || prevProfile.accountStatus || 'active',
+    accountStatus: s.accountStatus || s.status || prevProfile.accountStatus || '',
     createdAt: s.createdAt || prevProfile.createdAt || '',
     personal: {
       ...DEFAULT_PROFILE_DATA.personal,
       ...prevProfile.personal,
-      avatarUrl: s.avatarUrl || s.profileImage || prevProfile.personal.avatarUrl || '',
-      fullName: s.fullName || authUser?.fullName || prevProfile.personal.fullName || '',
-      dateOfBirth: dobFormatted || prevProfile.personal.dateOfBirth || '',
-      gender: s.gender ? normalizeGenderLabel(s.gender) : prevProfile.personal.gender || 'Male',
+      avatarUrl: cleanOrNull(s.avatarUrl || s.profileImage) ?? prevProfile.personal.avatarUrl ?? null,
+      fullName: cleanOrNull(s.fullName || authUser?.fullName) ?? prevProfile.personal.fullName ?? null,
+      dateOfBirth: cleanOrNull(dobFormatted) ?? prevProfile.personal.dateOfBirth ?? null,
+      gender: s.gender ? normalizeGenderLabel(s.gender) : prevProfile.personal.gender ?? null,
       mobileNumber:
-        s.mobileNumber ||
-        s.studentMobileNumber ||
-        s.studentMobile ||
-        authUser?.mobileNumber ||
-        prevProfile.personal.mobileNumber ||
-        '',
-      email: s.email || authUser?.email || prevProfile.personal.email || '',
-      community: s.community || s.casteCommunity || prevProfile.personal.community || '',
-      religion: s.religion || prevProfile.personal.religion || '',
+        cleanOrNull(
+          s.mobileNumber ||
+            s.studentMobileNumber ||
+            s.studentMobile ||
+            authUser?.mobileNumber
+        ) ?? prevProfile.personal.mobileNumber ?? null,
+      email: cleanOrNull(s.email || authUser?.email) ?? prevProfile.personal.email ?? null,
+      community: cleanOrNull(s.community || s.casteCommunity) ?? prevProfile.personal.community ?? null,
+      bloodGroup: cleanOrNull(s.bloodGroup) ?? prevProfile.personal.bloodGroup ?? null,
+      motherTongue: cleanOrNull(s.motherTongue) ?? prevProfile.personal.motherTongue ?? null,
+      religion: cleanOrNull(s.religion) ?? prevProfile.personal.religion ?? null,
+      caste: cleanOrNull(s.caste) ?? prevProfile.personal.caste ?? null,
       parentRelationship:
-        s.parentRelationship || s.parentGuardian || prevProfile.personal.parentRelationship || '',
-      district: s.district || prevProfile.personal.district || '',
-      state: s.state || prevProfile.personal.state || 'Tamil Nadu',
+        cleanOrNull(s.parentRelationship || s.parentGuardian) ??
+        prevProfile.personal.parentRelationship ??
+        null,
+      district: cleanOrNull(s.district) ?? prevProfile.personal.district ?? null,
+      state: cleanOrNull(s.state) ?? prevProfile.personal.state ?? null,
+      currentAddress: {
+        addressLine1:
+          cleanOrNull(backendAddr.addressLine1) ?? prevAddr.addressLine1 ?? null,
+        addressLine2:
+          cleanOrNull(backendAddr.addressLine2) ?? prevAddr.addressLine2 ?? null,
+        state:
+          cleanOrNull(backendAddr.state ?? s.state) ?? prevAddr.state ?? null,
+        district:
+          cleanOrNull(backendAddr.district ?? s.district) ?? prevAddr.district ?? null,
+        pincode: cleanOrNull(backendAddr.pincode) ?? prevAddr.pincode ?? null,
+      },
     },
     academic: {
       ...DEFAULT_PROFILE_DATA.academic,
@@ -332,9 +470,9 @@ function mapStudentFromBackend(s, fallbackId = '', authUser = null, prevProfile 
 }
 
 function formatDisplayDate(dateStr) {
-  if (!dateStr) return 'Not Provided';
+  if (!dateStr) return '';
   const d = new Date(dateStr);
-  if (Number.isNaN(d.getTime())) return dateStr;
+  if (Number.isNaN(d.getTime())) return String(dateStr);
   return d.toLocaleDateString('en-GB', {
     day: '2-digit',
     month: 'short',
@@ -366,6 +504,26 @@ export default function StudentProfilePage({ wishlistCount = 0 }) {
   const [applications, setApplications] = useState(() => getSavedApplications());
 
   const [profile, setProfile] = useState(() => {
+    let parsedSession = null;
+    try {
+      const rawSession = localStorage.getItem('admizan_student_session');
+      parsedSession = rawSession ? JSON.parse(rawSession) : null;
+    } catch {
+      parsedSession = null;
+    }
+
+    const hasSessionMarker = Boolean(
+      localStorage.getItem('auth_token') ||
+        localStorage.getItem('token') ||
+        parsedSession?.isRegistered ||
+        parsedSession?.fullName ||
+        parsedSession?.mobileNumber
+    );
+
+    if (!hasSessionMarker) {
+      return DEFAULT_PROFILE_DATA;
+    }
+
     let baseProfile = DEFAULT_PROFILE_DATA;
     try {
       const saved = localStorage.getItem(STORAGE_PROFILE_KEY);
@@ -374,7 +532,14 @@ export default function StudentProfilePage({ wishlistCount = 0 }) {
         baseProfile = {
           ...DEFAULT_PROFILE_DATA,
           ...parsed,
-          personal: { ...DEFAULT_PROFILE_DATA.personal, ...(parsed.personal || {}) },
+          personal: {
+            ...DEFAULT_PROFILE_DATA.personal,
+            ...(parsed.personal || {}),
+            currentAddress: {
+              ...DEFAULT_PROFILE_DATA.personal.currentAddress,
+              ...(parsed.personal?.currentAddress || {}),
+            },
+          },
           academic: { ...DEFAULT_PROFILE_DATA.academic, ...(parsed.academic || {}) },
           educationHistory: Array.isArray(parsed.educationHistory) ? parsed.educationHistory : [],
           academicResults: Array.isArray(parsed.academicResults) ? parsed.academicResults : [],
@@ -388,14 +553,8 @@ export default function StudentProfilePage({ wishlistCount = 0 }) {
       // Ignore parse error
     }
 
-    try {
-      const raw = localStorage.getItem('admizan_student_session');
-      if (raw) {
-        const sess = JSON.parse(raw);
-        baseProfile = mergeSessionIntoProfile(baseProfile, sess);
-      }
-    } catch {
-      // Ignore parse error
+    if (parsedSession) {
+      baseProfile = mergeSessionIntoProfile(baseProfile, parsedSession);
     }
 
     return baseProfile;
@@ -469,14 +628,34 @@ export default function StudentProfilePage({ wishlistCount = 0 }) {
   useEffect(() => {
     if (authLoading) return;
 
-    const hasSession =
-      isAuthenticated ||
-      Boolean(
-        localStorage.getItem('auth_token') ||
-          localStorage.getItem('token') ||
-          localStorage.getItem('admizan_student_session')
-      );
-    if (!hasSession) return;
+    let parsedSession = null;
+    try {
+      const rawSession = localStorage.getItem('admizan_student_session');
+      parsedSession = rawSession ? JSON.parse(rawSession) : null;
+    } catch {
+      parsedSession = null;
+    }
+
+    const hasTokenOrMarker = Boolean(
+      localStorage.getItem('auth_token') ||
+        localStorage.getItem('token') ||
+        parsedSession?.isRegistered ||
+        parsedSession?.fullName ||
+        parsedSession?.mobileNumber
+    );
+
+    if (!isAuthenticated && !hasTokenOrMarker) {
+      try {
+        localStorage.removeItem(STORAGE_PROFILE_KEY);
+        localStorage.removeItem('admizan_student_session');
+      } catch {
+        // Ignore storage error
+      }
+      setSessionInfo(null);
+      setProfile(DEFAULT_PROFILE_DATA);
+      setDraftPersonal(DEFAULT_PROFILE_DATA.personal);
+      return;
+    }
 
     let cancelled = false;
 
@@ -705,7 +884,14 @@ export default function StudentProfilePage({ wishlistCount = 0 }) {
   const handleOpenEdit = (sectionKey = 'personal') => {
     recordMeaningfulActivity?.();
     if (sectionKey === 'personal') {
-      setDraftPersonal({ ...DEFAULT_PROFILE_DATA.personal, ...profile.personal });
+      setDraftPersonal({
+        ...DEFAULT_PROFILE_DATA.personal,
+        ...profile.personal,
+        currentAddress: {
+          ...DEFAULT_PROFILE_DATA.personal.currentAddress,
+          ...(profile.personal?.currentAddress || {}),
+        },
+      });
     }
     setActiveEditSection(sectionKey);
   };
@@ -989,7 +1175,7 @@ export default function StudentProfilePage({ wishlistCount = 0 }) {
     persistLocalProfile(
       {
         ...profile,
-        personal: { ...profile.personal, avatarUrl: '' },
+        personal: { ...profile.personal, avatarUrl: null },
       },
       'Profile photo removed.'
     );
@@ -1005,7 +1191,7 @@ export default function StudentProfilePage({ wishlistCount = 0 }) {
     profile.personal.fullName?.trim() ||
     sessionInfo?.fullName?.trim() ||
     authUser?.fullName?.trim() ||
-    'Student User';
+    'Student';
 
   const initials = displayName
     .split(' ')
@@ -1186,9 +1372,7 @@ export default function StudentProfilePage({ wishlistCount = 0 }) {
               )}
             </section>
           ) : (
-            /* ==================== MY PROFILE VIEW (4 SECTIONS) ==================== */
             <>
-              {/* Profile Completion Card + 4-Step Tracker */}
               <section className="sp-completion-card">
                 <div className="sp-completion-top">
                   <div className="sp-ring-and-copy">
@@ -1391,8 +1575,8 @@ export default function StudentProfilePage({ wishlistCount = 0 }) {
               <div className="sp-app-modal-meta">
                 <div>
                   <strong>Location:</strong>{' '}
-                  {[viewingApp.city, viewingApp.state].filter(Boolean).join(', ') || 'Not Specified'} |{' '}
-                  <strong>Annual Fee:</strong> {viewingApp.annualFee || 'Contact College'}
+                  {[viewingApp.city, viewingApp.state].filter(Boolean).join(', ') || ''} |{' '}
+                  <strong>Annual Fee:</strong> {viewingApp.annualFee || ''}
                 </div>
                 <div>
                   <strong>Applicant:</strong> {displayName}
@@ -1405,7 +1589,7 @@ export default function StudentProfilePage({ wishlistCount = 0 }) {
                   <input
                     type="text"
                     className="sp-input"
-                    value={appEditForm.collegeName}
+                    value={appEditForm.collegeName ?? ''}
                     onChange={(e) => setAppEditForm({ ...appEditForm, collegeName: e.target.value })}
                   />
                 </div>
@@ -1414,7 +1598,7 @@ export default function StudentProfilePage({ wishlistCount = 0 }) {
                   <input
                     type="text"
                     className="sp-input"
-                    value={appEditForm.courseName}
+                    value={appEditForm.courseName ?? ''}
                     onChange={(e) => setAppEditForm({ ...appEditForm, courseName: e.target.value })}
                   />
                 </div>
@@ -1422,7 +1606,7 @@ export default function StudentProfilePage({ wishlistCount = 0 }) {
                   <label className="sp-input-label">Status</label>
                   <select
                     className="sp-input"
-                    value={appEditForm.status}
+                    value={appEditForm.status ?? 'Under Review'}
                     onChange={(e) => setAppEditForm({ ...appEditForm, status: e.target.value })}
                   >
                     <option value="Under Review">Under Review</option>
@@ -1438,7 +1622,7 @@ export default function StudentProfilePage({ wishlistCount = 0 }) {
                     type="text"
                     className="sp-input"
                     disabled
-                    value={viewingApp.appliedDate || viewingApp.appliedAt || 'Recently'}
+                    value={viewingApp.appliedDate || viewingApp.appliedAt || ''}
                   />
                 </div>
               </div>
@@ -1448,7 +1632,7 @@ export default function StudentProfilePage({ wishlistCount = 0 }) {
                 <input
                   type="text"
                   className="sp-input"
-                  value={appEditForm.statusNote}
+                  value={appEditForm.statusNote ?? ''}
                   onChange={(e) => setAppEditForm({ ...appEditForm, statusNote: e.target.value })}
                   placeholder="Application status remark..."
                 />
@@ -1530,8 +1714,30 @@ export default function StudentProfilePage({ wishlistCount = 0 }) {
                       type="text"
                       required
                       className="sp-input"
-                      value={draftPersonal.fullName}
+                      value={draftPersonal.fullName ?? ''}
                       onChange={(e) => setDraftPersonal({ ...draftPersonal, fullName: e.target.value })}
+                    />
+                  </div>
+                  <div>
+                    <label className="sp-input-label">Email Address *</label>
+                    <input
+                      type="email"
+                      required
+                      className="sp-input"
+                      placeholder="student@example.com"
+                      value={draftPersonal.email ?? ''}
+                      onChange={(e) => setDraftPersonal({ ...draftPersonal, email: e.target.value })}
+                    />
+                  </div>
+                  <div>
+                    <label className="sp-input-label">Parent / Guardian Relationship *</label>
+                    <input
+                      type="text"
+                      className="sp-input"
+                      value={draftPersonal.parentRelationship ?? ''}
+                      onChange={(e) =>
+                        setDraftPersonal({ ...draftPersonal, parentRelationship: e.target.value })
+                      }
                     />
                   </div>
                   <div>
@@ -1540,7 +1746,7 @@ export default function StudentProfilePage({ wishlistCount = 0 }) {
                       type="date"
                       required
                       className="sp-input"
-                      value={draftPersonal.dateOfBirth}
+                      value={draftPersonal.dateOfBirth ?? ''}
                       onChange={(e) => setDraftPersonal({ ...draftPersonal, dateOfBirth: e.target.value })}
                     />
                   </div>
@@ -1548,69 +1754,162 @@ export default function StudentProfilePage({ wishlistCount = 0 }) {
                     <label className="sp-input-label">Gender *</label>
                     <select
                       className="sp-input"
-                      value={draftPersonal.gender}
+                      value={draftPersonal.gender ?? ''}
                       onChange={(e) => setDraftPersonal({ ...draftPersonal, gender: e.target.value })}
                     >
+                      <option value="">Select</option>
                       <option value="Male">Male</option>
                       <option value="Female">Female</option>
                       <option value="Other">Other</option>
                     </select>
                   </div>
                   <div>
-                    <label className="sp-input-label">Mobile Number *</label>
-                    <input
-                      type="tel"
-                      required
-                      className="sp-input"
-                      placeholder="+91 9876543210"
-                      value={draftPersonal.mobileNumber}
-                      onChange={(e) => setDraftPersonal({ ...draftPersonal, mobileNumber: e.target.value })}
-                    />
-                  </div>
-                  <div>
-                    <label className="sp-input-label">Email ID *</label>
-                    <input
-                      type="email"
-                      required
-                      className="sp-input"
-                      placeholder="student@example.com"
-                      value={draftPersonal.email}
-                      onChange={(e) => setDraftPersonal({ ...draftPersonal, email: e.target.value })}
-                    />
-                  </div>
-                  <div>
                     <label className="sp-input-label">Community</label>
                     <select
                       className="sp-input"
-                      value={draftPersonal.community}
+                      value={draftPersonal.community ?? ''}
                       onChange={(e) => setDraftPersonal({ ...draftPersonal, community: e.target.value })}
                     >
                       <option value="">Select</option>
                       <option value="OC">OC</option>
                       <option value="BC">BC</option>
+                      <option value="BCM">BCM</option>
                       <option value="MBC">MBC</option>
                       <option value="SC">SC</option>
-                      <option value="ST">ST</option>
-                      <option value="BCM">BCM</option>
                       <option value="SCA">SCA</option>
+                      <option value="ST">ST</option>
                     </select>
+                  </div>
+                  <div>
+                    <label className="sp-input-label">Blood Group</label>
+                    <select
+                      className="sp-input"
+                      value={draftPersonal.bloodGroup ?? ''}
+                      onChange={(e) => setDraftPersonal({ ...draftPersonal, bloodGroup: e.target.value })}
+                    >
+                      <option value="">Select</option>
+                      <option value="A+">A+</option>
+                      <option value="A-">A-</option>
+                      <option value="B+">B+</option>
+                      <option value="B-">B-</option>
+                      <option value="O+">O+</option>
+                      <option value="O-">O-</option>
+                      <option value="AB+">AB+</option>
+                      <option value="AB-">AB-</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="sp-input-label">Mother Tongue</label>
+                    <input
+                      type="text"
+                      className="sp-input"
+                      value={draftPersonal.motherTongue ?? ''}
+                      onChange={(e) => setDraftPersonal({ ...draftPersonal, motherTongue: e.target.value })}
+                    />
                   </div>
                   <div>
                     <label className="sp-input-label">Religion</label>
                     <input
                       type="text"
                       className="sp-input"
-                      value={draftPersonal.religion}
+                      value={draftPersonal.religion ?? ''}
                       onChange={(e) => setDraftPersonal({ ...draftPersonal, religion: e.target.value })}
                     />
                   </div>
                   <div>
-                    <label className="sp-input-label">Parent / Guardian</label>
+                    <label className="sp-input-label">Caste</label>
                     <input
                       type="text"
                       className="sp-input"
-                      value={draftPersonal.parentRelationship}
-                      onChange={(e) => setDraftPersonal({ ...draftPersonal, parentRelationship: e.target.value })}
+                      value={draftPersonal.caste ?? ''}
+                      onChange={(e) => setDraftPersonal({ ...draftPersonal, caste: e.target.value })}
+                    />
+                  </div>
+                  <div>
+                    <label className="sp-input-label">Current Address Line 1</label>
+                    <input
+                      type="text"
+                      className="sp-input"
+                      value={draftPersonal.currentAddress?.addressLine1 ?? ''}
+                      onChange={(e) =>
+                        setDraftPersonal({
+                          ...draftPersonal,
+                          currentAddress: {
+                            ...(draftPersonal.currentAddress || {}),
+                            addressLine1: e.target.value,
+                          },
+                        })
+                      }
+                    />
+                  </div>
+                  <div>
+                    <label className="sp-input-label">Address Line 2 (Locality)</label>
+                    <input
+                      type="text"
+                      className="sp-input"
+                      value={draftPersonal.currentAddress?.addressLine2 ?? ''}
+                      onChange={(e) =>
+                        setDraftPersonal({
+                          ...draftPersonal,
+                          currentAddress: {
+                            ...(draftPersonal.currentAddress || {}),
+                            addressLine2: e.target.value,
+                          },
+                        })
+                      }
+                    />
+                  </div>
+                  <div>
+                    <label className="sp-input-label">State</label>
+                    <input
+                      type="text"
+                      className="sp-input"
+                      value={draftPersonal.currentAddress?.state ?? draftPersonal.state ?? ''}
+                      onChange={(e) =>
+                        setDraftPersonal({
+                          ...draftPersonal,
+                          state: e.target.value,
+                          currentAddress: {
+                            ...(draftPersonal.currentAddress || {}),
+                            state: e.target.value,
+                          },
+                        })
+                      }
+                    />
+                  </div>
+                  <div>
+                    <label className="sp-input-label">District</label>
+                    <input
+                      type="text"
+                      className="sp-input"
+                      value={draftPersonal.currentAddress?.district ?? draftPersonal.district ?? ''}
+                      onChange={(e) =>
+                        setDraftPersonal({
+                          ...draftPersonal,
+                          district: e.target.value,
+                          currentAddress: {
+                            ...(draftPersonal.currentAddress || {}),
+                            district: e.target.value,
+                          },
+                        })
+                      }
+                    />
+                  </div>
+                  <div>
+                    <label className="sp-input-label">Pincode</label>
+                    <input
+                      type="text"
+                      className="sp-input"
+                      value={draftPersonal.currentAddress?.pincode ?? ''}
+                      onChange={(e) =>
+                        setDraftPersonal({
+                          ...draftPersonal,
+                          currentAddress: {
+                            ...(draftPersonal.currentAddress || {}),
+                            pincode: e.target.value,
+                          },
+                        })
+                      }
                     />
                   </div>
                 </div>
@@ -1634,12 +1933,14 @@ export default function StudentProfilePage({ wishlistCount = 0 }) {
                       <label className="sp-input-label">Education Level *</label>
                       <select
                         className="sp-input"
-                        value={eduForm.level}
+                        value={eduForm.level ?? ''}
                         onChange={(e) => setEduForm({ ...eduForm, level: e.target.value })}
                       >
                         <option value="School (10th / SSLC)">School (10th / SSLC)</option>
                         <option value="School (12th / HSC)">School (12th / HSC)</option>
+                        <option value="school">school</option>
                         <option value="Diploma">Diploma</option>
+                        <option value="diploma">diploma</option>
                         <option value="ITI">ITI</option>
                         <option value="Undergraduate (UG)">Undergraduate (UG)</option>
                         <option value="Postgraduate (PG)">Postgraduate (PG)</option>
@@ -1652,7 +1953,7 @@ export default function StudentProfilePage({ wishlistCount = 0 }) {
                         required
                         className="sp-input"
                         placeholder="e.g. Govt Higher Secondary School"
-                        value={eduForm.institution}
+                        value={eduForm.institution ?? ''}
                         onChange={(e) => setEduForm({ ...eduForm, institution: e.target.value })}
                       />
                     </div>
@@ -1661,8 +1962,8 @@ export default function StudentProfilePage({ wishlistCount = 0 }) {
                       <input
                         type="text"
                         className="sp-input"
-                        placeholder="e.g. State Board / Anna University"
-                        value={eduForm.boardOrUniversity}
+                        placeholder="e.g. State Board / CBSE / Anna University"
+                        value={eduForm.boardOrUniversity ?? ''}
                         onChange={(e) => setEduForm({ ...eduForm, boardOrUniversity: e.target.value })}
                       />
                     </div>
@@ -1671,8 +1972,8 @@ export default function StudentProfilePage({ wishlistCount = 0 }) {
                       <input
                         type="text"
                         className="sp-input"
-                        placeholder="e.g. Bio-Maths / Mechanical / B.E. CSE"
-                        value={eduForm.streamOrCourse}
+                        placeholder="e.g. Computer Engineering / Mechanical"
+                        value={eduForm.streamOrCourse ?? ''}
                         onChange={(e) => setEduForm({ ...eduForm, streamOrCourse: e.target.value })}
                       />
                     </div>
@@ -1684,7 +1985,7 @@ export default function StudentProfilePage({ wishlistCount = 0 }) {
                         maxLength={4}
                         className="sp-input"
                         placeholder="e.g. 2025"
-                        value={eduForm.yearOfPassing}
+                        value={eduForm.yearOfPassing ?? ''}
                         onChange={(e) =>
                           setEduForm({ ...eduForm, yearOfPassing: e.target.value.replace(/\D/g, '') })
                         }
@@ -1707,7 +2008,9 @@ export default function StudentProfilePage({ wishlistCount = 0 }) {
                             {edu.level} — {edu.institution}
                           </div>
                           <div className="sp-doc-upload-sub">
-                            {edu.boardOrUniversity} • {edu.streamOrCourse} • Passed {edu.yearOfPassing}
+                            {[edu.boardOrUniversity, edu.streamOrCourse, edu.yearOfPassing, edu.detailSummary]
+                              .filter(Boolean)
+                              .join(' • ')}
                           </div>
                         </div>
                         <div className="sp-doc-upload-actions">
@@ -1736,13 +2039,13 @@ export default function StudentProfilePage({ wishlistCount = 0 }) {
                 <form onSubmit={handleAddOrUpdateResult} className="sp-sub-form-box">
                   <div className="sp-form-grid-2">
                     <div>
-                      <label className="sp-input-label">Exam / Semester Title *</label>
+                      <label className="sp-input-label">Exam / Subject / Semester Title *</label>
                       <input
                         type="text"
                         required
                         className="sp-input"
-                        placeholder="e.g. 12th Board Exam or Semester 4"
-                        value={resultForm.title}
+                        placeholder="e.g. Mathematics or Semester 1"
+                        value={resultForm.title ?? ''}
                         onChange={(e) => setResultForm({ ...resultForm, title: e.target.value })}
                       />
                     </div>
@@ -1750,7 +2053,7 @@ export default function StudentProfilePage({ wishlistCount = 0 }) {
                       <label className="sp-input-label">Link to Education Record</label>
                       <select
                         className="sp-input"
-                        value={resultForm.linkedEducationId}
+                        value={resultForm.linkedEducationId ?? ''}
                         onChange={(e) => setResultForm({ ...resultForm, linkedEducationId: e.target.value })}
                       >
                         <option value="">Select Education Record (Optional)</option>
@@ -1762,12 +2065,12 @@ export default function StudentProfilePage({ wishlistCount = 0 }) {
                       </select>
                     </div>
                     <div>
-                      <label className="sp-input-label">Total Marks / Grade</label>
+                      <label className="sp-input-label">Marks Obtained / Total Marks</label>
                       <input
                         type="text"
                         className="sp-input"
-                        placeholder="e.g. 520 / 600 or Grade A+"
-                        value={resultForm.marksOrGrade}
+                        placeholder="e.g. 90 / 100 or Grade A+"
+                        value={resultForm.marksOrGrade ?? ''}
                         onChange={(e) => setResultForm({ ...resultForm, marksOrGrade: e.target.value })}
                       />
                     </div>
@@ -1777,18 +2080,18 @@ export default function StudentProfilePage({ wishlistCount = 0 }) {
                         type="text"
                         required
                         className="sp-input"
-                        placeholder="e.g. 86.6% or 8.9 CGPA"
-                        value={resultForm.percentageOrCgpa}
+                        placeholder="e.g. 90% or 8.35 CGPA"
+                        value={resultForm.percentageOrCgpa ?? ''}
                         onChange={(e) => setResultForm({ ...resultForm, percentageOrCgpa: e.target.value })}
                       />
                     </div>
                     <div style={{ gridColumn: '1 / -1' }}>
-                      <label className="sp-input-label">Subject Marks / Notes</label>
+                      <label className="sp-input-label">Subject Marks / Totals / Notes</label>
                       <input
                         type="text"
                         className="sp-input"
-                        placeholder="e.g. Maths: 95, Physics: 88, Chemistry: 84"
-                        value={resultForm.subjectNotes}
+                        placeholder="e.g. Total: 263/300 • Semester 1 subjects"
+                        value={resultForm.subjectNotes ?? ''}
                         onChange={(e) => setResultForm({ ...resultForm, subjectNotes: e.target.value })}
                       />
                     </div>
@@ -1809,7 +2112,7 @@ export default function StudentProfilePage({ wishlistCount = 0 }) {
                             {res.title} ({res.percentageOrCgpa})
                           </div>
                           <div className="sp-doc-upload-sub">
-                            {res.marksOrGrade || '—'} {res.subjectNotes ? `• ${res.subjectNotes}` : ''}
+                            {[res.marksOrGrade, res.subjectNotes].filter(Boolean).join(' • ')}
                           </div>
                         </div>
                         <div className="sp-doc-upload-actions">
@@ -1849,7 +2152,7 @@ export default function StudentProfilePage({ wishlistCount = 0 }) {
                           </div>
                           <select
                             className="sp-input sp-doc-link-select"
-                            value={doc.linkedEducationId || ''}
+                            value={doc.linkedEducationId ?? ''}
                             onChange={(e) => handleDocumentLinkChange(doc.id, e.target.value)}
                           >
                             <option value="">Link to Education Record (Optional)</option>
@@ -1887,7 +2190,7 @@ export default function StudentProfilePage({ wishlistCount = 0 }) {
                     type="text"
                     className="sp-input"
                     placeholder="Add another certificate (e.g. Diploma Provisional, Transfer Certificate)"
-                    value={newDocLabel}
+                    value={newDocLabel ?? ''}
                     onChange={(e) => setNewDocLabel(e.target.value)}
                   />
                   <button type="submit" className="btn-sp-cancel">
@@ -1931,23 +2234,34 @@ export default function StudentProfilePage({ wishlistCount = 0 }) {
             <div className="sp-preview-body">
               <div className="sp-preview-block">
                 <h4>1. Personal Profile</h4>
-                <p><strong>Name:</strong> {profile.personal.fullName || 'Not Provided'}</p>
+                <p><strong>Name:</strong> {profile.personal.fullName ?? ''}</p>
+                <p><strong>Email:</strong> {profile.personal.email ?? ''}</p>
+                <p><strong>Parent / Guardian Relationship:</strong> {profile.personal.parentRelationship ?? ''}</p>
                 <p><strong>DOB:</strong> {formatDisplayDate(profile.personal.dateOfBirth)}</p>
-                <p><strong>Gender:</strong> {profile.personal.gender || 'Not Provided'}</p>
-                <p><strong>Mobile:</strong> {profile.personal.mobileNumber || 'Not Provided'}</p>
-                <p><strong>Email:</strong> {profile.personal.email || 'Not Provided'}</p>
-                <p><strong>Community:</strong> {profile.personal.community || 'Not Provided'}</p>
-                <p><strong>Religion:</strong> {profile.personal.religion || 'Not Provided'}</p>
+                <p><strong>Gender:</strong> {profile.personal.gender ?? ''}</p>
+                <p><strong>Community:</strong> {profile.personal.community ?? ''}</p>
+                <p><strong>Blood Group:</strong> {profile.personal.bloodGroup ?? ''}</p>
+                <p><strong>Mother Tongue:</strong> {profile.personal.motherTongue ?? ''}</p>
+                <p><strong>Religion:</strong> {profile.personal.religion ?? ''}</p>
+                <p><strong>Caste:</strong> {profile.personal.caste ?? ''}</p>
+                <p><strong>Current Address Line 1:</strong> {profile.personal.currentAddress?.addressLine1 ?? ''}</p>
+                <p><strong>Address Line 2 (Locality):</strong> {profile.personal.currentAddress?.addressLine2 ?? ''}</p>
+                <p><strong>State:</strong> {profile.personal.currentAddress?.state ?? profile.personal.state ?? ''}</p>
+                <p><strong>District:</strong> {profile.personal.currentAddress?.district ?? profile.personal.district ?? ''}</p>
+                <p><strong>Pincode:</strong> {profile.personal.currentAddress?.pincode ?? ''}</p>
               </div>
 
               <div className="sp-preview-block">
                 <h4>2. Education History ({profile.educationHistory.length})</h4>
                 {profile.educationHistory.length === 0 ? (
-                  <p className="sp-muted-text">No education records added.</p>
+                  <p className="sp-muted-text" />
                 ) : (
                   profile.educationHistory.map((edu) => (
                     <p key={edu.id}>
-                      • <strong>{edu.level}</strong> — {edu.institution} ({edu.yearOfPassing})
+                      • <strong>{edu.level}</strong> — {edu.institution}{' '}
+                      {[edu.boardOrUniversity, edu.streamOrCourse, edu.yearOfPassing, edu.detailSummary]
+                        .filter(Boolean)
+                        .join(' • ')}
                     </p>
                   ))
                 )}
@@ -1956,12 +2270,13 @@ export default function StudentProfilePage({ wishlistCount = 0 }) {
               <div className="sp-preview-block">
                 <h4>3. Academic Results ({profile.academicResults.length})</h4>
                 {profile.academicResults.length === 0 ? (
-                  <p className="sp-muted-text">No academic results added.</p>
+                  <p className="sp-muted-text" />
                 ) : (
                   profile.academicResults.map((res) => (
                     <p key={res.id}>
                       • <strong>{res.title}:</strong> {res.percentageOrCgpa}{' '}
-                      {res.marksOrGrade ? `(${res.marksOrGrade})` : ''}
+                      {res.marksOrGrade ? `(${res.marksOrGrade})` : ''}{' '}
+                      {res.subjectNotes ? `— ${res.subjectNotes}` : ''}
                     </p>
                   ))
                 )}

@@ -408,22 +408,13 @@ export default function WishlistAuthModal({
           {infoMsg && <div className="wl-alert wl-alert-info">{infoMsg}</div>}
 
           <div className="wl-brand-header">
-            <div className="wl-brand-logo-wrap">
-              <img
-                src="/brand_logo.png"
-                alt="ADMIZAN"
-                className="wl-brand-logo"
-              />
-            </div>
-            <div className="auth-brand-header">
   <img
-    src="/brand name.png"
+    src="/brand_icon.png"
     alt="ADMIZAN - Your Future Your Choice"
-    className="auth-brand-logo-img"
+    className="wl-brand-logo"
   />
+  <h2>Registration</h2>
 </div>
-<h2>Registration</h2>
-          </div>
 
           {step === 1 ? (
             /* ==================== STEP 1: STUDENT MOBILE & OTP ==================== */

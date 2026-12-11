@@ -1,6 +1,12 @@
 import React from 'react';
 import './PersonalProfileSection.css';
 
+const emptyIfBlank = (val) => {
+  if (val === null || val === undefined) return '';
+  const str = String(val).trim();
+  return str === '' ? '' : String(val);
+};
+
 export default function PersonalProfileSection({
   profile,
   isPersonalComplete,
@@ -8,6 +14,7 @@ export default function PersonalProfileSection({
   onOpenEdit,
 }) {
   const personal = profile?.personal || {};
+  const addr = personal.currentAddress || {};
 
   return (
     <section className="sp-detail-card sp-personal-section">
@@ -22,7 +29,7 @@ export default function PersonalProfileSection({
           <div>
             <h3 className="sp-card-title">1. Personal Profile</h3>
             <p className="sp-card-sub">
-              Student ID, name, DOB, gender, contact, community, religion &amp; status.
+              Personal details and current address information.
             </p>
           </div>
         </div>
@@ -36,44 +43,66 @@ export default function PersonalProfileSection({
 
       <div className="sp-fields-grid-5">
         <div className="sp-field-item">
-          <span className="sp-field-label">Student ID</span>
-          <span className="sp-field-value">{profile?.studentCode || 'Not Provided'}</span>
+          <span className="sp-field-label">Full Name *</span>
+          <span className="sp-field-value">{emptyIfBlank(personal.fullName)}</span>
         </div>
         <div className="sp-field-item">
-          <span className="sp-field-label">Full Name</span>
-          <span className="sp-field-value">{personal.fullName || 'Not Provided'}</span>
+          <span className="sp-field-label">Email Address *</span>
+          <span className="sp-field-value">{emptyIfBlank(personal.email)}</span>
         </div>
         <div className="sp-field-item">
-          <span className="sp-field-label">Date of Birth</span>
-          <span className="sp-field-value">{formatDisplayDate(personal.dateOfBirth)}</span>
+          <span className="sp-field-label">Parent / Guardian Relationship *</span>
+          <span className="sp-field-value">{emptyIfBlank(personal.parentRelationship)}</span>
         </div>
         <div className="sp-field-item">
-          <span className="sp-field-label">Gender</span>
-          <span className="sp-field-value">{personal.gender || 'Not Provided'}</span>
+          <span className="sp-field-label">Date of Birth *</span>
+          <span className="sp-field-value">
+            {personal.dateOfBirth ? formatDisplayDate(personal.dateOfBirth) : ''}
+          </span>
         </div>
         <div className="sp-field-item">
-          <span className="sp-field-label">Mobile Number</span>
-          <span className="sp-field-value">{personal.mobileNumber || 'Not Provided'}</span>
-        </div>
-        <div className="sp-field-item">
-          <span className="sp-field-label">Email ID</span>
-          <span className="sp-field-value">{personal.email || 'Not Provided'}</span>
+          <span className="sp-field-label">Gender *</span>
+          <span className="sp-field-value">{emptyIfBlank(personal.gender)}</span>
         </div>
         <div className="sp-field-item">
           <span className="sp-field-label">Community</span>
-          <span className="sp-field-value">{personal.community || 'Not Provided'}</span>
+          <span className="sp-field-value">{emptyIfBlank(personal.community)}</span>
+        </div>
+        <div className="sp-field-item">
+          <span className="sp-field-label">Blood Group</span>
+          <span className="sp-field-value">{emptyIfBlank(personal.bloodGroup)}</span>
+        </div>
+        <div className="sp-field-item">
+          <span className="sp-field-label">Mother Tongue</span>
+          <span className="sp-field-value">{emptyIfBlank(personal.motherTongue)}</span>
         </div>
         <div className="sp-field-item">
           <span className="sp-field-label">Religion</span>
-          <span className="sp-field-value">{personal.religion || 'Not Provided'}</span>
+          <span className="sp-field-value">{emptyIfBlank(personal.religion)}</span>
         </div>
         <div className="sp-field-item">
-          <span className="sp-field-label">Parent / Guardian</span>
-          <span className="sp-field-value">{personal.parentRelationship || 'Not Provided'}</span>
+          <span className="sp-field-label">Caste</span>
+          <span className="sp-field-value">{emptyIfBlank(personal.caste)}</span>
         </div>
         <div className="sp-field-item">
-          <span className="sp-field-label">Account Status</span>
-          <span className="sp-field-value">{profile?.accountStatus || 'active'}</span>
+          <span className="sp-field-label">Current Address</span>
+          <span className="sp-field-value">
+            {[emptyIfBlank(addr.addressLine1), emptyIfBlank(addr.addressLine2)]
+              .filter(Boolean)
+              .join(', ')}
+          </span>
+        </div>
+        <div className="sp-field-item">
+          <span className="sp-field-label">State</span>
+          <span className="sp-field-value">{emptyIfBlank(addr.state ?? personal.state)}</span>
+        </div>
+        <div className="sp-field-item">
+          <span className="sp-field-label">District</span>
+          <span className="sp-field-value">{emptyIfBlank(addr.district ?? personal.district)}</span>
+        </div>
+        <div className="sp-field-item">
+          <span className="sp-field-label">Pincode</span>
+          <span className="sp-field-value">{emptyIfBlank(addr.pincode)}</span>
         </div>
       </div>
     </section>
