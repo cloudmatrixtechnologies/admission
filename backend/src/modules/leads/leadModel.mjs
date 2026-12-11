@@ -53,6 +53,39 @@ const leadHistorySchema = new mongoose.Schema(
   { timestamps: true }
 );
 
+// Stores every individual call attempt.
+const callLogSchema = new mongoose.Schema(
+  {
+    outcome: {
+      type: String,
+      enum: [
+        "connected",
+        "follow_up",
+        "not_interested",
+        "busy",
+        "no_answer",
+      ],
+      required: true,
+    },
+    remarks: {
+      type: String,
+      trim: true,
+      maxlength: 1000,
+      default: "",
+    },
+    calledAt: {
+      type: Date,
+      default: Date.now,
+    },
+    calledBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "User",
+      required: true,
+    },
+  },
+  { timestamps: true }
+);
+
 const leadSchema = new mongoose.Schema(
   {
     student: {
@@ -152,6 +185,12 @@ const leadSchema = new mongoose.Schema(
       trim: true,
       maxlength: 1000,
       default: "",
+    },
+
+    // Individual call attempts.
+    callLogs: {
+      type: [callLogSchema],
+      default: [],
     },
 
     followUps: {
