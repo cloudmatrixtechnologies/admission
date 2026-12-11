@@ -1,8 +1,8 @@
 
 import express from "express";
 
-import requireAuth from "../../middlewares/requireAuth.mjs";
-import { allowRoles } from "../../middlewares/allowRoles.mjs";
+import { requireAuth } from "../auth/authMiddleware.mjs";
+import { allowRoles } from "../auth/roleMiddleware.mjs";
 
 import { createTelecallerController } from "./createTelecallerController.mjs";
 import { getTelecallersController } from "./getTelecallersController.mjs";
