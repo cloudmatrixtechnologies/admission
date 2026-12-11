@@ -1,36 +1,36 @@
 
-  import {
+import {
     generateStudentPhotoUrl,
-  } from "../../services/storages/storageService.mjs";
+} from "../../services/storages/studentPhotoStorageService.mjs";
 
-  export async function getStudentPhotoController(req, res, next) {
+export async function getStudentPhotoController(req, res, next) {
     try {
-      const student = req.studentProfile;
+        const student = req.studentProfile;
 
-      if (
-        !student.photo?.storageKey ||
-        !student.photo?.format
-      ) {
-        return res.status(404).json({
-          success: false,
-          message: "Student photo not found.",
-        });
-      }
+        if (
+            !student.photo?.storageKey ||
+            !student.photo?.format
+        ) {
+            return res.status(404).json({
+                success: false,
+                message: "Student photo not found.",
+            });
+        }
 
-      const photoUrl = generateStudentPhotoUrl(
-        student.photo.storageKey,
-        student.photo.format
-      );
+        const photoUrl = await generateStudentPhotoUrl(
+            student.photo.storageKey,
+            student.photo.format
+        );
 
-      return res.redirect(302, photoUrl);
+        return res.redirect(302, photoUrl);
     } catch (error) {
-      console.error("Student photo retrieval failed:", error);
+        console.error("Student photo retrieval failed:", error);
 
-      return next(
-        Object.assign(
-          new Error("Unable to retrieve student photo."),
-          { statusCode: 502 }
-        )
-      );
+        return next(
+            Object.assign(
+                new Error("Unable to retrieve student photo."),
+                { statusCode: 502 }
+            )
+        );
     }
-  }
+}
