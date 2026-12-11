@@ -1,4 +1,5 @@
 
+
 import { Router } from "express";
 
 import { requireAuth } from "../auth/authMiddleware.mjs";
@@ -14,6 +15,10 @@ import {
   addLeadFollowUpController,
   reviewLeadController,
 } from "./leadController.mjs";
+
+import {
+  addLeadCallLogController,
+} from "./addLeadCallLogController.mjs";
 
 const router = Router();
 
@@ -75,6 +80,14 @@ router.patch(
   requireAuth,
   allowRoles("telecaller"),
   updateLeadCallStatusController
+);
+
+// Add individual call log.
+router.post(
+  "/:leadId/call-logs",
+  requireAuth,
+  allowRoles("telecaller"),
+  addLeadCallLogController
 );
 
 // Add lead follow-up.

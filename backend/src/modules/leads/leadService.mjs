@@ -21,7 +21,7 @@ const validateIds = (ids, fieldName = "IDs") => {
     !Array.isArray(ids) ||
     ids.length === 0 ||
     ids.some((id) => !mongoose.isValidObjectId(id)) ||
-    new Set(ids.map(String)).size !== ids.length
+    new Set(ids.map((id) => String(id))).size !== ids.length
   ) {
     throw createError(`Invalid ${fieldName}`, 400);
   }
@@ -420,6 +420,77 @@ export const updateLeadCallStatus = async (
   lead.history.push({
     action: "call_status_updated",
     previousStatus,
+    newStatus: lead.status,
+    remarks,
+    performedBy: userId,
+  });
+
+  await lead.save();
+
+  return lead;
+};
+
+// Add an individual call attempt to the lead.
+export const addLeadCallLog = async (
+  leadId,
+  userId,
+  outcome,
+  remarks = ""
+) => {
+  validateId(leadId, "Lead ID");
+  validateId(userId, "User ID");
+
+  const allowedOutcomes = [
+    "connected",
+    "follow_up",
+    "not_interested",
+    "busy",
+    "no_answer",
+  ];
+
+  if (!allowedOutcomes.includes(outcome)) {
+    throw createError("Invalid call outcome", 400);
+  }
+
+  const lead = await Lead.findOne({
+    _id: leadId,
+    assignedTelecaller: userId,
+    isActive: true,
+  });
+
+  if (!lead) {
+    return null;
+  }
+
+  lead.callLogs.push({
+    outcome,
+    remarks,
+    calledAt: new Date(),
+    calledBy: userId,
+  });
+
+  const callStatusMapping = {
+    connected: "connected",
+    follow_up: "follow_up_required",
+    not_interested: "not_interested",
+    busy: "not_connected",
+    no_answer: "not_connected",
+  };
+
+  lead.callStatus = callStatusMapping[outcome];
+
+  const leadStatusMapping = {
+    connected: "contacted",
+    follow_up: "follow_up",
+    not_interested: "not_interested",
+  };
+
+  if (leadStatusMapping[outcome]) {
+    lead.status = leadStatusMapping[outcome];
+  }
+
+  lead.history.push({
+    action: "call_log_added",
     newStatus: lead.status,
     remarks,
     performedBy: userId,
