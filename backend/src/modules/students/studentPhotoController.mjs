@@ -1,7 +1,8 @@
+
 import {
     uploadStudentPhoto,
     deleteStudentPhoto,
-} from "../../services/storages/storageService.mjs";
+} from "../../services/storages/studentPhotoStorageService.mjs";
 
 export async function uploadStudentPhotoController(req, res, next) {
     let uploadedPhoto;
@@ -9,10 +10,11 @@ export async function uploadStudentPhotoController(req, res, next) {
     try {
         const student = req.studentProfile;
 
-        // Upload the new photo to storage.
+        // Upload the new photo to AWS S3.
         uploadedPhoto = await uploadStudentPhoto(
             req.file.buffer,
-            student._id.toString()
+            student._id.toString(),
+            req.studentPhotoFileType
         );
 
         const oldStorageKey = student.photo?.storageKey;
@@ -32,7 +34,10 @@ export async function uploadStudentPhotoController(req, res, next) {
             try {
                 await deleteStudentPhoto(oldStorageKey);
             } catch (deleteError) {
-                console.error("Old student photo cleanup failed:", deleteError);
+                console.error(
+                    "Old student photo cleanup failed:",
+                    deleteError
+                );
             }
         }
 
@@ -54,7 +59,10 @@ export async function uploadStudentPhotoController(req, res, next) {
             try {
                 await deleteStudentPhoto(uploadedPhoto.storageKey);
             } catch (deleteError) {
-                console.error("New student photo cleanup failed:", deleteError);
+                console.error(
+                    "New student photo cleanup failed:",
+                    deleteError
+                );
             }
         }
 
