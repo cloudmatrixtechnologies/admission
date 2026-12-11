@@ -19,7 +19,7 @@ export default function AcademicResultsSection({
           <div>
             <h3 className="sp-card-title">3. Academic Results</h3>
             <p className="sp-card-sub">
-              Subject marks, semester marks, percentages and grades.
+              Subject marks, totals, semester marks, percentages and grades.
             </p>
           </div>
         </div>
@@ -42,11 +42,12 @@ export default function AcademicResultsSection({
               <div>
                 <div className="sp-record-title">{res.title}</div>
                 <div className="sp-record-sub">
-                  {res.marksOrGrade ? `${res.marksOrGrade} • ` : ''}
-                  {res.subjectNotes || 'Result recorded'}
+                  {[res.marksOrGrade, res.subjectNotes].filter(Boolean).join(' • ')}
                 </div>
               </div>
-              <span className="sp-record-tag tag-blue">{res.percentageOrCgpa}</span>
+              {res.percentageOrCgpa && (
+                <span className="sp-record-tag tag-blue">{res.percentageOrCgpa}</span>
+              )}
             </div>
           ))}
         </div>

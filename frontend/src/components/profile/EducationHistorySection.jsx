@@ -35,27 +35,35 @@ export default function EducationHistorySection({
 
       {educationHistory.length > 0 && (
         <div className="sp-records-list">
-          {educationHistory.map((edu) => (
-            <div
-              key={edu.id}
-              className="sp-record-card-row"
-              onClick={() => onOpenEdit('education')}
-            >
-              <div>
-                <div className="sp-record-title">
-                  {edu.level} — {edu.institution}
+          {educationHistory.map((edu) => {
+            const metaParts = [
+              edu.schoolClass ? `Class: ${edu.schoolClass}` : '',
+              edu.status ? `Status: ${edu.status}` : '',
+              edu.boardOrUniversity || '',
+              edu.streamOrCourse || '',
+              edu.yearOfPassing ? `Year: ${edu.yearOfPassing}` : '',
+              edu.detailSummary || '',
+              profile?.academic?.higherEducationPath
+                ? `Path: ${String(profile.academic.higherEducationPath).toUpperCase()}`
+                : '',
+            ].filter(Boolean);
+
+            return (
+              <div
+                key={edu.id}
+                className="sp-record-card-row"
+                onClick={() => onOpenEdit('education')}
+              >
+                <div>
+                  <div className="sp-record-title">
+                    {edu.level} — {edu.institution}
+                  </div>
+                  <div className="sp-record-sub">{metaParts.join(' • ')}</div>
                 </div>
-                <div className="sp-record-sub">
-                  {edu.boardOrUniversity || 'Board/University'} • {edu.streamOrCourse || 'General'} • Passed{' '}
-                  {edu.yearOfPassing}
-                  {profile?.academic?.higherEducationPath
-                    ? ` • Path: ${String(profile.academic.higherEducationPath).toUpperCase()}`
-                    : ''}
-                </div>
+                {edu.yearOfPassing && <span className="sp-record-tag">{edu.yearOfPassing}</span>}
               </div>
-              <span className="sp-record-tag">{edu.yearOfPassing}</span>
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
     </section>

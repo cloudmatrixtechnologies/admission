@@ -137,18 +137,46 @@
 
 .signin-brand-logo-wrap {
   display: flex;
-  justify-content: center;
+  flex-direction: column;
   align-items: center;
-  margin-bottom: 12px;
-  height: 96px;
+  justify-content: center;
+  gap: 8px;
+  margin-bottom: 18px;
 }
 
 .signin-brand-logo {
-  height: 156px;
+  height: 64px;
   width: auto;
-  max-width: 160px;
+  max-width: 210px;
   object-fit: contain;
   display: block;
+  flex-shrink: 0;
+}
+
+.signin-signin-title {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 7  00;
+  color: #0f172a;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  text-align: center;
+  white-space: nowrap;
+}
+
+@media (max-width: 480px) {
+  .signin-brand-logo-wrap {
+    gap: 6px;
+  }
+
+  .signin-brand-logo {
+    height: 36px;
+    max-width: 170px;
+  }
+
+  .signin-signin-title {
+    font-size: 20px;
+  }
 }
 
 
