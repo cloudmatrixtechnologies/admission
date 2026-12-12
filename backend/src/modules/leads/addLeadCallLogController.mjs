@@ -1,7 +1,13 @@
 
-import { addLeadCallLog } from "./leadService.mjs";
+import {
+  addLeadCallLog,
+} from "./leadService.mjs";
 
-export const addLeadCallLogController = async (req, res, next) => {
+export const addLeadCallLogController = async (
+  req,
+  res,
+  next
+) => {
   try {
     const { outcome, remarks } = req.body;
 

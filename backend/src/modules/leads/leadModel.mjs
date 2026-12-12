@@ -7,6 +7,11 @@ const followUpSchema = new mongoose.Schema(
       type: Date,
       required: true,
     },
+    timeSlot: {
+      type: String,
+      enum: ["morning", "afternoon", "evening"],
+      default: null,
+    },
     notes: {
       type: String,
       trim: true,
@@ -47,13 +52,17 @@ const leadHistorySchema = new mongoose.Schema(
     performedBy: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "User",
-      required: true,
+      default: null,
+    },
+    performedByType: {
+      type: String,
+      enum: ["user", "system"],
+      default: "user",
     },
   },
   { timestamps: true }
 );
 
-// Stores every individual call attempt.
 const callLogSchema = new mongoose.Schema(
   {
     outcome: {
@@ -113,7 +122,13 @@ const leadSchema = new mongoose.Schema(
 
     source: {
       type: String,
-      enum: ["website", "wishlist", "direct", "telecaller", "other"],
+      enum: [
+        "website",
+        "wishlist",
+        "direct",
+        "telecaller",
+        "other",
+      ],
       default: "website",
     },
 
@@ -187,7 +202,6 @@ const leadSchema = new mongoose.Schema(
       default: "",
     },
 
-    // Individual call attempts.
     callLogs: {
       type: [callLogSchema],
       default: [],
@@ -221,10 +235,38 @@ const leadSchema = new mongoose.Schema(
   }
 );
 
-leadSchema.index({ student: 1, interestedColleges: 1 });
-leadSchema.index({ assignedTelecaller: 1, status: 1 });
-leadSchema.index({ assignedAdmin: 1, assignedAdminRole: 1, status: 1 });
-leadSchema.index({ createdAt: -1 });
+// Indexes
+
+leadSchema.index({
+  student: 1,
+  interestedColleges: 1,
+});
+
+leadSchema.index({
+  assignedTelecaller: 1,
+  status: 1,
+});
+
+leadSchema.index({
+  assignedAdmin: 1,
+  assignedAdminRole: 1,
+  status: 1,
+});
+
+leadSchema.index({
+  createdAt: -1,
+});
+
+leadSchema.index({
+  assignedTelecaller: 1,
+  "followUps.followUpDate": 1,
+  "followUps.status": 1,
+});
+
+leadSchema.index({
+  "callLogs.calledBy": 1,
+  "callLogs.calledAt": -1,
+});
 
 const Lead = mongoose.model("Lead", leadSchema);
 

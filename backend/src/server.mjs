@@ -12,11 +12,18 @@ import superAdminRoutes from "./modules/superAdmin/superAdminRoutes.mjs";
 import studentRoutes from "./modules/students/studentRoutes.mjs";
 import reportRoutes from "./modules/reports/reportRoutes.mjs";
 import managerAdminRoutes from "./modules/managerAdmin/managerAdminRoutes.mjs";
+import telecallerRoutes from "./modules/telecaller/telecallerRoutes.mjs";
+
+import {
+  startTelecallerSchedulers,
+  stopTelecallerSchedulers,
+} from "./modules/telecaller/telecallerScheduler.mjs";
+
 import { requireTrustedOrigin } from "./middleware/requireTrustedOrigin.mjs";
 import connectDB from "./config/db.js";
 
 import {
-    runStudentDocumentRecovery,
+  runStudentDocumentRecovery,
 } from "./modules/studentDocuments/studentDocumentRecoveryService.mjs";
 
 dotenv.config();
@@ -28,23 +35,23 @@ app.use(helmet());
 
 // CORS: allow only configured frontend origins.
 const allowedOrigins = (
-    process.env.FRONTEND_URLS || "http://localhost:5173"
+  process.env.FRONTEND_URLS || "http://localhost:5173"
 )
-    .split(",")
-    .map((origin) => origin.trim())
-    .filter(Boolean);
+  .split(",")
+  .map((origin) => origin.trim())
+  .filter(Boolean);
 
 app.use(
-    cors({
-        origin(origin, callback) {
-            if (!origin || allowedOrigins.includes(origin)) {
-                return callback(null, true);
-            }
+  cors({
+    origin(origin, callback) {
+      if (!origin || allowedOrigins.includes(origin)) {
+        return callback(null, true);
+      }
 
-            return callback(new Error("CORS origin not allowed"));
-        },
-        credentials: true,
-    })
+      return callback(new Error("CORS origin not allowed"));
+    },
+    credentials: true,
+  })
 );
 
 // Protect state-changing API requests against CSRF.
@@ -54,42 +61,42 @@ app.use("/api", requireTrustedOrigin);
 app.use(express.json({ limit: "20kb" }));
 
 app.use(
-    express.urlencoded({
-        extended: true,
-        limit: "20kb",
-    })
+  express.urlencoded({
+    extended: true,
+    limit: "20kb",
+  })
 );
 
 app.use(cookieParser());
 
 // General API rate limit.
 app.use(
-    "/api",
-    rateLimit({
-        windowMs: 15 * 60 * 1000,
-        limit: 100,
-        standardHeaders: true,
-        legacyHeaders: false,
-    })
+  "/api",
+  rateLimit({
+    windowMs: 15 * 60 * 1000,
+    limit: 100,
+    standardHeaders: true,
+    legacyHeaders: false,
+  })
 );
 
 // Basic API response.
 app.get("/", (req, res) => {
-    res.status(200).json({
-        success: true,
-        message: "Admission Panel API is running",
-    });
+  res.status(200).json({
+    success: true,
+    message: "Admission Panel API is running",
+  });
 });
 
 // Health check.
 app.get("/api/health", (req, res) => {
-    const databaseConnected = mongoose.connection.readyState === 1;
+  const databaseConnected = mongoose.connection.readyState === 1;
 
-    return res.status(databaseConnected ? 200 : 503).json({
-        success: databaseConnected,
-        message: "Admission Panel API health check",
-        database: databaseConnected ? "connected" : "disconnected",
-    });
+  return res.status(databaseConnected ? 200 : 503).json({
+    success: databaseConnected,
+    message: "Admission Panel API health check",
+    database: databaseConnected ? "connected" : "disconnected",
+  });
 });
 
 app.use("/api/auth", authRoutes);
@@ -97,60 +104,61 @@ app.use("/api/superAdmin", superAdminRoutes);
 app.use("/api/managerAdmin", managerAdminRoutes);
 app.use("/api/students", studentRoutes);
 app.use("/api/reports", reportRoutes);
+app.use("/api/telecaller", telecallerRoutes);
 
 // Handle unknown routes.
 app.use((req, res) => {
-    res.status(404).json({
-        success: false,
-        message: "Route not found",
-    });
+  res.status(404).json({
+    success: false,
+    message: "Route not found",
+  });
 });
 
 // Centralized error handler.
 app.use((err, req, res, next) => {
-    if (res.headersSent) {
-        return next(err);
-    }
+  if (res.headersSent) {
+    return next(err);
+  }
 
-    if (err.message === "CORS origin not allowed") {
-        return res.status(403).json({
-            success: false,
-            message: "Origin not allowed",
-        });
-    }
-
-    if (err.type === "entity.too.large") {
-        return res.status(413).json({
-            success: false,
-            message: "Request body is too large",
-        });
-    }
-
-    if (err.type === "entity.parse.failed") {
-        return res.status(400).json({
-            success: false,
-            message: "Invalid JSON request body",
-        });
-    }
-
-    const statusCode =
-        Number.isInteger(err.statusCode) &&
-        err.statusCode >= 400 &&
-        err.statusCode < 500
-            ? err.statusCode
-            : 500;
-
-    if (statusCode >= 500) {
-        console.error("Request error:", err);
-    }
-
-    return res.status(statusCode).json({
-        success: false,
-        message:
-            statusCode >= 500
-                ? "Internal server error"
-                : err.message || "Request failed",
+  if (err.message === "CORS origin not allowed") {
+    return res.status(403).json({
+      success: false,
+      message: "Origin not allowed",
     });
+  }
+
+  if (err.type === "entity.too.large") {
+    return res.status(413).json({
+      success: false,
+      message: "Request body is too large",
+    });
+  }
+
+  if (err.type === "entity.parse.failed") {
+    return res.status(400).json({
+      success: false,
+      message: "Invalid JSON request body",
+    });
+  }
+
+  const statusCode =
+    Number.isInteger(err.statusCode) &&
+    err.statusCode >= 400 &&
+    err.statusCode < 500
+      ? err.statusCode
+      : 500;
+
+  if (statusCode >= 500) {
+    console.error("Request error:", err);
+  }
+
+  return res.status(statusCode).json({
+    success: false,
+    message:
+      statusCode >= 500
+        ? "Internal server error"
+        : err.message || "Request failed",
+  });
 });
 
 const PORT = Number(process.env.PORT) || 8000;
@@ -158,79 +166,83 @@ const PORT = Number(process.env.PORT) || 8000;
 const recoveryIntervalMs = 60 * 1000;
 
 async function startServer() {
-    try {
-        await connectDB();
+  try {
+    await connectDB();
 
-        const server = app.listen(PORT, () => {
-            console.log(`Server running on port ${PORT}`);
-        });
+    const server = app.listen(PORT, () => {
+      console.log(`Server running on port ${PORT}`);
+    });
 
-        // Run student document recovery safely.
-        const runRecoverySafely = async () => {
-            try {
-                const summary =
-                    await runStudentDocumentRecovery();
+    // Start telecaller daily schedulers.
+    startTelecallerSchedulers();
 
-                if (!summary.skipped) {
-                    console.log(
-                        "Student document recovery:",
-                        summary
-                    );
-                }
-            } catch (error) {
-                console.error(
-                    "Student document recovery failed:",
-                    error
-                );
-            }
-        };
+    // Run student document recovery safely.
+    const runRecoverySafely = async () => {
+      try {
+        const summary =
+          await runStudentDocumentRecovery();
 
-        // Run once after startup.
-        void runRecoverySafely();
-
-        // Repeat recovery every 60 seconds.
-        const recoveryInterval = setInterval(() => {
-            void runRecoverySafely();
-        }, recoveryIntervalMs);
-
-        recoveryInterval.unref();
-
-        // Graceful shutdown.
-        const shutdown = (signal) => {
-            console.log(`${signal} received. Shutting down...`);
-
-            clearInterval(recoveryInterval);
-
-            server.close(async () => {
-                try {
-                    await mongoose.disconnect();
-
-                    console.log(
-                        "Database disconnected. Shutdown complete."
-                    );
-
-                    process.exit(0);
-                } catch (error) {
-                    console.error(
-                        "Shutdown failed:",
-                        error.message
-                    );
-
-                    process.exit(1);
-                }
-            });
-        };
-
-        process.once("SIGINT", () => shutdown("SIGINT"));
-        process.once("SIGTERM", () => shutdown("SIGTERM"));
-    } catch (error) {
+        if (!summary.skipped) {
+          console.log(
+            "Student document recovery:",
+            summary
+          );
+        }
+      } catch (error) {
         console.error(
-            "Backend startup failed:",
-            error.message
+          "Student document recovery failed:",
+          error
         );
+      }
+    };
 
-        process.exit(1);
-    }
+    // Run once after startup.
+    void runRecoverySafely();
+
+    // Repeat recovery every 60 seconds.
+    const recoveryInterval = setInterval(() => {
+      void runRecoverySafely();
+    }, recoveryIntervalMs);
+
+    recoveryInterval.unref();
+
+    // Graceful shutdown.
+    const shutdown = (signal) => {
+      console.log(`${signal} received. Shutting down...`);
+
+      clearInterval(recoveryInterval);
+      stopTelecallerSchedulers();
+
+      server.close(async () => {
+        try {
+          await mongoose.disconnect();
+
+          console.log(
+            "Database disconnected. Shutdown complete."
+          );
+
+          process.exit(0);
+        } catch (error) {
+          console.error(
+            "Shutdown failed:",
+            error.message
+          );
+
+          process.exit(1);
+        }
+      });
+    };
+
+    process.once("SIGINT", () => shutdown("SIGINT"));
+    process.once("SIGTERM", () => shutdown("SIGTERM"));
+  } catch (error) {
+    console.error(
+      "Backend startup failed:",
+      error.message
+    );
+
+    process.exit(1);
+  }
 }
 
 startServer();

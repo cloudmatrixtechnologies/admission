@@ -1,5 +1,4 @@
 
-
 import { Router } from "express";
 
 import { requireAuth } from "../auth/authMiddleware.mjs";
@@ -13,6 +12,8 @@ import {
   shareLeadController,
   updateLeadCallStatusController,
   addLeadFollowUpController,
+  updateLeadFollowUpStatusController,
+  getTelecallerCallHistoryController,
   reviewLeadController,
 } from "./leadController.mjs";
 
@@ -42,6 +43,14 @@ router.get(
     "consultationAdmin"
   ),
   getLeadsController
+);
+
+// View telecaller call history.
+router.get(
+  "/call-history",
+  requireAuth,
+  allowRoles("telecaller"),
+  getTelecallerCallHistoryController
 );
 
 // View individual lead.
@@ -96,6 +105,14 @@ router.post(
   requireAuth,
   allowRoles("telecaller"),
   addLeadFollowUpController
+);
+
+// Update individual follow-up status.
+router.patch(
+  "/:leadId/follow-ups/:followUpId/status",
+  requireAuth,
+  allowRoles("telecaller"),
+  updateLeadFollowUpStatusController
 );
 
 // Review lead.
