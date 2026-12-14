@@ -1,27 +1,27 @@
 const BASE_URL =
   import.meta.env.VITE_API_BASE_URL || "http://localhost:8000/api";
 
-let refreshPromise = null;
-let onSessionExpiredCallback = null;
-
-export function setSessionExpiredHandler(handler) {
-  onSessionExpiredCallback = handler;
+function getStoredAuthToken() {
+  try {
+    return (
+      localStorage.getItem("auth_token") ||
+      localStorage.getItem("token") ||
+      sessionStorage.getItem("auth_token") ||
+      sessionStorage.getItem("token") ||
+      ""
+    );
+  } catch {
+    return "";
+  }
 }
 
-function isAuthBypassEndpoint(endpoint) {
-  return (
-    endpoint.startsWith("/auth/login") ||
-    endpoint.startsWith("/auth/refresh") ||
-    endpoint.startsWith("/auth/logout") ||
-    endpoint.startsWith("/auth/otp/") ||
-    endpoint.startsWith("/auth/register") ||
-    endpoint.startsWith("/auth/password/reset")
-  );
-}
-
-async function rawFetch(normalizedEndpoint, options = {}) {
+export async function request(endpoint, options = {}) {
   const method = (options.method || "GET").toUpperCase();
   const isStateChanging = ["POST", "PUT", "PATCH", "DELETE"].includes(method);
+
+  const normalizedEndpoint = endpoint.startsWith("/")
+    ? endpoint
+    : `/${endpoint}`;
   const url = `${BASE_URL.replace(/\/+$/, "")}${normalizedEndpoint}`;
 
   const isFormData =
@@ -32,6 +32,8 @@ async function rawFetch(normalizedEndpoint, options = {}) {
       ? JSON.stringify(options.body)
       : options.body;
 
+  const storedToken = getStoredAuthToken();
+
   const response = await fetch(url, {
     ...options,
     method,
@@ -39,6 +41,7 @@ async function rawFetch(normalizedEndpoint, options = {}) {
     headers: {
       ...(body && !isFormData ? { "Content-Type": "application/json" } : {}),
       ...(isStateChanging ? { "X-CSRF-Protection": "1" } : {}),
+      ...(storedToken ? { Authorization: `Bearer ${storedToken}` } : {}),
       ...(options.headers || {}),
     },
     body,
@@ -58,37 +61,41 @@ async function rawFetch(normalizedEndpoint, options = {}) {
   return data;
 }
 
-export async function request(endpoint, options = {}, _isRetry = false) {
-  const normalizedEndpoint = endpoint.startsWith("/") ? endpoint : `/${endpoint}`;
+export async function loginAdmin({
+  mobileNumber,
+  mobileCountry = "IN",
+  password,
+  isSuperAdmin = false,
+}) {
+  const endpoint = isSuperAdmin ? "/auth/superAdmin/login" : "/auth/login";
 
-  try {
-    return await rawFetch(normalizedEndpoint, options);
-  } catch (error) {
-    const canRefresh =
-      error?.status === 401 &&
-      !_isRetry &&
-      !isAuthBypassEndpoint(normalizedEndpoint);
-
-    if (!canRefresh) {
-      throw error;
-    }
-
-    try {
-      if (!refreshPromise) {
-        refreshPromise = rawFetch("/auth/refresh", { method: "POST" }).finally(
-          () => {
-            refreshPromise = null;
-          }
-        );
-      }
-
-      await refreshPromise;
-      return await rawFetch(normalizedEndpoint, options);
-    } catch (refreshError) {
-      if (typeof onSessionExpiredCallback === "function") {
-        onSessionExpiredCallback(refreshError);
-      }
-      throw refreshError;
-    }
-  }
+  return request(endpoint, {
+    method: "POST",
+    body: {
+      mobileNumber,
+      mobileCountry,
+      password,
+    },
+  });
 }
+
+export async function logoutAdmin() {
+  return request("/auth/logout", {
+    method: "POST",
+  });
+}
+
+export const apiClient = {
+  get: (endpoint, options = {}) =>
+    request(endpoint, { ...options, method: "GET" }),
+  post: (endpoint, body, options = {}) =>
+    request(endpoint, { ...options, method: "POST", body }),
+  put: (endpoint, body, options = {}) =>
+    request(endpoint, { ...options, method: "PUT", body }),
+  patch: (endpoint, body, options = {}) =>
+    request(endpoint, { ...options, method: "PATCH", body }),
+  delete: (endpoint, options = {}) =>
+    request(endpoint, { ...options, method: "DELETE" }),
+};
+
+export default apiClient;
