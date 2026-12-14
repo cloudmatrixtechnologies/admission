@@ -1,10 +1,9 @@
-
 import Session from "./sessionModel.mjs";
 
 const INACTIVITY_TIMEOUT_MS = 15 * 60 * 1000;
 const ABSOLUTE_SESSION_TIMEOUT_MS = 8 * 60 * 60 * 1000;
 
-// Added for daily 3 AM IST admin session expiry.
+
 const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
 
 const adminRoles = [
@@ -14,6 +13,7 @@ const adminRoles = [
   "collegeAdmin",
   "consultationAdmin",
 ];
+
 
 function getNextThreeAmIst(now = new Date()) {
   const istTime = new Date(now.getTime() + IST_OFFSET_MS);
@@ -35,7 +35,6 @@ export async function createSession(userId, refreshTokenHash, role) {
 
   const now = new Date();
 
-  // Added: Admin sessions expire at the next 3 AM IST.
   const absoluteExpiresAt = adminRoles.includes(role)
     ? getNextThreeAmIst(now)
     : new Date(now.getTime() + ABSOLUTE_SESSION_TIMEOUT_MS);
@@ -123,6 +122,7 @@ export async function revokeSession(sessionId) {
     }
   );
 }
+
 
 export async function revokeAllUserSessions(userId, mongoSession = null) {
   if (!userId) return null;

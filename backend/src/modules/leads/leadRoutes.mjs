@@ -12,8 +12,14 @@ import {
   shareLeadController,
   updateLeadCallStatusController,
   addLeadFollowUpController,
+  updateLeadFollowUpStatusController,
+  getTelecallerCallHistoryController,
   reviewLeadController,
 } from "./leadController.mjs";
+
+import {
+  addLeadCallLogController,
+} from "./addLeadCallLogController.mjs";
 
 const router = Router();
 
@@ -37,6 +43,14 @@ router.get(
     "consultationAdmin"
   ),
   getLeadsController
+);
+
+// View telecaller call history.
+router.get(
+  "/call-history",
+  requireAuth,
+  allowRoles("telecaller"),
+  getTelecallerCallHistoryController
 );
 
 // View individual lead.
@@ -77,12 +91,28 @@ router.patch(
   updateLeadCallStatusController
 );
 
+// Add individual call log.
+router.post(
+  "/:leadId/call-logs",
+  requireAuth,
+  allowRoles("telecaller"),
+  addLeadCallLogController
+);
+
 // Add lead follow-up.
 router.post(
   "/:leadId/follow-ups",
   requireAuth,
   allowRoles("telecaller"),
   addLeadFollowUpController
+);
+
+// Update individual follow-up status.
+router.patch(
+  "/:leadId/follow-ups/:followUpId/status",
+  requireAuth,
+  allowRoles("telecaller"),
+  updateLeadFollowUpStatusController
 );
 
 // Review lead.

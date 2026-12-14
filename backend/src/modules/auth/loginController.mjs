@@ -1,4 +1,3 @@
-
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import dotenv from "dotenv";
@@ -137,12 +136,21 @@ export async function loginController(req, res) {
 
     // 8. Store only the SHA-256 hash in MongoDB.
     const refreshTokenHash = hashRefreshToken(refreshToken);
-const session = await createSession(
-  user._id,
-  refreshTokenHash,
-  user.role
-);
+
+
     
+
+
+
+
+    // 9. Create a separate server-side session for this login/device.
+    const session = await createSession(
+      user._id,
+      refreshTokenHash,
+      user.role
+    );
+
+
     createdSessionId = session._id;
 
     // 10. Create an access JWT linked to this session.

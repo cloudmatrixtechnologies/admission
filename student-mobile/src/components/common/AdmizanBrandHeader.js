@@ -2,7 +2,7 @@ import React from 'react';
 import { StyleSheet, View, Text, Image } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 
-const BRAND_LOGO = require('../../../assets/brand-logo.png');
+const BRAND_LOGO = require('../../../assets/brand_icon.png');
 
 export default function AdmizanBrandHeader({
   showLogo = true,
@@ -21,111 +21,19 @@ export default function AdmizanBrandHeader({
   const activeSubtitleSize = compact ? Math.min(subtitleSize, 7.5) : subtitleSize;
   const lineHeight = Math.round(activeTitleSize * 1.2);
 
-  return (
+ return (
     <View style={[styles.row, isVertical && styles.verticalRow]}>
-      {showLogo ? (
-        <Image
-          source={BRAND_LOGO}
-          style={[
-            styles.logo,
-            {
-              width: isVertical ? 54 : compact ? 44 : 36,
-              height: isVertical ? 44 : compact ? 34 : 36,
-            },
-          ]}
-          resizeMode="contain"
-        />
-      ) : null}
-
-      <View style={[styles.textBlock, isVertical && styles.verticalTextBlock]}>
-        {/* ADMIZAN Wordmark */}
-        <View style={[styles.titleRow, isVertical && styles.verticalTitleRow]}>
-          <Text
-            style={[
-              styles.brandTitle,
-              { color: primaryColor, fontSize: activeTitleSize, lineHeight },
-            ]}
-            numberOfLines={1}
-          >
-            ADMIZ
-          </Text>
-
-          {/* Last 'A' in Dual Color + Curved White Gap */}
-          <View style={styles.dualAContainer}>
-            <Text
-              style={[
-                styles.brandTitle,
-                { color: primaryColor, fontSize: activeTitleSize, lineHeight },
-              ]}
-            >
-              A
-            </Text>
-
-            <View style={styles.dualATopClip} pointerEvents="none">
-              <Text
-                style={[
-                  styles.brandTitle,
-                  { color: secondaryColor, fontSize: activeTitleSize, lineHeight },
-                ]}
-              >
-                A
-              </Text>
-            </View>
-
-            <View style={styles.dualACurveGap} pointerEvents="none">
-              <Svg width={24} height={16} viewBox="0 0 24 16" fill="none">
-  <Path
-    d="M1 10.5C7 3.5 15 2.5 23 4.5"
-    stroke="#FFFFFF"
-    strokeWidth="2.4"
-    strokeLinecap="round"
-  />
-</Svg>
-            </View>
-          </View>
-
-          {/* Full 'N' with extra right room so italic slant is never clipped */}
-          <Text
-            style={[
-              styles.brandTitle,
-              styles.lastLetterN,
-              { color: primaryColor, fontSize: activeTitleSize, lineHeight },
-            ]}
-            numberOfLines={1}
-          >
-            N
-          </Text>
-        </View>
-
-        {/* Two-Tone Subtitle */}
-        <Text
-          style={[styles.brandSubtitle, { fontSize: activeSubtitleSize }]}
-          numberOfLines={1}
-        >
-          <Text style={{ color: primaryColor }}>{subtitleLeft} </Text>
-          <Text style={{ color: secondaryColor }}>{subtitleRight}</Text>
-        </Text>
-
-        {/* Bottom Yellow Curved Swoosh */}
-        <View
-          style={[styles.curveWrapper, isVertical && styles.verticalCurveWrapper]}
-          pointerEvents="none"
-        >
-          <Svg
-            width={isVertical ? 116 : compact ? 78 : 118}
-            height={isVertical ? 11 : compact ? 8 : 11}
-            viewBox="0 0 140 16"
-            fill="none"
-          >
-            <Path
-              d="M4 13.5C40 3.5 94 2.5 136 11.5C98 6.2 50 7.8 4 13.5Z"
-              fill={curveColor}
-            />
-          </Svg>
-        </View>
-      </View>
+      <Image
+        source={BRAND_LOGO}
+        style={{
+          width: isVertical ? 210 : compact ? 130 : 170,
+          height: isVertical ? 64 : compact ? 38 : 50,
+        }}
+        resizeMode="contain"
+      />
     </View>
   );
+  
 }
 
 const styles = StyleSheet.create({

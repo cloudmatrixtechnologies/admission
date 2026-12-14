@@ -4,7 +4,7 @@
     "slug": "admizan-student",
     "version": "1.0.0",
     "orientation": "portrait",
-    "icon": "./assets/icon.png",
+    "icon": "./assets/brand_icon.png",
     "userInterfaceStyle": "light",
     "ios": {
       "supportsTablet": true,
@@ -17,9 +17,9 @@
     "android": {
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
-        "foregroundImage": "./assets/android-icon-foreground.png",
-        "backgroundImage": "./assets/android-icon-background.png",
-        "monochromeImage": "./assets/android-icon-monochrome.png"
+        "foregroundImage": "./assets/brand_icon.png",
+        "backgroundImage": "./assets/brand_icon.png",
+        "monochromeImage": "./assets/brand_icon.png"
       },
       "package": "com.admizan.student",
       "permissions": [
@@ -28,7 +28,7 @@
       ]
     },
     "web": {
-      "favicon": "./assets/favicon.png"
+      "favicon": "./assets/brand_icon.png"
     },
     "plugins": [
       "expo-secure-store",

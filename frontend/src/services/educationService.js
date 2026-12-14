@@ -18,8 +18,78 @@ const LEVEL_TO_ENUM = {
   PG: "pg",
 };
 
-export function buildEducationPayload(form) {
-  const educationLevel = LEVEL_TO_ENUM[form.educationLevel || form.level] || "school";
+function toNumberOrUndefined(val, { integer = false } = {}) {
+  if (val === "" || val === null || val === undefined) return undefined;
+  const num = Number(val);
+  if (Number.isNaN(num) || !Number.isFinite(num)) return undefined;
+  return integer ? Math.trunc(num) : num;
+}
+
+function cleanText(val) {
+  if (typeof val !== "string") return undefined;
+  const trimmed = val.trim();
+  return trimmed.length > 0 ? trimmed : undefined;
+}
+
+function sanitizeSubjectMarks(items) {
+  if (!Array.isArray(items)) return undefined;
+  const cleaned = items
+    .map((item) => {
+      const subjectName = cleanText(item?.subjectName);
+      const marksObtained = toNumberOrUndefined(item?.marksObtained);
+      const maximumMarks = toNumberOrUndefined(item?.maximumMarks);
+      if (!subjectName || marksObtained === undefined || maximumMarks === undefined) {
+        return null;
+      }
+      return { subjectName, marksObtained, maximumMarks };
+    })
+    .filter(Boolean);
+  return cleaned.length > 0 ? cleaned : undefined;
+}
+
+function sanitizePeriodResults(items, periodKey, includePhaseName = false) {
+  if (!Array.isArray(items)) return undefined;
+  const cleaned = items
+    .map((item) => {
+      const periodNumber = toNumberOrUndefined(item?.[periodKey], { integer: true });
+      if (periodNumber === undefined) return null;
+
+      const sgpa = toNumberOrUndefined(item?.sgpa);
+      const cgpa = toNumberOrUndefined(item?.cgpa);
+      const maximumGradePoint = toNumberOrUndefined(item?.maximumGradePoint);
+      const gradingScale = toNumberOrUndefined(item?.gradingScale);
+      const marksObtained = toNumberOrUndefined(item?.marksObtained);
+      const maximumMarks = toNumberOrUndefined(item?.maximumMarks);
+      const percentage = toNumberOrUndefined(item?.percentage);
+      const subjectMarks = sanitizeSubjectMarks(item?.subjectMarks);
+      const hasArrear = typeof item?.hasArrear === "boolean" ? item.hasArrear : undefined;
+      const arrearCount = toNumberOrUndefined(item?.arrearCount, { integer: true });
+      const phaseName = includePhaseName ? cleanText(item?.phaseName) : undefined;
+
+      return {
+        [periodKey]: periodNumber,
+        ...(phaseName !== undefined ? { phaseName } : {}),
+        ...(sgpa !== undefined ? { sgpa } : {}),
+        ...(cgpa !== undefined ? { cgpa } : {}),
+        ...(maximumGradePoint !== undefined ? { maximumGradePoint } : {}),
+        ...(gradingScale !== undefined ? { gradingScale } : {}),
+        ...(marksObtained !== undefined ? { marksObtained } : {}),
+        ...(maximumMarks !== undefined ? { maximumMarks } : {}),
+        ...(percentage !== undefined ? { percentage } : {}),
+        ...(subjectMarks !== undefined ? { subjectMarks } : {}),
+        ...(hasArrear !== undefined ? { hasArrear } : {}),
+        ...(arrearCount !== undefined ? { arrearCount } : {}),
+      };
+    })
+    .filter(Boolean);
+
+  return cleaned.length > 0 ? cleaned : undefined;
+}
+
+export function buildEducationPayload(form = {}) {
+  const educationLevel =
+    LEVEL_TO_ENUM[form.educationLevel || form.level] || "school";
+
   const inferredClass =
     form.schoolClass ||
     (/12th|hsc/i.test(form.level || form.qualificationName || "")
@@ -28,38 +98,69 @@ export function buildEducationPayload(form) {
       ? "10th"
       : undefined);
 
-  const payload = {
+  const isSchool = educationLevel === "school";
+  const resultStructure = !isSchool ? form.resultStructure : undefined;
+
+  const qualificationName = cleanText(form.qualificationName);
+  const courseName = cleanText(form.courseName);
+  const streamOrGroup = cleanText(form.streamOrGroup ?? form.streamOrCourse);
+  const boardOrUniversity = cleanText(form.boardOrUniversity);
+  const institutionName = cleanText(form.institutionName ?? form.institution);
+
+  const startYear = toNumberOrUndefined(form.startYear, { integer: true });
+  const completionYear = toNumberOrUndefined(
+    form.completionYear ?? form.yearOfPassing,
+    { integer: true }
+  );
+  const totalMarksObtained = toNumberOrUndefined(form.totalMarksObtained);
+  const maximumTotalMarks = toNumberOrUndefined(form.maximumTotalMarks);
+  const percentage = toNumberOrUndefined(form.percentage);
+  const cgpa = toNumberOrUndefined(form.cgpa);
+  const gradingScale = toNumberOrUndefined(form.gradingScale);
+  const currentArrearCount = toNumberOrUndefined(form.currentArrearCount, {
+    integer: true,
+  });
+
+  const subjectMarks = sanitizeSubjectMarks(form.subjectMarks);
+  const semesterResults =
+    !isSchool && (!resultStructure || resultStructure === "semester")
+      ? sanitizePeriodResults(form.semesterResults, "semesterNumber", false)
+      : undefined;
+  const yearResults =
+    !isSchool && (!resultStructure || resultStructure === "year")
+      ? sanitizePeriodResults(form.yearResults, "yearNumber", false)
+      : undefined;
+  const professionalPhaseResults =
+    !isSchool && (!resultStructure || resultStructure === "professionalPhase")
+      ? sanitizePeriodResults(form.professionalPhaseResults, "phaseNumber", true)
+      : undefined;
+
+  return {
     educationLevel,
     status: form.status || "completed",
-    ...(educationLevel === "school" && inferredClass ? { schoolClass: inferredClass } : {}),
-    ...(form.qualificationName?.trim() ? { qualificationName: form.qualificationName.trim() } : {}),
-    ...(form.courseName?.trim() ? { courseName: form.courseName.trim() } : {}),
-    ...(form.streamOrGroup?.trim() || form.streamOrCourse?.trim()
-      ? { streamOrGroup: (form.streamOrGroup || form.streamOrCourse).trim() }
-      : {}),
-    ...(form.boardOrUniversity?.trim() ? { boardOrUniversity: form.boardOrUniversity.trim() } : {}),
-    ...(form.institutionName?.trim() || form.institution?.trim()
-      ? { institutionName: (form.institutionName || form.institution).trim() }
-      : {}),
-    ...(form.completionYear || form.yearOfPassing
-      ? { completionYear: Number(form.completionYear || form.yearOfPassing) }
-      : {}),
-    ...(form.percentage !== "" && form.percentage !== undefined
-      ? { percentage: Number(form.percentage) }
-      : {}),
-    ...(form.cgpa !== "" && form.cgpa !== undefined ? { cgpa: Number(form.cgpa) } : {}),
-    ...(form.gradingScale !== "" && form.gradingScale !== undefined
-      ? { gradingScale: Number(form.gradingScale) }
-      : {}),
+    ...(isSchool && inferredClass ? { schoolClass: inferredClass } : {}),
+    ...(qualificationName !== undefined ? { qualificationName } : {}),
+    ...(courseName !== undefined ? { courseName } : {}),
+    ...(streamOrGroup !== undefined ? { streamOrGroup } : {}),
+    ...(boardOrUniversity !== undefined ? { boardOrUniversity } : {}),
+    ...(institutionName !== undefined ? { institutionName } : {}),
+    ...(startYear !== undefined ? { startYear } : {}),
+    ...(completionYear !== undefined ? { completionYear } : {}),
+    ...(totalMarksObtained !== undefined ? { totalMarksObtained } : {}),
+    ...(maximumTotalMarks !== undefined ? { maximumTotalMarks } : {}),
+    ...(percentage !== undefined ? { percentage } : {}),
+    ...(cgpa !== undefined ? { cgpa } : {}),
+    ...(gradingScale !== undefined ? { gradingScale } : {}),
+    ...(subjectMarks !== undefined ? { subjectMarks } : {}),
     ...(typeof form.hasCurrentArrear === "boolean"
       ? { hasCurrentArrear: form.hasCurrentArrear }
       : {}),
-    ...(form.currentArrearCount !== "" && form.currentArrearCount !== undefined
-      ? { currentArrearCount: Number(form.currentArrearCount) }
-      : {}),
+    ...(currentArrearCount !== undefined ? { currentArrearCount } : {}),
+    ...(!isSchool && resultStructure ? { resultStructure } : {}),
+    ...(semesterResults !== undefined ? { semesterResults } : {}),
+    ...(yearResults !== undefined ? { yearResults } : {}),
+    ...(professionalPhaseResults !== undefined ? { professionalPhaseResults } : {}),
   };
-
-  return payload;
 }
 
 export function createStudentEducation(studentId, form) {

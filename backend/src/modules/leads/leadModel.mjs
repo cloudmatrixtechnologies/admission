@@ -7,6 +7,11 @@ const followUpSchema = new mongoose.Schema(
       type: Date,
       required: true,
     },
+    timeSlot: {
+      type: String,
+      enum: ["morning", "afternoon", "evening"],
+      default: null,
+    },
     notes: {
       type: String,
       trim: true,
@@ -47,6 +52,43 @@ const leadHistorySchema = new mongoose.Schema(
     performedBy: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "User",
+      default: null,
+    },
+    performedByType: {
+      type: String,
+      enum: ["user", "system"],
+      default: "user",
+    },
+  },
+  { timestamps: true }
+);
+
+const callLogSchema = new mongoose.Schema(
+  {
+    outcome: {
+      type: String,
+      enum: [
+        "connected",
+        "follow_up",
+        "not_interested",
+        "busy",
+        "no_answer",
+      ],
+      required: true,
+    },
+    remarks: {
+      type: String,
+      trim: true,
+      maxlength: 1000,
+      default: "",
+    },
+    calledAt: {
+      type: Date,
+      default: Date.now,
+    },
+    calledBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "User",
       required: true,
     },
   },
@@ -80,7 +122,13 @@ const leadSchema = new mongoose.Schema(
 
     source: {
       type: String,
-      enum: ["website", "wishlist", "direct", "telecaller", "other"],
+      enum: [
+        "website",
+        "wishlist",
+        "direct",
+        "telecaller",
+        "other",
+      ],
       default: "website",
     },
 
@@ -154,6 +202,11 @@ const leadSchema = new mongoose.Schema(
       default: "",
     },
 
+    callLogs: {
+      type: [callLogSchema],
+      default: [],
+    },
+
     followUps: {
       type: [followUpSchema],
       default: [],
@@ -182,10 +235,38 @@ const leadSchema = new mongoose.Schema(
   }
 );
 
-leadSchema.index({ student: 1, interestedColleges: 1 });
-leadSchema.index({ assignedTelecaller: 1, status: 1 });
-leadSchema.index({ assignedAdmin: 1, assignedAdminRole: 1, status: 1 });
-leadSchema.index({ createdAt: -1 });
+// Indexes
+
+leadSchema.index({
+  student: 1,
+  interestedColleges: 1,
+});
+
+leadSchema.index({
+  assignedTelecaller: 1,
+  status: 1,
+});
+
+leadSchema.index({
+  assignedAdmin: 1,
+  assignedAdminRole: 1,
+  status: 1,
+});
+
+leadSchema.index({
+  createdAt: -1,
+});
+
+leadSchema.index({
+  assignedTelecaller: 1,
+  "followUps.followUpDate": 1,
+  "followUps.status": 1,
+});
+
+leadSchema.index({
+  "callLogs.calledBy": 1,
+  "callLogs.calledAt": -1,
+});
 
 const Lead = mongoose.model("Lead", leadSchema);
 

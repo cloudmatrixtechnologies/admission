@@ -358,44 +358,12 @@ export default function DashboardOverviewScreen({ navigation, route }) {
   <View style={styles.brandCenter}>
     <View style={styles.profileBrandStack}>
       <Image
-        source={require('../../../assets/brand-logo.png')}
+        source={require('../../../assets/brand_icon.png')}
         style={styles.profileBrandLogo}
         resizeMode="contain"
       />
 
-      <View style={styles.profileBrandTitleRow}>
-        <Text style={styles.profileBrandWord} numberOfLines={1}>
-          ADMIZ
-        </Text>
-
-        <View style={styles.profileDualAContainer}>
-          <Text style={styles.profileBrandWord}>A</Text>
-
-          <View style={styles.profileDualATopClip} pointerEvents="none">
-            <Text style={[styles.profileBrandWord, styles.profileDualASecondary]}>
-              A
-            </Text>
-          </View>
-
-          <View style={styles.profileDualACurveGap} pointerEvents="none">
-            <Svg width={15} height={7} viewBox="0 0 24 12" fill="none">
-              <Path
-                d="M1 10.5C7 3.5 15 2.5 23 4.5"
-                stroke="#FFFFFF"
-                strokeWidth="2.4"
-                strokeLinecap="round"
-              />
-            </Svg>
-          </View>
-        </View>
-
-        <Text
-          style={[styles.profileBrandWord, styles.profileBrandLastN]}
-          numberOfLines={1}
-        >
-          N
-        </Text>
-      </View>
+      
     </View>
   </View>
 
@@ -884,8 +852,8 @@ profileBrandStack: {
   gap: 2,
 },
 profileBrandLogo: {
-  width: 34,
-  height: 26,
+  width: 250,
+  height: 46,
 },
 profileBrandTitleRow: {
   flexDirection: 'row',

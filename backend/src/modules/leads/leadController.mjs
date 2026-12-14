@@ -7,7 +7,9 @@ import {
   shareLeadWithAdmin,
   updateLeadCallStatus,
   addLeadFollowUp,
+  updateLeadFollowUpStatus,
   reviewLead,
+  getTelecallerCallHistory,
 } from "./leadService.mjs";
 
 export const createLeadController = async (req, res, next) => {
@@ -197,6 +199,39 @@ export const addLeadFollowUpController = async (
   }
 };
 
+// Update follow-up status.
+export const updateLeadFollowUpStatusController = async (
+  req,
+  res,
+  next
+) => {
+  try {
+    const { status } = req.body;
+
+    const lead = await updateLeadFollowUpStatus(
+      req.params.leadId,
+      req.user.id,
+      req.params.followUpId,
+      status
+    );
+
+    if (!lead) {
+      return res.status(404).json({
+        success: false,
+        message: "Lead or follow-up not found",
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: "Follow-up status updated successfully",
+      data: lead,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
 export const reviewLeadController = async (req, res, next) => {
   try {
     const { decision, remarks } = req.body;
@@ -220,6 +255,33 @@ export const reviewLeadController = async (req, res, next) => {
       success: true,
       message: "Lead reviewed successfully",
       data: lead,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// Get telecaller call history with filters.
+export const getTelecallerCallHistoryController = async (
+  req,
+  res,
+  next
+) => {
+  try {
+    const filters = {
+      outcome: req.query.outcome,
+      timeline: req.query.timeline,
+    };
+
+    const historyData = await getTelecallerCallHistory(
+      req.user.id,
+      filters
+    );
+
+    return res.status(200).json({
+      success: true,
+      message: "Telecaller call history retrieved successfully",
+      data: historyData,
     });
   } catch (error) {
     next(error);
