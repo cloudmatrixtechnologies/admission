@@ -1,255 +1,348 @@
 
 import mongoose from "mongoose";
-
 import Lead from "./leadModel.mjs";
-import Student from "../students/studentModel.mjs";
 import User from "../users/userModel.mjs";
-import College from "../colleges/collegeModel.mjs";
-import Course from "../courses/courseModel.mjs";
+import Student from "../students/studentModel.mjs";
 
-const createError = (message, statusCode) =>
-  Object.assign(new Error(message), { statusCode });
+const createError = (message, statusCode = 400) => {
+  const error = new Error(message);
+  error.statusCode = statusCode;
+  return error;
+};
 
 const validateId = (id, fieldName = "ID") => {
-  if (!mongoose.isValidObjectId(id)) {
+  if (!id || !mongoose.Types.ObjectId.isValid(id)) {
     throw createError(`Invalid ${fieldName}`, 400);
   }
 };
 
-const validateIds = (ids, fieldName = "IDs") => {
-  if (
-    !Array.isArray(ids) ||
-    ids.length === 0 ||
-    ids.some((id) => !mongoose.isValidObjectId(id)) ||
-    new Set(ids.map((id) => String(id))).size !== ids.length
-  ) {
-    throw createError(`Invalid ${fieldName}`, 400);
-  }
-};
-
-const validateRole = (role) => {
-  const allowedRoles = [
-    "superAdmin",
-    "managerAdmin",
-    "telecaller",
-    "collegeAdmin",
-    "consultationAdmin",
-  ];
-
-  if (!allowedRoles.includes(role)) {
-    throw createError("Unauthorized role", 403);
-  }
-};
-
-const leadPopulate = [
-  { path: "student" },
-  { path: "interestedColleges" },
-  { path: "interestedCourses" },
-  { path: "assignedTelecaller", select: "fullName mobileNumber" },
-  { path: "assignedAdmin", select: "fullName mobileNumber" },
-  { path: "followUps.createdBy", select: "fullName" },
+const validCallOutcomes = [
+  "connected",
+  "follow_up",
+  "not_interested",
+  "busy",
+  "no_answer",
 ];
 
-export const createLead = async (leadData, userId) => {
+const validCallStatuses = [
+  "not_called",
+  "called",
+  "connected",
+  "not_connected",
+  "interested",
+  "not_interested",
+  "follow_up_required",
+];
+
+const validLeadStatuses = [
+  "new",
+  "assigned",
+  "contacted",
+  "interested",
+  "not_interested",
+  "follow_up",
+  "shared",
+  "under_review",
+  "accepted",
+  "rejected",
+  "re_requested",
+  "converted",
+  "closed",
+];
+
+const validFollowUpStatuses = [
+  "pending",
+  "completed",
+  "missed",
+];
+
+const validTimeSlots = [
+  "morning",
+  "afternoon",
+  "evening",
+];
+
+const adminRoles = [
+  "collegeAdmin",
+  "consultationAdmin",
+];
+
+const addHistory = (
+  lead,
+  action,
+  previousStatus,
+  newStatus,
+  remarks,
+  performedBy
+) => {
+  lead.history.push({
+    action,
+    previousStatus: previousStatus || "",
+    newStatus: newStatus || "",
+    remarks: remarks || "",
+    performedBy,
+  });
+};
+
+const getIndiaDateRange = (date = new Date()) => {
+  const indiaDate = new Date(
+    date.getTime() + 330 * 60 * 1000
+  );
+
+  const todayStart =
+    Date.UTC(
+      indiaDate.getUTCFullYear(),
+      indiaDate.getUTCMonth(),
+      indiaDate.getUTCDate()
+    ) - 330 * 60 * 1000;
+
+  return {
+    todayStart: new Date(todayStart),
+    tomorrowStart: new Date(
+      todayStart + 24 * 60 * 60 * 1000
+    ),
+    yesterdayStart: new Date(
+      todayStart - 24 * 60 * 60 * 1000
+    ),
+  };
+};
+
+const populateLead = (query) => {
+  return query
+    .populate({
+      path: "student",
+      select:
+        "studentId fullName email studentMobile parentUser",
+      populate: {
+        path: "parentUser",
+        select: "fullName mobileNumber",
+      },
+    })
+    .populate(
+      "interestedColleges",
+      "collegeName category district state"
+    )
+    .populate("interestedCourses")
+    .populate(
+      "assignedTelecaller",
+      "fullName mobileNumber"
+    )
+    .populate(
+      "assignedAdmin",
+      "fullName mobileNumber role"
+    )
+    .populate("assignedBy", "fullName role");
+};
+
+// Apply role-based access to lead queries.
+const getRoleQuery = (userId, role) => {
   validateId(userId, "User ID");
 
-  const {
-    studentId,
-    interestedColleges,
-    interestedCourses,
-  } = leadData;
+  if (role === "superAdmin" || role === "managerAdmin") {
+    return {};
+  }
 
-  validateId(studentId, "Student ID");
-  validateIds(interestedColleges, "College IDs");
-  validateIds(interestedCourses, "Course IDs");
+  if (role === "telecaller") {
+    return {
+      assignedTelecaller: userId,
+    };
+  }
 
-  const student = await Student.findOne({
-    _id: studentId,
-    $or: [
-      { parentUser: userId },
-      { studentUser: userId },
-    ],
-    status: "active",
-  });
+  if (adminRoles.includes(role)) {
+    return {
+      assignedAdmin: userId,
+      assignedAdminRole: role,
+    };
+  }
+
+  throw createError("Access denied", 403);
+};
+
+// Create a new lead with student ownership validation.
+export const createLead = async (
+  leadData,
+  userId,
+  role
+) => {
+  validateId(userId, "User ID");
+
+  if (!leadData?.student) {
+    throw createError("Student is required", 400);
+  }
+
+  validateId(leadData.student, "Student ID");
+
+  let studentQuery = {
+    _id: leadData.student,
+  };
+
+  if (role === "parent") {
+    studentQuery.parentUser = userId;
+  } else if (role === "student") {
+    studentQuery.studentUser = userId;
+  } else {
+    throw createError(
+      "Only parent or student can create a lead",
+      403
+    );
+  }
+
+  const student = await Student.findOne(studentQuery);
 
   if (!student) {
-    return null;
-  }
-
-  const colleges = await College.find({
-    _id: { $in: interestedColleges },
-    status: "active",
-    visibility: "published",
-    approvalStatus: "approved",
-  });
-
-  if (colleges.length !== interestedColleges.length) {
     throw createError(
-      "One or more colleges are unavailable or not approved",
-      400
+      "Student not found or you do not have permission to create a lead for this student",
+      404
     );
   }
 
-  const categories = [
-    ...new Set(colleges.map((college) => college.category)),
-  ];
-
-  const courses = await Course.find({
-    _id: { $in: interestedCourses },
-    category: { $in: categories },
-    status: "active",
-  });
-
-  if (courses.length !== interestedCourses.length) {
-    throw createError("Invalid interested courses", 400);
-  }
-
-  const existingLead = await Lead.findOne({
-    student: studentId,
-    interestedColleges: { $in: interestedColleges },
-    isActive: true,
-    status: { $nin: ["closed", "converted"] },
-  });
-
-  if (existingLead) {
-    throw createError(
-      "An active lead already exists for one or more selected colleges",
-      409
-    );
-  }
-
-  return Lead.create({
-    student: studentId,
-    interestedColleges,
-    interestedCourses,
+  const lead = await Lead.create({
+    student: leadData.student,
+    interestedColleges:
+      leadData.interestedColleges || [],
+    interestedCourses:
+      leadData.interestedCourses || [],
+    source: leadData.source || "website",
+    status: "new",
+    callStatus: "not_called",
     createdBy: userId,
+    isActive: true,
     history: [
       {
-        action: "lead_created",
+        action: "Lead created",
+        previousStatus: "",
         newStatus: "new",
+        remarks: leadData.remarks || "New lead created",
         performedBy: userId,
       },
     ],
   });
+
+  return populateLead(
+    Lead.findById(lead._id)
+  );
 };
 
-export const getLeads = async (filters = {}, userId, role) => {
-  validateId(userId, "User ID");
-  validateRole(role);
+// Get leads with role-based access and filters.
+export const getLeads = async (
+  filters = {},
+  userId,
+  role
+) => {
+  const roleQuery = getRoleQuery(userId, role);
 
-  const searchFilters = {
+  const query = {
     isActive: true,
+    ...roleQuery,
   };
 
-  if (["superAdmin", "managerAdmin"].includes(role)) {
-    // These roles can view all active leads.
-  } else if (role === "telecaller") {
-    searchFilters.assignedTelecaller = userId;
-  } else {
-    searchFilters.assignedAdmin = userId;
-    searchFilters.assignedAdminRole = role;
-  }
-
   if (filters.status) {
-    searchFilters.status = filters.status;
+    if (!validLeadStatuses.includes(filters.status)) {
+      throw createError("Invalid lead status", 400);
+    }
+
+    query.status = filters.status;
   }
 
   if (filters.interestedCollege) {
-    validateId(filters.interestedCollege, "College ID");
-    searchFilters.interestedColleges = filters.interestedCollege;
-  }
-
-  if (
-    filters.assignedTelecaller &&
-    ["superAdmin", "managerAdmin"].includes(role)
-  ) {
-    validateId(filters.assignedTelecaller, "Telecaller ID");
-    searchFilters.assignedTelecaller = filters.assignedTelecaller;
-  }
-
-  if (
-    filters.assignedAdmin &&
-    ["superAdmin", "managerAdmin"].includes(role)
-  ) {
-    validateId(filters.assignedAdmin, "Admin ID");
-    searchFilters.assignedAdmin = filters.assignedAdmin;
-  }
-
-  if (
-    filters.assignedAdminRole &&
-    ["superAdmin", "managerAdmin"].includes(role)
-  ) {
-    const allowedAdminRoles = [
-      "collegeAdmin",
-      "consultationAdmin",
-    ];
-
-    if (!allowedAdminRoles.includes(filters.assignedAdminRole)) {
-      throw createError("Invalid admin role", 400);
-    }
-
-    searchFilters.assignedAdminRole = filters.assignedAdminRole;
-  }
-
-  return Lead.find(searchFilters)
-    .populate(leadPopulate)
-    .sort({ createdAt: -1 })
-    .lean();
-};
-
-export const getLeadById = async (leadId, userId, role) => {
-  validateId(leadId, "Lead ID");
-  validateId(userId, "User ID");
-  validateRole(role);
-
-  const lead = await Lead.findOne({
-    _id: leadId,
-    isActive: true,
-  })
-    .populate(leadPopulate)
-    .lean();
-
-  if (!lead) {
-    return null;
-  }
-
-  const isAuthorized =
-    ["superAdmin", "managerAdmin"].includes(role) ||
-    (
-      role === "telecaller" &&
-      String(lead.assignedTelecaller?._id) === String(userId)
-    ) ||
-    (
-      ["collegeAdmin", "consultationAdmin"].includes(role) &&
-      String(lead.assignedAdmin?._id) === String(userId) &&
-      lead.assignedAdminRole === role
+    validateId(
+      filters.interestedCollege,
+      "College ID"
     );
 
-  if (!isAuthorized) {
-    return null;
+    query.interestedColleges =
+      filters.interestedCollege;
+  }
+
+  if (filters.assignedTelecaller) {
+    validateId(
+      filters.assignedTelecaller,
+      "Telecaller ID"
+    );
+
+    if (role !== "superAdmin" && role !== "managerAdmin") {
+      throw createError(
+        "You cannot filter leads by another telecaller",
+        403
+      );
+    }
+
+    query.assignedTelecaller =
+      filters.assignedTelecaller;
+  }
+
+  if (filters.assignedAdmin) {
+    validateId(
+      filters.assignedAdmin,
+      "Admin ID"
+    );
+
+    if (role !== "superAdmin" && role !== "managerAdmin") {
+      throw createError(
+        "You cannot filter leads by another admin",
+        403
+      );
+    }
+
+    query.assignedAdmin = filters.assignedAdmin;
+  }
+
+  if (filters.assignedAdminRole) {
+    if (!adminRoles.includes(filters.assignedAdminRole)) {
+      throw createError(
+        "Invalid assigned admin role",
+        400
+      );
+    }
+
+    query.assignedAdminRole =
+      filters.assignedAdminRole;
+  }
+
+  const leads = await populateLead(
+    Lead.find(query).sort({ createdAt: -1 })
+  ).lean();
+
+  return leads;
+};
+
+// Get one lead with role-based access.
+export const getLeadById = async (
+  leadId,
+  userId,
+  role
+) => {
+  validateId(leadId, "Lead ID");
+
+  const roleQuery = getRoleQuery(userId, role);
+
+  const lead = await populateLead(
+    Lead.findOne({
+      _id: leadId,
+      isActive: true,
+      ...roleQuery,
+    })
+  );
+
+  if (!lead) {
+    throw createError(
+      "Lead not found or access denied",
+      404
+    );
   }
 
   return lead;
 };
 
+// Assign a lead to a telecaller.
 export const assignLeadToTelecaller = async (
   leadId,
   telecallerId,
-  managerId
+  assignedBy
 ) => {
   validateId(leadId, "Lead ID");
   validateId(telecallerId, "Telecaller ID");
-  validateId(managerId, "Manager ID");
-
-  const manager = await User.findOne({
-    _id: managerId,
-    role: "managerAdmin",
-    status: "active",
-  });
-
-  if (!manager) {
-    throw createError("Active Manager Admin not found", 403);
-  }
+  validateId(assignedBy, "Assigned By User ID");
 
   const telecaller = await User.findOne({
     _id: telecallerId,
@@ -258,7 +351,10 @@ export const assignLeadToTelecaller = async (
   });
 
   if (!telecaller) {
-    return null;
+    throw createError(
+      "Active telecaller not found",
+      404
+    );
   }
 
   const lead = await Lead.findOne({
@@ -267,50 +363,51 @@ export const assignLeadToTelecaller = async (
   });
 
   if (!lead) {
-    return null;
+    throw createError("Lead not found", 404);
   }
 
   const previousStatus = lead.status;
+  const previousTelecaller = lead.assignedTelecaller;
 
   lead.assignedTelecaller = telecallerId;
-  lead.assignedBy = managerId;
+  lead.assignedBy = assignedBy;
   lead.assignedAt = new Date();
-  lead.status = "assigned";
 
-  lead.history.push({
-    action: "assigned_to_telecaller",
+  if (lead.status === "new") {
+    lead.status = "assigned";
+  }
+
+  addHistory(
+    lead,
+    previousTelecaller
+      ? "Lead reassigned to telecaller"
+      : "Lead assigned to telecaller",
     previousStatus,
-    newStatus: "assigned",
-    performedBy: managerId,
-  });
+    lead.status,
+    "Lead assigned to telecaller",
+    assignedBy
+  );
 
   await lead.save();
 
-  return lead;
+  return populateLead(
+    Lead.findById(lead._id)
+  );
 };
 
+// Share a lead with an admin.
 export const shareLeadWithAdmin = async (
   leadId,
   adminId,
   adminRole,
-  managerId
+  sharedBy
 ) => {
   validateId(leadId, "Lead ID");
   validateId(adminId, "Admin ID");
-  validateId(managerId, "Manager ID");
+  validateId(sharedBy, "Shared By User ID");
 
-  if (!["collegeAdmin", "consultationAdmin"].includes(adminRole)) {
+  if (!adminRoles.includes(adminRole)) {
     throw createError("Invalid admin role", 400);
-  }
-
-  const manager = await User.findOne({
-    _id: managerId,
-    role: "managerAdmin",
-    status: "active",
-  });
-
-  if (!manager) {
-    throw createError("Active Manager Admin not found", 403);
   }
 
   const admin = await User.findOne({
@@ -320,7 +417,10 @@ export const shareLeadWithAdmin = async (
   });
 
   if (!admin) {
-    return null;
+    throw createError(
+      "Active admin not found",
+      404
+    );
   }
 
   const lead = await Lead.findOne({
@@ -329,66 +429,42 @@ export const shareLeadWithAdmin = async (
   });
 
   if (!lead) {
-    return null;
-  }
-
-  if (adminRole === "collegeAdmin") {
-    const collegeAccess = await College.findOne({
-      _id: { $in: lead.interestedColleges },
-      collegeAdmin: adminId,
-      status: "active",
-      visibility: "published",
-      approvalStatus: "approved",
-    });
-
-    if (!collegeAccess) {
-      throw createError(
-        "This college admin does not manage any selected college",
-        403
-      );
-    }
+    throw createError("Lead not found", 404);
   }
 
   const previousStatus = lead.status;
 
   lead.assignedAdmin = adminId;
   lead.assignedAdminRole = adminRole;
-  lead.assignedBy = managerId;
-  lead.assignedAt = new Date();
   lead.status = "shared";
 
-  lead.history.push({
-    action: "shared_with_admin",
+  addHistory(
+    lead,
+    "Lead shared with admin",
     previousStatus,
-    newStatus: "shared",
-    performedBy: managerId,
-  });
+    "shared",
+    `Lead shared with ${adminRole}`,
+    sharedBy
+  );
 
   await lead.save();
 
-  return lead;
+  return populateLead(
+    Lead.findById(lead._id)
+  );
 };
 
+// Update telecaller call status.
 export const updateLeadCallStatus = async (
   leadId,
   userId,
   callStatus,
-  remarks
+  remarks = ""
 ) => {
   validateId(leadId, "Lead ID");
   validateId(userId, "User ID");
 
-  const allowedCallStatuses = [
-    "not_called",
-    "called",
-    "connected",
-    "not_connected",
-    "interested",
-    "not_interested",
-    "follow_up_required",
-  ];
-
-  if (!allowedCallStatuses.includes(callStatus)) {
+  if (!validCallStatuses.includes(callStatus)) {
     throw createError("Invalid call status", 400);
   }
 
@@ -399,38 +475,46 @@ export const updateLeadCallStatus = async (
   });
 
   if (!lead) {
-    return null;
+    throw createError(
+      "Assigned lead not found",
+      404
+    );
   }
 
   const previousStatus = lead.status;
+  const previousCallStatus = lead.callStatus;
 
   lead.callStatus = callStatus;
 
-  const statusMapping = {
+  const statusMap = {
+    connected: "contacted",
     interested: "interested",
     not_interested: "not_interested",
     follow_up_required: "follow_up",
-    connected: "contacted",
   };
 
-  if (statusMapping[callStatus]) {
-    lead.status = statusMapping[callStatus];
+  if (statusMap[callStatus]) {
+    lead.status = statusMap[callStatus];
   }
 
-  lead.history.push({
-    action: "call_status_updated",
+  addHistory(
+    lead,
+    "Call status updated",
     previousStatus,
-    newStatus: lead.status,
-    remarks,
-    performedBy: userId,
-  });
+    lead.status,
+    remarks ||
+      `Call status changed from ${previousCallStatus} to ${callStatus}`,
+    userId
+  );
 
   await lead.save();
 
-  return lead;
+  return populateLead(
+    Lead.findById(lead._id)
+  );
 };
 
-// Add an individual call attempt to the lead.
+// Add a call log.
 export const addLeadCallLog = async (
   leadId,
   userId,
@@ -440,15 +524,7 @@ export const addLeadCallLog = async (
   validateId(leadId, "Lead ID");
   validateId(userId, "User ID");
 
-  const allowedOutcomes = [
-    "connected",
-    "follow_up",
-    "not_interested",
-    "busy",
-    "no_answer",
-  ];
-
-  if (!allowedOutcomes.includes(outcome)) {
+  if (!validCallOutcomes.includes(outcome)) {
     throw createError("Invalid call outcome", 400);
   }
 
@@ -459,17 +535,22 @@ export const addLeadCallLog = async (
   });
 
   if (!lead) {
-    return null;
+    throw createError(
+      "Assigned lead not found",
+      404
+    );
   }
+
+  const previousStatus = lead.status;
 
   lead.callLogs.push({
     outcome,
-    remarks,
+    remarks: remarks || "",
     calledAt: new Date(),
     calledBy: userId,
   });
 
-  const callStatusMapping = {
+  const callStatusMap = {
     connected: "connected",
     follow_up: "follow_up_required",
     not_interested: "not_interested",
@@ -477,46 +558,73 @@ export const addLeadCallLog = async (
     no_answer: "not_connected",
   };
 
-  lead.callStatus = callStatusMapping[outcome];
+  lead.callStatus = callStatusMap[outcome];
 
-  const leadStatusMapping = {
+  const leadStatusMap = {
     connected: "contacted",
     follow_up: "follow_up",
     not_interested: "not_interested",
   };
 
-  if (leadStatusMapping[outcome]) {
-    lead.status = leadStatusMapping[outcome];
+  if (leadStatusMap[outcome]) {
+    lead.status = leadStatusMap[outcome];
   }
 
-  lead.history.push({
-    action: "call_log_added",
-    newStatus: lead.status,
-    remarks,
-    performedBy: userId,
-  });
+  addHistory(
+    lead,
+    "Call log added",
+    previousStatus,
+    lead.status,
+    remarks || `Call outcome: ${outcome}`,
+    userId
+  );
 
   await lead.save();
 
-  return lead;
+  return populateLead(
+    Lead.findById(lead._id)
+  );
 };
 
+// Add a follow-up with optional time slot.
 export const addLeadFollowUp = async (
   leadId,
   userId,
-  followUpData
+  followUpData = {}
 ) => {
   validateId(leadId, "Lead ID");
   validateId(userId, "User ID");
 
-  const followUpDate = new Date(followUpData.followUpDate);
+  const {
+    followUpDate,
+    timeSlot,
+    notes,
+  } = followUpData;
+
+  if (!followUpDate) {
+    throw createError(
+      "Follow-up date is required",
+      400
+    );
+  }
+
+  const parsedDate = new Date(followUpDate);
+
+  if (Number.isNaN(parsedDate.getTime())) {
+    throw createError(
+      "Invalid follow-up date",
+      400
+    );
+  }
 
   if (
-    !followUpData.followUpDate ||
-    Number.isNaN(followUpDate.getTime()) ||
-    followUpDate < new Date()
+    timeSlot &&
+    !validTimeSlots.includes(timeSlot)
   ) {
-    throw createError("Invalid follow-up date", 400);
+    throw createError(
+      "Invalid follow-up time slot",
+      400
+    );
   }
 
   const lead = await Lead.findOne({
@@ -526,58 +634,145 @@ export const addLeadFollowUp = async (
   });
 
   if (!lead) {
-    return null;
+    throw createError(
+      "Assigned lead not found",
+      404
+    );
   }
 
   const previousStatus = lead.status;
 
   lead.followUps.push({
-    followUpDate,
-    notes: followUpData.notes,
+    followUpDate: parsedDate,
+    timeSlot: timeSlot || null,
+    notes: notes || "",
+    status: "pending",
     createdBy: userId,
   });
 
+  lead.callStatus = "follow_up_required";
   lead.status = "follow_up";
 
-  lead.history.push({
-    action: "follow_up_added",
+  addHistory(
+    lead,
+    "Follow-up created",
     previousStatus,
-    newStatus: "follow_up",
-    performedBy: userId,
-  });
+    "follow_up",
+    notes || "Follow-up scheduled",
+    userId
+  );
 
   await lead.save();
 
-  return lead;
+  return populateLead(
+    Lead.findById(lead._id)
+  );
 };
 
-export const reviewLead = async (
+// Update follow-up status.
+export const updateLeadFollowUpStatus = async (
   leadId,
-  adminId,
-  adminRole,
-  decision,
-  remarks
+  userId,
+  followUpId,
+  status
 ) => {
   validateId(leadId, "Lead ID");
-  validateId(adminId, "Admin ID");
+  validateId(userId, "User ID");
+  validateId(followUpId, "Follow-up ID");
 
-  if (!["collegeAdmin", "consultationAdmin"].includes(adminRole)) {
-    throw createError("Invalid admin role", 400);
-  }
-
-  if (!["accepted", "rejected", "re_requested"].includes(decision)) {
-    throw createError("Invalid review decision", 400);
+  if (!validFollowUpStatuses.includes(status)) {
+    throw createError(
+      "Invalid follow-up status",
+      400
+    );
   }
 
   const lead = await Lead.findOne({
     _id: leadId,
-    assignedAdmin: adminId,
-    assignedAdminRole: adminRole,
+    assignedTelecaller: userId,
     isActive: true,
   });
 
   if (!lead) {
-    return null;
+    throw createError(
+      "Assigned lead not found",
+      404
+    );
+  }
+
+  const followUp = lead.followUps.id(followUpId);
+
+  if (!followUp) {
+    throw createError(
+      "Follow-up not found",
+      404
+    );
+  }
+
+  followUp.status = status;
+
+  addHistory(
+    lead,
+    "Follow-up status updated",
+    lead.status,
+    lead.status,
+    `Follow-up marked as ${status}`,
+    userId
+  );
+
+  await lead.save();
+
+  return populateLead(
+    Lead.findById(lead._id)
+  );
+};
+
+// Review a lead.
+export const reviewLead = async (
+  leadId,
+  userId,
+  role,
+  decision,
+  remarks = ""
+) => {
+  validateId(leadId, "Lead ID");
+  validateId(userId, "User ID");
+
+  if (!adminRoles.includes(role)) {
+    throw createError(
+      "You are not allowed to review leads",
+      403
+    );
+  }
+
+  const allowedDecisions = [
+    "under_review",
+    "accepted",
+    "rejected",
+    "re_requested",
+    "converted",
+    "closed",
+  ];
+
+  if (!allowedDecisions.includes(decision)) {
+    throw createError(
+      "Invalid review decision",
+      400
+    );
+  }
+
+  const lead = await Lead.findOne({
+    _id: leadId,
+    assignedAdmin: userId,
+    assignedAdminRole: role,
+    isActive: true,
+  });
+
+  if (!lead) {
+    throw createError(
+      "Assigned lead not found",
+      404
+    );
   }
 
   const previousStatus = lead.status;
@@ -585,15 +780,162 @@ export const reviewLead = async (
   lead.status = decision;
   lead.reviewRemarks = remarks || "";
 
-  lead.history.push({
-    action: "lead_reviewed",
+  addHistory(
+    lead,
+    "Lead reviewed",
     previousStatus,
-    newStatus: decision,
-    remarks,
-    performedBy: adminId,
-  });
+    decision,
+    remarks || `Lead status changed to ${decision}`,
+    userId
+  );
 
   await lead.save();
 
-  return lead;
+  return populateLead(
+    Lead.findById(lead._id)
+  );
+};
+
+// Get only this telecaller's call history,
+// including calls made before lead reassignment.
+export const getTelecallerCallHistory = async (
+  userId,
+  filters = {}
+) => {
+  validateId(userId, "User ID");
+
+  if (
+    filters.outcome &&
+    !validCallOutcomes.includes(filters.outcome)
+  ) {
+    throw createError(
+      "Invalid call outcome filter",
+      400
+    );
+  }
+
+  const allowedTimelines = [
+    "today",
+    "yesterday",
+    "older",
+  ];
+
+  if (
+    filters.timeline &&
+    !allowedTimelines.includes(filters.timeline)
+  ) {
+    throw createError(
+      "Invalid timeline filter",
+      400
+    );
+  }
+
+  const {
+    todayStart,
+    tomorrowStart,
+    yesterdayStart,
+  } = getIndiaDateRange();
+
+  const leads = await Lead.find({
+    isActive: true,
+    "callLogs.calledBy": userId,
+  })
+    .populate({
+      path: "student",
+      select:
+        "studentId fullName email studentMobile parentUser",
+      populate: {
+        path: "parentUser",
+        select: "fullName mobileNumber",
+      },
+    })
+    .lean();
+
+  let callHistory = leads.flatMap((lead) =>
+    (lead.callLogs || [])
+      .filter(
+        (callLog) =>
+          String(callLog.calledBy) === String(userId)
+      )
+      .map((callLog) => ({
+        _id: callLog._id,
+        leadId: lead._id,
+        student: lead.student
+          ? {
+              ...lead.student,
+              parent: lead.student.parentUser || null,
+            }
+          : null,
+        outcome: callLog.outcome,
+        remarks: callLog.remarks,
+        calledAt: callLog.calledAt,
+        calledBy: callLog.calledBy,
+      }))
+  );
+
+  const counts = {
+    totalCalls: callHistory.length,
+    connectedCalls: 0,
+    followUpCalls: 0,
+    notInterestedCalls: 0,
+    busyCalls: 0,
+    noAnswerCalls: 0,
+  };
+
+  for (const call of callHistory) {
+    if (call.outcome === "connected") {
+      counts.connectedCalls += 1;
+    } else if (call.outcome === "follow_up") {
+      counts.followUpCalls += 1;
+    } else if (call.outcome === "not_interested") {
+      counts.notInterestedCalls += 1;
+    } else if (call.outcome === "busy") {
+      counts.busyCalls += 1;
+    } else if (call.outcome === "no_answer") {
+      counts.noAnswerCalls += 1;
+    }
+  }
+
+  if (filters.outcome) {
+    callHistory = callHistory.filter(
+      (call) => call.outcome === filters.outcome
+    );
+  }
+
+  if (filters.timeline === "today") {
+    callHistory = callHistory.filter((call) => {
+      const callTime = new Date(call.calledAt);
+
+      return (
+        callTime >= todayStart &&
+        callTime < tomorrowStart
+      );
+    });
+  } else if (filters.timeline === "yesterday") {
+    callHistory = callHistory.filter((call) => {
+      const callTime = new Date(call.calledAt);
+
+      return (
+        callTime >= yesterdayStart &&
+        callTime < todayStart
+      );
+    });
+  } else if (filters.timeline === "older") {
+    callHistory = callHistory.filter(
+      (call) =>
+        new Date(call.calledAt) < yesterdayStart
+    );
+  }
+
+  callHistory.sort(
+    (firstCall, secondCall) =>
+      new Date(secondCall.calledAt).getTime() -
+      new Date(firstCall.calledAt).getTime()
+  );
+
+  return {
+    counts,
+    count: callHistory.length,
+    data: callHistory,
+  };
 };
