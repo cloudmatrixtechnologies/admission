@@ -15,6 +15,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useMobileAuth } from '../../context/MobileAuthContext';
+import { useMobileWishlist } from '../../context/MobileWishlistContext';
 import AdmizanBrandHeader from '../../components/common/AdmizanBrandHeader';
 import {
   COUNTRIES,
@@ -25,6 +26,7 @@ import {
 export default function LoginScreen({ navigation }) {
   const { signInWithMobile } = useMobileAuth();
   const scrollRef = useRef(null);
+  const { commitPendingWishlistItem } = useMobileWishlist();
 
   const [mobileCountry, setMobileCountry] = useState('IN');
   const [mobileNumber, setMobileNumber] = useState('');
@@ -78,18 +80,19 @@ export default function LoginScreen({ navigation }) {
     }
 
     setLoading(true);
-    try {
-      await signInWithMobile({
-        mobileNumber: cleanMobile,
-        mobileCountry,
-        password,
-      });
-      navigation.navigate('MainTabs', { screen: 'Home' });
-    } catch (err) {
-      setErrorMsg(err?.message || 'Sign in failed. Please check your details.');
-    } finally {
-      setLoading(false);
-    }
+try {
+  await signInWithMobile({
+    mobileNumber: cleanMobile,
+    mobileCountry,
+    password,
+  });
+  await commitPendingWishlistItem?.();
+  navigation.navigate('DashboardOverviewScreen');
+} catch (err) {
+  setErrorMsg(err?.message || 'Sign in failed. Please check your details.');
+} finally {
+  setLoading(false);
+}
   };
 
   return (

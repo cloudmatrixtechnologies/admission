@@ -51,7 +51,11 @@ function getNextThreeAmIst(now = new Date()) {
   return istTime.getTime() - istOffsetMs;
 }
 
-const SESSION_STORAGE_KEYS = [
+
+
+
+const STUDENT_STORAGE_KEYS = [
+
   "admizan_student_profile",
   "admizan_student_session",
   "admizan_student_applications",
@@ -206,6 +210,9 @@ export function AuthProvider({ children }) {
       try {
         await sendSessionActivity();
       } catch (err) {
+
+        // Only expire session on explicit 401; ignore temporary network/backend disconnects
+
         if (err?.status === 401) {
           clearSessionState("Your session has expired. Please log in again.");
         }
@@ -318,9 +325,13 @@ export function AuthProvider({ children }) {
 
     const timer = setTimeout(async () => {
       await handleLogout();
+
       setSessionExpiredMessage(
         "Daily session expired at 3:00 AM IST. Please log in again."
       );
+
+      window.location.replace("/login");
+
     }, remainingTime);
 
     return () => clearTimeout(timer);

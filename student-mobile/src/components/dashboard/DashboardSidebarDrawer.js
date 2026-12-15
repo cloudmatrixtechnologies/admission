@@ -10,14 +10,46 @@ import {
   Image,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useNavigation } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 
 const PRIMARY_NAV = [
-  { key: 'Dashboard', label: 'Dashboard', icon: 'home-outline', activeIcon: 'home' },
-  { key: 'AcademicDetails', label: 'Academic Details', icon: 'book-outline', activeIcon: 'book' },
-  { key: 'Documents', label: 'Documents', icon: 'document-text-outline', activeIcon: 'document-text' },
-  { key: 'MyApplications', label: 'My Applications', icon: 'list-outline', activeIcon: 'list' },
-  { key: 'Wishlist', label: 'Wishlist', icon: 'heart-outline', activeIcon: 'heart' },
+  {
+    key: 'DashboardOverviewScreen',
+    label: 'Personal Profile',
+    icon: 'person-outline',
+    activeIcon: 'person',
+  },
+  {
+    key: 'EducationHistoryScreen',
+    label: 'Education History',
+    icon: 'school-outline',
+    activeIcon: 'school',
+  },
+  {
+    key: 'AcademicMarksScreen',
+    label: 'Academic Results',
+    icon: 'ribbon-outline',
+    activeIcon: 'ribbon',
+  },
+  {
+    key: 'DocumentsScreen',
+    label: 'Documents',
+    icon: 'document-text-outline',
+    activeIcon: 'document-text',
+  },
+  {
+    key: 'MyApplications',
+    label: 'My Applications',
+    icon: 'list-outline',
+    activeIcon: 'list',
+  },
+  {
+    key: 'Wishlist',
+    label: 'Wishlist',
+    icon: 'heart-outline',
+    activeIcon: 'heart',
+  },
 ];
 
 const SECONDARY_NAV = [
@@ -27,7 +59,7 @@ const SECONDARY_NAV = [
 export default function DashboardSidebarDrawer({
   visible,
   onClose,
-  activeKey = 'Dashboard',
+  activeKey = 'DashboardOverviewScreen',
   studentName = 'Student Profile',
   studentSubtitle = '',
   avatarUri = '',
@@ -35,7 +67,19 @@ export default function DashboardSidebarDrawer({
   onSelectRoute,
   onLogout,
   onDeleteAccount,
+  postLogoutRoute = 'MainTabs',
 }) {
+  const navigation = useNavigation();
+
+  const handleLogoutPress = async () => {
+    onClose?.();
+    await onLogout?.();
+    navigation.reset({
+      index: 0,
+      routes: [{ name: postLogoutRoute }],
+    });
+  };
+
   return (
     <Modal
       visible={Boolean(visible)}
@@ -151,10 +195,7 @@ export default function DashboardSidebarDrawer({
             <TouchableOpacity
               activeOpacity={0.8}
               style={styles.logoutBtn}
-              onPress={() => {
-                onClose?.();
-                onLogout?.();
-              }}
+              onPress={handleLogoutPress}
             >
               <Ionicons name="log-out-outline" size={20} color="#DC2626" />
               <Text style={styles.logoutText}>Logout</Text>

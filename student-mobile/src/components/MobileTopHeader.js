@@ -44,17 +44,18 @@ export default function MobileTopHeader() {
         </TouchableOpacity>
 
         {isAuthenticated ? (
-          <TouchableOpacity
-            style={styles.userPill}
-            onPress={signOut}
-            title="Sign Out"
-          >
-            <Ionicons name="person-circle" size={18} color="#1D4ED8" />
-            <Text style={styles.userPillText} numberOfLines={1}>
-              {(user?.fullName || 'Student').split(' ')[0]}
-            </Text>
-          </TouchableOpacity>
-        ) : (
+  <TouchableOpacity
+    style={styles.userPill}
+    activeOpacity={0.8}
+    onPress={() => navigation.navigate('DashboardOverviewScreen')}
+    accessibilityLabel="Open Student Profile"
+  >
+    <Ionicons name="person-circle" size={18} color="#1D4ED8" />
+    <Text style={styles.userPillText} numberOfLines={1}>
+      {(user?.fullName || 'Student').split(' ')[0]}
+    </Text>
+  </TouchableOpacity>
+) : (
           <>
             <TouchableOpacity
               style={styles.iconBtn}
