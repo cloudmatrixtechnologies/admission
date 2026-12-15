@@ -1,9 +1,10 @@
 
 import { Router } from "express";
-
 import { requireAuth } from "../auth/authMiddleware.mjs";
-import { requireStudentProfileAccess } from "../students/studentAccessMiddleware.mjs";
-
+import {
+  requireStudentProfileAccess,
+  requireStudentProfileViewAccess,
+} from "../students/studentAccessMiddleware.mjs";
 import {
   getFamilyDetailsController,
   updateFamilyDetailsController,
@@ -11,14 +12,31 @@ import {
 
 const router = Router({ mergeParams: true });
 
-// Every family endpoint requires authentication
-// and access to the requested student profile.
-router.use(requireAuth, requireStudentProfileAccess);
+// View Family details only for owners and users with full visibility.
+// College Admin with academic-only visibility cannot view Family details.
+router.get(
+  "/",
+  requireAuth,
+  requireStudentProfileViewAccess,
+  (req, res, next) => {
+    if (req.studentProfileVisibility === "academic") {
+      return res.status(403).json({
+        success: false,
+        message: "You are not authorized to view family details.",
+      });
+    }
 
-// Retrieve family details.
-router.get("/", getFamilyDetailsController);
+    return next();
+  },
+  getFamilyDetailsController
+);
 
-// Create or update family details.
-router.put("/", updateFamilyDetailsController);
+// Only the Parent or Student who owns the profile can update Family details.
+router.put(
+  "/",
+  requireAuth,
+  requireStudentProfileAccess,
+  updateFamilyDetailsController
+);
 
 export default router;

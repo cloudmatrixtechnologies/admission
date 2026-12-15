@@ -64,6 +64,8 @@ export async function changePasswordController(req, res) {
           $set: {
             passwordHash: newPasswordHash,
             passwordChangedAt: now,
+            failedLoginAttempts: 0,
+            loginLockedUntil: null,
           },
         },
         {
