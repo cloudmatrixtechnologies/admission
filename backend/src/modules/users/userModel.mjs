@@ -17,7 +17,6 @@ const userSchema = new mongoose.Schema(
       required: true,
       unique: true,
       trim: true,
-    
     },
 
     // Always assigned and validated by the backend.
@@ -57,6 +56,21 @@ const userSchema = new mongoose.Schema(
     passwordChangedAt: {
       type: Date,
       default: null,
+    },
+
+    // Consecutive incorrect login password attempts.
+    failedLoginAttempts: {
+      type: Number,
+      default: 0,
+      min: 0,
+      select: false,
+    },
+
+    // Temporary login cooldown expiration time.
+    loginLockedUntil: {
+      type: Date,
+      default: null,
+      select: false,
     },
   },
   {

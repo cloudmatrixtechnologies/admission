@@ -68,12 +68,12 @@ function createHigherEducationResultSchema(periodField, periodLabel) {
 
       ...(periodField === "phaseNumber"
         ? {
-            phaseName: {
-              type: String,
-              trim: true,
-              maxlength: 100,
-            },
-          }
+          phaseName: {
+            type: String,
+            trim: true,
+            maxlength: 100,
+          },
+        }
         : {}),
 
       sgpa: {
@@ -832,11 +832,28 @@ const studentSchema = new mongoose.Schema(
       required: true,
       validate: {
         validator(value) {
-          return (
-            value instanceof Date &&
-            !Number.isNaN(value.getTime()) &&
-            value < new Date()
-          );
+          if (
+            !(value instanceof Date) ||
+            Number.isNaN(value.getTime())
+          ) {
+            return false;
+          }
+
+          const dobDate = new Intl.DateTimeFormat("en-CA", {
+            timeZone: "Asia/Kolkata",
+            year: "numeric",
+            month: "2-digit",
+            day: "2-digit",
+          }).format(value);
+
+          const today = new Intl.DateTimeFormat("en-CA", {
+            timeZone: "Asia/Kolkata",
+            year: "numeric",
+            month: "2-digit",
+            day: "2-digit",
+          }).format(new Date());
+
+          return dobDate < today;
         },
         message: "Date of birth must be a valid past date.",
       },

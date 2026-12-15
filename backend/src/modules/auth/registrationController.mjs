@@ -122,6 +122,16 @@ export async function registerController(req, res, next) {
         if (existingUsers.length > 0) {
           throw new Error("ACCOUNT_ALREADY_EXISTS");
         }
+        const existingStudentProfile = await Student.findOne({
+          studentMobile,
+        })
+          .select("_id")
+          .session(session)
+          .lean();
+
+        if (existingStudentProfile) {
+          throw new Error("ACCOUNT_ALREADY_EXISTS");
+        }
 
         const verifiedAt = new Date();
 
@@ -157,6 +167,7 @@ export async function registerController(req, res, next) {
         const studentProfile = new Student({
           parentUser: parentUser._id,
           studentUser: studentUser?._id ?? null,
+          studentMobile,
           // Relationship of the parent account holder to this student.
           parentRelationship: data.parentRelationship,
 
