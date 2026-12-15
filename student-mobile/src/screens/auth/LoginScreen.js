@@ -23,6 +23,8 @@ import {
   isValidPhoneForCountry,
 } from '../../services/countries';
 
+const MIN_PASSWORD_LENGTH = 8;
+
 export default function LoginScreen({ navigation }) {
   const { signInWithMobile } = useMobileAuth();
   const scrollRef = useRef(null);
@@ -78,21 +80,27 @@ export default function LoginScreen({ navigation }) {
       setErrorMsg('Please enter your password.');
       return;
     }
+    if (password.length < MIN_PASSWORD_LENGTH) {
+      setErrorMsg(
+        `Password must be at least ${MIN_PASSWORD_LENGTH} characters.`
+      );
+      return;
+    }
 
     setLoading(true);
-try {
-  await signInWithMobile({
-    mobileNumber: cleanMobile,
-    mobileCountry,
-    password,
-  });
-  await commitPendingWishlistItem?.();
-  navigation.navigate('DashboardOverviewScreen');
-} catch (err) {
-  setErrorMsg(err?.message || 'Sign in failed. Please check your details.');
-} finally {
-  setLoading(false);
-}
+    try {
+      await signInWithMobile({
+        mobileNumber: cleanMobile,
+        mobileCountry,
+        password,
+      });
+      await commitPendingWishlistItem?.();
+      navigation.navigate('DashboardOverviewScreen');
+    } catch (err) {
+      setErrorMsg(err?.message || 'Sign in failed. Please check your details.');
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
@@ -181,8 +189,12 @@ try {
                 placeholderTextColor="#94A3B8"
                 secureTextEntry={!showPassword}
                 autoCapitalize="none"
+                maxLength={128}
                 value={password}
-                onChangeText={setPassword}
+                onChangeText={(txt) => {
+                  setPassword(txt);
+                  if (errorMsg) setErrorMsg('');
+                }}
                 onFocus={() => handlePasswordFocus(140)}
                 onSubmitEditing={handleSignIn}
                 returnKeyType="go"
@@ -197,6 +209,11 @@ try {
                 </Text>
               </TouchableOpacity>
             </View>
+            {password.length > 0 && password.length < MIN_PASSWORD_LENGTH ? (
+              <Text style={styles.helperErrorText}>
+                Minimum {MIN_PASSWORD_LENGTH} characters required ({password.length}/{MIN_PASSWORD_LENGTH})
+              </Text>
+            ) : null}
           </View>
 
           {/* Primary Sign In CTA */}
@@ -325,6 +342,12 @@ const styles = StyleSheet.create({
     fontSize: 12.5,
     fontWeight: '600',
     color: '#DC2626',
+  },
+  helperErrorText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#DC2626',
+    marginTop: 6,
   },
   fieldGroup: {
     marginBottom: 18,

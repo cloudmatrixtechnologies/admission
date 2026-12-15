@@ -30,12 +30,19 @@ import {
 const USER_STORAGE_KEY = 'admizan_mobile_user';
 const BRAND_LOGO = require('../../../assets/brand_icon.png');
 
+// Auth endpoints (wired to authRoutes.mjs)
+const MOBILE_CHANGE_REQUEST_ENDPOINT = '/auth/mobile-change/request';
+const MOBILE_CHANGE_VERIFY_ENDPOINT = '/auth/mobile-change/verify';
+const MOBILE_CHANGE_CONFIRM_ENDPOINT = '/auth/mobile-change/confirm';
+const CHANGE_PASSWORD_ENDPOINT = '/auth/change-password';
+
 const GENDER_OPTIONS = ['male', 'female', 'other'];
 const COMMUNITY_OPTIONS = ['OC', 'BC', 'MBC', 'SC', 'ST'];
 const BLOOD_GROUP_OPTIONS = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];
 const PARENT_RELATIONSHIP_OPTIONS = ['father', 'mother', 'guardian'];
 const ALLOWED_PHOTO_MIMES = ['image/jpeg', 'image/png', 'image/webp'];
 const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
+const MIN_PASSWORD_LENGTH = 8;
 
 function formatDateOnly(val) {
   const raw = String(val || '').trim();
@@ -94,6 +101,39 @@ function resolvePhotoMime(fileName = '', mimeType = '') {
   return '';
 }
 
+function getUtf8ByteLength(str = '') {
+  try {
+    return new TextEncoder().encode(String(str)).length;
+  } catch {
+    return String(str).length;
+  }
+}
+
+function validateStrongPassword(pwd = '') {
+  if (pwd.length < 8) {
+    return 'Password must contain at least 8 characters.';
+  }
+  if (pwd.length > 128) {
+    return 'Password is too long.';
+  }
+  if (getUtf8ByteLength(pwd) > 72) {
+    return 'Password must not exceed 72 bytes.';
+  }
+  if (!/[A-Z]/.test(pwd)) {
+    return 'Password must contain an uppercase letter.';
+  }
+  if (!/[a-z]/.test(pwd)) {
+    return 'Password must contain a lowercase letter.';
+  }
+  if (!/[0-9]/.test(pwd)) {
+    return 'Password must contain a number.';
+  }
+  if (!/[^A-Za-z0-9]/.test(pwd)) {
+    return 'Password must contain a special character.';
+  }
+  return '';
+}
+
 export default function DashboardOverviewScreen({ navigation, route }) {
   const insets = useSafeAreaInsets();
   const { user, logout, signOut, setUser } = useMobileAuth();
@@ -106,6 +146,30 @@ export default function DashboardOverviewScreen({ navigation, route }) {
   const [photoCacheBuster, setPhotoCacheBuster] = useState(0);
   const [photoLoadError, setPhotoLoadError] = useState(false);
   const [showProfilePassword, setShowProfilePassword] = useState(false);
+
+  // Mobile number change modal state (wired to mobileChangeController.mjs)
+  const [mobileModalVisible, setMobileModalVisible] = useState(false);
+  const [mobileChangeTarget, setMobileChangeTarget] = useState('student');
+  const [mobileChangeStep, setMobileChangeStep] = useState(1);
+  const [newMobileCountry, setNewMobileCountry] = useState('IN');
+  const [newMobileNumber, setNewMobileNumber] = useState('');
+  const [mobileOtp, setMobileOtp] = useState('');
+  const [verificationToken, setVerificationToken] = useState('');
+  const [currentAccountPassword, setCurrentAccountPassword] = useState('');
+  const [showConfirmCurrentPass, setShowConfirmCurrentPass] = useState(false);
+  const [mobileChangeLoading, setMobileChangeLoading] = useState(false);
+  const [mobileChangeError, setMobileChangeError] = useState('');
+
+  // Change Password modal state (wired to changePasswordController.mjs)
+  const [passwordModalVisible, setPasswordModalVisible] = useState(false);
+  const [pwdCurrent, setPwdCurrent] = useState('');
+  const [pwdNew, setPwdNew] = useState('');
+  const [pwdConfirm, setPwdConfirm] = useState('');
+  const [showPwdCurrent, setShowPwdCurrent] = useState(false);
+  const [showPwdNew, setShowPwdNew] = useState(false);
+  const [showPwdConfirm, setShowPwdConfirm] = useState(false);
+  const [pwdLoading, setPwdLoading] = useState(false);
+  const [pwdError, setPwdError] = useState('');
 
   const isParentRole = user?.role === 'parent';
 
@@ -257,7 +321,7 @@ export default function DashboardOverviewScreen({ navigation, route }) {
       }
 
       setUploadingPhoto(true);
-      let nextPhotoUri = asset.uri;
+      const nextPhotoUri = asset.uri;
 
       if (!USE_MOCK_AUTH) {
         let targetStudentId = resolvedMongoId;
@@ -276,7 +340,6 @@ export default function DashboardOverviewScreen({ navigation, route }) {
           return;
         }
 
-        // Backend multer enforces single field "photo" and fields: 0
         const formData = new FormData();
         formData.append('photo', {
           uri: asset.uri,
@@ -326,7 +389,321 @@ export default function DashboardOverviewScreen({ navigation, route }) {
     }
   };
 
-  // Edit form state
+  // Open Mobile Number Change Modal
+  const openMobileChangeModal = (target) => {
+    setMobileChangeTarget(target);
+    setMobileChangeStep(1);
+    setNewMobileCountry(
+      target === 'guardian'
+        ? student?.guardianCountry || student?.mobileCountry || 'IN'
+        : student?.mobileCountry || 'IN'
+    );
+    setNewMobileNumber('');
+    setMobileOtp('');
+    setVerificationToken('');
+    setCurrentAccountPassword('');
+    setShowConfirmCurrentPass(false);
+    setMobileChangeError('');
+    setMobileModalVisible(true);
+  };
+
+  // Step 1: Request OTP for the new mobile number
+  const handleRequestMobileChangeOtp = async () => {
+    const cleanNum = String(newMobileNumber || '').trim();
+    const cleanCountry = String(newMobileCountry || 'IN').trim().toUpperCase();
+
+    if (!cleanNum) {
+      setMobileChangeError('Enter the new mobile number.');
+      return;
+    }
+    if (cleanCountry.length !== 2) {
+      setMobileChangeError('Country code must be a 2-letter ISO code (e.g. IN).');
+      return;
+    }
+
+    const currentRegistered =
+      mobileChangeTarget === 'guardian'
+        ? String(student?.guardianMobile || '').trim()
+        : String(student?.mobileNumber || '').trim();
+
+    if (cleanNum === currentRegistered) {
+      setMobileChangeError(
+        'The new mobile number must be different from your current number.'
+      );
+      return;
+    }
+
+    setMobileChangeLoading(true);
+    setMobileChangeError('');
+    try {
+      if (!USE_MOCK_AUTH) {
+        await apiRequest(MOBILE_CHANGE_REQUEST_ENDPOINT, {
+          method: 'POST',
+          body: {
+            mobileNumber: cleanNum,
+            mobileCountry: cleanCountry,
+          },
+        });
+      }
+      setMobileChangeStep(2);
+    } catch (err) {
+      setMobileChangeError(
+        err?.message || 'Unable to request mobile verification. Please try again.'
+      );
+    } finally {
+      setMobileChangeLoading(false);
+    }
+  };
+
+  // Step 2: Verify 6-digit OTP sent to new mobile number
+  const handleVerifyMobileChangeOtp = async () => {
+    const cleanNum = String(newMobileNumber || '').trim();
+    const cleanCountry = String(newMobileCountry || 'IN').trim().toUpperCase();
+    const cleanOtp = String(mobileOtp || '').trim();
+
+    if (!/^\d{6}$/.test(cleanOtp)) {
+      setMobileChangeError('OTP must contain exactly 6 digits.');
+      return;
+    }
+
+    setMobileChangeLoading(true);
+    setMobileChangeError('');
+    try {
+      if (USE_MOCK_AUTH) {
+        setVerificationToken('mock_verification_token_43_chars_long_12345');
+      } else {
+        const res = await apiRequest(MOBILE_CHANGE_VERIFY_ENDPOINT, {
+          method: 'POST',
+          body: {
+            mobileNumber: cleanNum,
+            mobileCountry: cleanCountry,
+            otp: cleanOtp,
+          },
+        });
+        if (!res?.verificationToken) {
+          throw new Error('Verification token missing from server response.');
+        }
+        setVerificationToken(res.verificationToken);
+      }
+      setMobileChangeStep(3);
+    } catch (err) {
+      setMobileChangeError(
+        err?.message || 'Invalid or expired OTP. Please try again.'
+      );
+    } finally {
+      setMobileChangeLoading(false);
+    }
+  };
+
+  // Step 3: Confirm mobile change with currentPassword
+  const handleConfirmMobileChange = async () => {
+    const cleanNum = String(newMobileNumber || '').trim();
+    const cleanCountry = String(newMobileCountry || 'IN').trim().toUpperCase();
+    const cleanPass = String(currentAccountPassword || '');
+
+    if (!cleanPass) {
+      setMobileChangeError('Current password is required.');
+      return;
+    }
+
+    setMobileChangeLoading(true);
+    setMobileChangeError('');
+    try {
+      if (!USE_MOCK_AUTH) {
+        await apiRequest(MOBILE_CHANGE_CONFIRM_ENDPOINT, {
+          method: 'POST',
+          body: {
+            mobileNumber: cleanNum,
+            mobileCountry: cleanCountry,
+            verificationToken,
+            currentPassword: cleanPass,
+          },
+        });
+
+        setMobileModalVisible(false);
+        Alert.alert(
+          'Mobile Number Updated',
+          'Mobile number changed successfully. Please log in again with your new mobile number.',
+          [
+            {
+              text: 'OK',
+              onPress: async () => {
+                await (logout || signOut)?.();
+                navigation.reset({
+                  index: 0,
+                  routes: [{ name: 'Login' }],
+                });
+              },
+            },
+          ]
+        );
+        return;
+      }
+
+      const updatedFields =
+        mobileChangeTarget === 'guardian'
+          ? {
+              guardianCountry: cleanCountry,
+              guardianMobile: cleanNum,
+            }
+          : {
+              mobileCountry: cleanCountry,
+              mobileNumber: cleanNum,
+            };
+
+      const nextProfile = {
+        ...(student || {}),
+        ...updatedFields,
+      };
+
+      const nextAuthUser = {
+        ...(user || {}),
+        ...nextProfile,
+        ...(user?.role ? { role: user.role } : {}),
+      };
+
+      setLocalOverride((prev) => ({ ...prev, ...updatedFields }));
+      setUser?.(nextAuthUser);
+      await AsyncStorage.setItem(
+        USER_STORAGE_KEY,
+        JSON.stringify(nextAuthUser)
+      ).catch(() => {});
+
+      setMobileModalVisible(false);
+      Alert.alert(
+        'Mobile Number Updated',
+        'Your registered mobile number has been updated.'
+      );
+    } catch (err) {
+      setMobileChangeError(
+        err?.message || 'Unable to change mobile number. Please try again.'
+      );
+    } finally {
+      setMobileChangeLoading(false);
+    }
+  };
+
+  // Open Change Password Modal (`POST /auth/change-password`)
+  const openChangePasswordModal = () => {
+    setPwdCurrent('');
+    setPwdNew('');
+    setPwdConfirm('');
+    setShowPwdCurrent(false);
+    setShowPwdNew(false);
+    setShowPwdConfirm(false);
+    setPwdError('');
+    setPasswordModalVisible(true);
+  };
+
+  const handleSubmitChangePassword = async () => {
+    if (!pwdCurrent) {
+      setPwdError('Current password is required.');
+      return;
+    }
+    if (pwdCurrent.length > 128) {
+      setPwdError('Password is too long.');
+      return;
+    }
+
+    const strengthError = validateStrongPassword(pwdNew);
+    if (strengthError) {
+      setPwdError(strengthError);
+      return;
+    }
+
+    if (pwdCurrent === pwdNew) {
+      setPwdError('New password must be different from your current password.');
+      return;
+    }
+
+    if (!pwdConfirm) {
+      setPwdError('Please confirm your new password.');
+      return;
+    }
+
+    if (pwdNew !== pwdConfirm) {
+      setPwdError('Passwords do not match.');
+      return;
+    }
+
+    setPwdLoading(true);
+    setPwdError('');
+    try {
+      if (!USE_MOCK_AUTH) {
+        // Strictly matches changePasswordSchema.mjs (.strict())
+        await apiRequest(CHANGE_PASSWORD_ENDPOINT, {
+          method: 'POST',
+          body: {
+            currentPassword: pwdCurrent,
+            newPassword: pwdNew,
+            confirmPassword: pwdConfirm,
+          },
+        });
+
+        setPasswordModalVisible(false);
+        Alert.alert(
+          'Password Changed',
+          'Password changed successfully. Please log in again.',
+          [
+            {
+              text: 'OK',
+              onPress: async () => {
+                await (logout || signOut)?.();
+                navigation.reset({
+                  index: 0,
+                  routes: [{ name: 'Login' }],
+                });
+              },
+            },
+          ]
+        );
+        return;
+      }
+
+      // Mock mode local update
+      const existingMockPass = String(
+        student?.studentIdPassword || student?.password || ''
+      );
+      if (existingMockPass && pwdCurrent !== existingMockPass) {
+        setPwdError('Current password is incorrect.');
+        return;
+      }
+
+      const updatedFields = {
+        password: pwdNew,
+        studentIdPassword: pwdNew,
+      };
+
+      const nextProfile = {
+        ...(student || {}),
+        ...updatedFields,
+      };
+
+      const nextAuthUser = {
+        ...(user || {}),
+        ...nextProfile,
+        ...(user?.role ? { role: user.role } : {}),
+      };
+
+      setLocalOverride((prev) => ({ ...prev, ...updatedFields }));
+      setUser?.(nextAuthUser);
+      await AsyncStorage.setItem(
+        USER_STORAGE_KEY,
+        JSON.stringify(nextAuthUser)
+      ).catch(() => {});
+
+      setPasswordModalVisible(false);
+      Alert.alert('Password Changed', 'Your password has been updated.');
+    } catch (err) {
+      setPwdError(
+        err?.message || 'Unable to change password. Please try again later.'
+      );
+    } finally {
+      setPwdLoading(false);
+    }
+  };
+
+  // Edit Personal Details form state (non-password fields)
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [guardianMobile, setGuardianMobile] = useState('');
@@ -342,10 +719,6 @@ export default function DashboardOverviewScreen({ navigation, route }) {
   const [district, setDistrict] = useState('');
   const [stateName, setStateName] = useState('');
   const [pincode, setPincode] = useState('');
-  const [password, setPassword] = useState('');
-  const [confirmPassword, setConfirmPassword] = useState('');
-  const [showModalPassword, setShowModalPassword] = useState(false);
-  const [showModalConfirmPassword, setShowModalConfirmPassword] = useState(false);
 
   useEffect(() => {
     setFullName(student?.fullName || '');
@@ -363,10 +736,6 @@ export default function DashboardOverviewScreen({ navigation, route }) {
     setDistrict(student?.currentAddress?.district || '');
     setStateName(student?.currentAddress?.state || '');
     setPincode(student?.currentAddress?.pincode || '');
-
-    const existingPass = student?.studentIdPassword || student?.password || '';
-    setPassword(existingPass);
-    setConfirmPassword(existingPass);
   }, [student]);
 
   const personalFields = useMemo(() => {
@@ -381,6 +750,8 @@ export default function DashboardOverviewScreen({ navigation, route }) {
       {
         label: 'Student Mobile',
         value: formatPhoneWithCountry(student?.mobileCountry, student?.mobileNumber),
+        canChangeMobile: USE_MOCK_AUTH || !isParentRole,
+        mobileTarget: 'student',
       },
       {
         label: 'Parent / Guardian Mobile',
@@ -388,6 +759,8 @@ export default function DashboardOverviewScreen({ navigation, route }) {
           student?.guardianCountry || student?.mobileCountry || 'IN',
           student?.guardianMobile
         ),
+        canChangeMobile: USE_MOCK_AUTH || isParentRole,
+        mobileTarget: 'guardian',
       },
       {
         label: 'Parent / Guardian Relationship',
@@ -414,14 +787,17 @@ export default function DashboardOverviewScreen({ navigation, route }) {
         value: formatAddress(student?.currentAddress),
       },
       {
-        label: 'Password',
-        isPassword: true,
-        rawValue: rawPassword,
-        value:
-          rawPassword.length > 0 ? '*'.repeat(rawPassword.length) : 'Not provided',
-      },
+  label: 'Password',
+  isPassword: true,
+  rawValue: rawPassword,
+  isValidLength: rawPassword.length >= MIN_PASSWORD_LENGTH,
+  value:
+    rawPassword.length >= MIN_PASSWORD_LENGTH
+      ? '*'.repeat(rawPassword.length)
+      : 'Not provided',
+},
     ];
-  }, [student]);
+  }, [student, isParentRole]);
 
   const buildStrictStudentPatchPayload = () => {
     const payload = {};
@@ -471,21 +847,6 @@ export default function DashboardOverviewScreen({ navigation, route }) {
   };
 
   const handleSavePersonalDetails = async () => {
-    const trimmedPass = String(password || '').trim();
-    const trimmedConfirm = String(confirmPassword || '').trim();
-
-    if (trimmedPass && trimmedPass.length < 6) {
-      Alert.alert('Invalid Password', 'Password must be at least 6 characters.');
-      return;
-    }
-    if (trimmedPass && trimmedPass !== trimmedConfirm) {
-      Alert.alert('Password Mismatch', 'Password and confirm password do not match.');
-      return;
-    }
-
-    const effectivePassword =
-      trimmedPass || student?.studentIdPassword || student?.password || '';
-
     const updatedAddress =
       addressLine1.trim() ||
       district.trim() ||
@@ -517,13 +878,6 @@ export default function DashboardOverviewScreen({ navigation, route }) {
       religion: religion.trim(),
       caste: caste.trim(),
       ...(updatedAddress ? { currentAddress: updatedAddress } : {}),
-      ...(effectivePassword
-        ? {
-            password: effectivePassword,
-            confirmPassword: trimmedConfirm || effectivePassword,
-            studentIdPassword: effectivePassword,
-          }
-        : {}),
     };
 
     setSaving(true);
@@ -562,12 +916,6 @@ export default function DashboardOverviewScreen({ navigation, route }) {
               serverStudent?.dateOfBirth || localUpdatedProfile.dateOfBirth
             ),
             studentIdDisplay: resolvedDisplayId,
-            ...(effectivePassword
-              ? {
-                  password: effectivePassword,
-                  studentIdPassword: effectivePassword,
-                }
-              : {}),
           };
         }
       }
@@ -657,6 +1005,25 @@ export default function DashboardOverviewScreen({ navigation, route }) {
     photoCacheBuster,
   ]);
 
+  const currentRegisteredNumberText =
+    mobileChangeTarget === 'guardian'
+      ? formatPhoneWithCountry(
+          student?.guardianCountry || student?.mobileCountry || 'IN',
+          student?.guardianMobile
+        )
+      : formatPhoneWithCountry(student?.mobileCountry, student?.mobileNumber);
+
+  const pwdChecks = useMemo(
+    () => [
+      { label: 'At least 8 characters (max 72 bytes)', ok: pwdNew.length >= 8 && getUtf8ByteLength(pwdNew) <= 72 },
+      { label: 'One uppercase letter (A-Z)', ok: /[A-Z]/.test(pwdNew) },
+      { label: 'One lowercase letter (a-z)', ok: /[a-z]/.test(pwdNew) },
+      { label: 'One number (0-9)', ok: /[0-9]/.test(pwdNew) },
+      { label: 'One special character (!@#$...)', ok: /[^A-Za-z0-9]/.test(pwdNew) },
+    ],
+    [pwdNew]
+  );
+
   return (
     <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
       <View style={styles.topBar}>
@@ -683,44 +1050,33 @@ export default function DashboardOverviewScreen({ navigation, route }) {
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
       >
-        {/* 1. Summary Card with Student Photo Upload (`PUT /students/:studentId/photo`) */}
-        <View style={styles.summaryCard}>
-          <TouchableOpacity
-            style={styles.avatarCircle}
-            activeOpacity={0.8}
-            onPress={handlePickAndUploadPhoto}
-            disabled={uploadingPhoto}
-            accessibilityLabel="Upload or change student photo"
-          >
-            {uploadingPhoto ? (
-              <ActivityIndicator size="small" color="#2563EB" />
-            ) : avatarSource ? (
-              <Image
-                source={avatarSource}
-                style={styles.avatarImage}
-                onError={() => setPhotoLoadError(true)}
-              />
-            ) : (
-              <Ionicons name="person" size={28} color="#2563EB" />
-            )}
-            <View style={styles.avatarCameraBadge}>
-              <Ionicons name="camera" size={11} color="#FFFFFF" />
-            </View>
-          </TouchableOpacity>
+        {/* 1. Summary Card (Student Photo Display) */}
+<View style={styles.summaryCard}>
+  <View style={styles.avatarCircle}>
+    {avatarSource ? (
+      <Image
+        source={avatarSource}
+        style={styles.avatarImage}
+        onError={() => setPhotoLoadError(true)}
+      />
+    ) : (
+      <Ionicons name="person" size={28} color="#2563EB" />
+    )}
+  </View>
 
-          <View style={styles.summaryTextWrap}>
-            <Text style={styles.studentName} numberOfLines={1}>
-              {student?.fullName || 'Student Profile'}
-            </Text>
-            <Text style={styles.studentIdBadge} numberOfLines={1}>
-              Student ID: {student?.studentIdDisplay}
-            </Text>
-            <Text style={styles.studentMeta} numberOfLines={1}>
-              {student?.email ||
-                formatPhoneWithCountry(student?.mobileCountry, student?.mobileNumber)}
-            </Text>
-          </View>
-        </View>
+  <View style={styles.summaryTextWrap}>
+    <Text style={styles.studentName} numberOfLines={1}>
+      {student?.fullName || 'Student Profile'}
+    </Text>
+    <Text style={styles.studentIdBadge} numberOfLines={1}>
+      Student ID: {student?.studentIdDisplay}
+    </Text>
+    <Text style={styles.studentMeta} numberOfLines={1}>
+      {student?.email ||
+        formatPhoneWithCountry(student?.mobileCountry, student?.mobileNumber)}
+    </Text>
+  </View>
+</View>
 
         {/* 2. Shared Profile Completion Status Card */}
         <ProfileCompletionCard navigation={navigation} overrideStudent={student} />
@@ -744,26 +1100,71 @@ export default function DashboardOverviewScreen({ navigation, route }) {
           </View>
 
           {personalFields.map((item) => {
-            if (item.isPassword) {
-              const isMissing = item.rawValue.length === 0;
+  if (item.isPassword) {
+    const hasRaw = item.rawValue.length > 0;
+    const canReveal = hasRaw && item.isValidLength;
+    return (
+      <View key={item.label} style={styles.fieldRowInline}>
+        <View style={styles.fieldRowTextWrap}>
+          <View style={styles.passwordLabelGroup}>
+            <Text style={styles.fieldLabel}>{item.label}</Text>
+            {canReveal ? (
+              <TouchableOpacity
+                activeOpacity={0.75}
+                onPress={() => setShowProfilePassword((prev) => !prev)}
+              >
+                <Text style={styles.passwordToggleText}>
+                  {showProfilePassword ? 'Hide' : 'Show'}
+                </Text>
+              </TouchableOpacity>
+            ) : null}
+          </View>
+          <Text style={[styles.fieldValue, !canReveal && styles.fieldMuted]}>
+            {showProfilePassword && canReveal ? item.rawValue : item.value}
+          </Text>
+          {hasRaw && !item.isValidLength ? (
+            <Text style={styles.minCharHintText}>
+              Minimum {MIN_PASSWORD_LENGTH} characters required ({item.rawValue.length}/{MIN_PASSWORD_LENGTH})
+            </Text>
+          ) : null}
+        </View>
+
+        <TouchableOpacity
+          activeOpacity={0.8}
+          style={styles.changeMobileBtn}
+          onPress={openChangePasswordModal}
+        >
+          <Ionicons name="key-outline" size={14} color="#2563EB" />
+          <Text style={styles.changeMobileBtnText}>Change</Text>
+        </TouchableOpacity>
+      </View>
+    );
+  }
+
+            if (item.canChangeMobile) {
+              const isMissing = item.value === 'Not provided';
               return (
-                <View key={item.label} style={styles.fieldRow}>
-                  <View style={styles.passwordRowHeader}>
+                <View key={item.label} style={styles.fieldRowInline}>
+                  <View style={styles.fieldRowTextWrap}>
                     <Text style={styles.fieldLabel}>{item.label}</Text>
-                    {!isMissing ? (
-                      <TouchableOpacity
-                        activeOpacity={0.75}
-                        onPress={() => setShowProfilePassword((prev) => !prev)}
-                      >
-                        <Text style={styles.passwordToggleText}>
-                          {showProfilePassword ? 'Hide' : 'Show'}
-                        </Text>
-                      </TouchableOpacity>
-                    ) : null}
+                    <Text
+                      style={[styles.fieldValue, isMissing && styles.fieldMuted]}
+                    >
+                      {item.value}
+                    </Text>
                   </View>
-                  <Text style={[styles.fieldValue, isMissing && styles.fieldMuted]}>
-                    {showProfilePassword && !isMissing ? item.rawValue : item.value}
-                  </Text>
+                  <TouchableOpacity
+                    activeOpacity={0.8}
+                    style={styles.changeMobileBtn}
+                    onPress={() => openMobileChangeModal(item.mobileTarget)}
+                  >
+                    <Ionicons
+                      name="swap-horizontal-outline"
+                      size={14}
+                      color="#2563EB"
+                    />
+                    <Text style={styles.changeMobileBtnText}>Change</Text>
+                  </TouchableOpacity>
                 </View>
               );
             }
@@ -781,6 +1182,7 @@ export default function DashboardOverviewScreen({ navigation, route }) {
         </View>
       </ScrollView>
 
+      {/* Edit Personal Details Modal */}
       <Modal
         visible={editModalVisible}
         animationType="slide"
@@ -977,44 +1379,6 @@ export default function DashboardOverviewScreen({ navigation, route }) {
                 onChangeText={setPincode}
                 keyboardType="number-pad"
               />
-
-              <Text style={styles.inputLabel}>Password</Text>
-              <View style={styles.passwordInputRow}>
-                <TextInput
-                  style={styles.passwordFlexInput}
-                  value={password}
-                  onChangeText={setPassword}
-                  secureTextEntry={!showModalPassword}
-                  autoCapitalize="none"
-                />
-                <TouchableOpacity
-                  activeOpacity={0.75}
-                  onPress={() => setShowModalPassword((prev) => !prev)}
-                >
-                  <Text style={styles.passwordToggleText}>
-                    {showModalPassword ? 'Hide' : 'Show'}
-                  </Text>
-                </TouchableOpacity>
-              </View>
-
-              <Text style={styles.inputLabel}>Confirm Password</Text>
-              <View style={styles.passwordInputRow}>
-                <TextInput
-                  style={styles.passwordFlexInput}
-                  value={confirmPassword}
-                  onChangeText={setConfirmPassword}
-                  secureTextEntry={!showModalConfirmPassword}
-                  autoCapitalize="none"
-                />
-                <TouchableOpacity
-                  activeOpacity={0.75}
-                  onPress={() => setShowModalConfirmPassword((prev) => !prev)}
-                >
-                  <Text style={styles.passwordToggleText}>
-                    {showModalConfirmPassword ? 'Hide' : 'Show'}
-                  </Text>
-                </TouchableOpacity>
-              </View>
             </ScrollView>
 
             <View
@@ -1041,19 +1405,392 @@ export default function DashboardOverviewScreen({ navigation, route }) {
         </KeyboardAvoidingView>
       </Modal>
 
+      {/* Change Password Modal (`POST /auth/change-password`) */}
+      <Modal
+        visible={passwordModalVisible}
+        animationType="slide"
+        transparent
+        onRequestClose={() => setPasswordModalVisible(false)}
+      >
+        <KeyboardAvoidingView
+          style={styles.modalOverlay}
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        >
+          <View style={styles.modalCard}>
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>Change Password</Text>
+              <TouchableOpacity onPress={() => setPasswordModalVisible(false)}>
+                <Ionicons name="close" size={22} color="#0F172A" />
+              </TouchableOpacity>
+            </View>
+
+            <ScrollView
+              contentContainerStyle={styles.modalForm}
+              keyboardShouldPersistTaps="handled"
+            >
+              {pwdError ? (
+                <View style={styles.errorBanner}>
+                  <Ionicons name="alert-circle" size={16} color="#DC2626" />
+                  <Text style={styles.errorBannerText}>{pwdError}</Text>
+                </View>
+              ) : null}
+
+              <Text style={styles.inputLabel}>Current Password</Text>
+              <View style={styles.passwordInputRow}>
+                <TextInput
+                  style={styles.passwordFlexInput}
+                  value={pwdCurrent}
+                  onChangeText={setPwdCurrent}
+                  secureTextEntry={!showPwdCurrent}
+                  autoCapitalize="none"
+                  maxLength={128}
+                  placeholder="Enter current password"
+                />
+                <TouchableOpacity
+                  activeOpacity={0.75}
+                  onPress={() => setShowPwdCurrent((prev) => !prev)}
+                >
+                  <Text style={styles.passwordToggleText}>
+                    {showPwdCurrent ? 'Hide' : 'Show'}
+                  </Text>
+                </TouchableOpacity>
+              </View>
+
+              <Text style={styles.inputLabel}>New Password</Text>
+              <View style={styles.passwordInputRow}>
+                <TextInput
+                  style={styles.passwordFlexInput}
+                  value={pwdNew}
+                  onChangeText={setPwdNew}
+                  secureTextEntry={!showPwdNew}
+                  autoCapitalize="none"
+                  maxLength={128}
+                  placeholder="Enter new strong password"
+                />
+                <TouchableOpacity
+                  activeOpacity={0.75}
+                  onPress={() => setShowPwdNew((prev) => !prev)}
+                >
+                  <Text style={styles.passwordToggleText}>
+                    {showPwdNew ? 'Hide' : 'Show'}
+                  </Text>
+                </TouchableOpacity>
+              </View>
+
+              <View style={styles.pwdChecklistCard}>
+                {pwdChecks.map((rule) => (
+                  <View key={rule.label} style={styles.pwdCheckRow}>
+                    <Ionicons
+                      name={rule.ok ? 'checkmark-circle' : 'ellipse-outline'}
+                      size={14}
+                      color={rule.ok ? '#16A34A' : '#94A3B8'}
+                    />
+                    <Text
+                      style={[
+                        styles.pwdCheckText,
+                        rule.ok && styles.pwdCheckTextOk,
+                      ]}
+                    >
+                      {rule.label}
+                    </Text>
+                  </View>
+                ))}
+              </View>
+
+              <Text style={styles.inputLabel}>Confirm New Password</Text>
+              <View style={styles.passwordInputRow}>
+                <TextInput
+                  style={styles.passwordFlexInput}
+                  value={pwdConfirm}
+                  onChangeText={setPwdConfirm}
+                  secureTextEntry={!showPwdConfirm}
+                  autoCapitalize="none"
+                  maxLength={128}
+                  placeholder="Re-enter new password"
+                />
+                <TouchableOpacity
+                  activeOpacity={0.75}
+                  onPress={() => setShowPwdConfirm((prev) => !prev)}
+                >
+                  <Text style={styles.passwordToggleText}>
+                    {showPwdConfirm ? 'Hide' : 'Show'}
+                  </Text>
+                </TouchableOpacity>
+              </View>
+
+              {!USE_MOCK_AUTH ? (
+                <Text style={styles.helperNote}>
+                  For your security, changing your password will sign out active sessions and ask you to log in again.
+                </Text>
+              ) : null}
+            </ScrollView>
+
+            <View
+              style={[
+                styles.modalFooter,
+                { paddingBottom: Math.max(insets.bottom, 14) + 10 },
+              ]}
+            >
+              <TouchableOpacity
+                style={[
+                  styles.saveBtn,
+                  { marginTop: 0 },
+                  pwdLoading && styles.saveBtnDisabled,
+                ]}
+                onPress={handleSubmitChangePassword}
+                disabled={pwdLoading}
+              >
+                <Text style={styles.saveBtnText}>
+                  {pwdLoading ? 'Updating...' : 'Update Password'}
+                </Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </KeyboardAvoidingView>
+      </Modal>
+
+      {/* Change Mobile Number Modal */}
+      <Modal
+        visible={mobileModalVisible}
+        animationType="slide"
+        transparent
+        onRequestClose={() => setMobileModalVisible(false)}
+      >
+        <KeyboardAvoidingView
+          style={styles.modalOverlay}
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        >
+          <View style={styles.modalCard}>
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>
+                {mobileChangeTarget === 'guardian'
+                  ? 'Change Parent / Guardian Mobile'
+                  : 'Change Student Mobile'}
+              </Text>
+              <TouchableOpacity onPress={() => setMobileModalVisible(false)}>
+                <Ionicons name="close" size={22} color="#0F172A" />
+              </TouchableOpacity>
+            </View>
+
+            <ScrollView
+              contentContainerStyle={styles.modalForm}
+              keyboardShouldPersistTaps="handled"
+            >
+              <View style={styles.currentMobileBanner}>
+                <Text style={styles.currentMobileBannerLabel}>
+                  Current Registered Mobile
+                </Text>
+                <Text style={styles.currentMobileBannerValue}>
+                  {currentRegisteredNumberText}
+                </Text>
+              </View>
+
+              <View style={styles.stepPillRow}>
+                {[
+                  { step: 1, label: '1. New Number' },
+                  { step: 2, label: '2. Verify OTP' },
+                  { step: 3, label: '3. Password' },
+                ].map((s) => (
+                  <View
+                    key={s.step}
+                    style={[
+                      styles.stepPill,
+                      mobileChangeStep === s.step && styles.stepPillActive,
+                      mobileChangeStep > s.step && styles.stepPillDone,
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.stepPillText,
+                        mobileChangeStep === s.step && styles.stepPillTextActive,
+                        mobileChangeStep > s.step && styles.stepPillTextDone,
+                      ]}
+                    >
+                      {s.label}
+                    </Text>
+                  </View>
+                ))}
+              </View>
+
+              {mobileChangeError ? (
+                <View style={styles.errorBanner}>
+                  <Ionicons name="alert-circle" size={16} color="#DC2626" />
+                  <Text style={styles.errorBannerText}>{mobileChangeError}</Text>
+                </View>
+              ) : null}
+
+              {mobileChangeStep === 1 ? (
+                <>
+                  <Text style={styles.inputLabel}>Country Code (ISO 2-letter)</Text>
+                  <TextInput
+                    style={styles.input}
+                    value={newMobileCountry}
+                    onChangeText={setNewMobileCountry}
+                    autoCapitalize="characters"
+                    maxLength={2}
+                    placeholder="IN"
+                  />
+
+                  <Text style={styles.inputLabel}>New Mobile Number</Text>
+                  <TextInput
+                    style={styles.input}
+                    value={newMobileNumber}
+                    onChangeText={setNewMobileNumber}
+                    keyboardType="phone-pad"
+                    maxLength={30}
+                    placeholder="Enter new mobile number"
+                  />
+
+                  <Text style={styles.helperNote}>
+                    A 6-digit OTP will be sent to your new mobile number to verify ownership.
+                  </Text>
+                </>
+              ) : null}
+
+              {mobileChangeStep === 2 ? (
+                <>
+                  <Text style={styles.helperNote}>
+                    Enter the 6-digit OTP sent to{' '}
+                    <Text style={{ fontFamily: 'Prompt_700Bold', color: '#0F172A' }}>
+                      {formatPhoneWithCountry(newMobileCountry, newMobileNumber)}
+                    </Text>
+                  </Text>
+
+                  <Text style={styles.inputLabel}>6-Digit OTP</Text>
+                  <TextInput
+                    style={styles.input}
+                    value={mobileOtp}
+                    onChangeText={(txt) =>
+                      setMobileOtp(txt.replace(/[^\d]/g, '').slice(0, 6))
+                    }
+                    keyboardType="number-pad"
+                    maxLength={6}
+                    placeholder="Enter 6-digit OTP"
+                  />
+
+                  <TouchableOpacity
+                    activeOpacity={0.75}
+                    onPress={() => {
+                      setMobileChangeError('');
+                      setMobileChangeStep(1);
+                    }}
+                    style={styles.linkBtn}
+                  >
+                    <Text style={styles.linkBtnText}>
+                      Edit new mobile number / Resend OTP
+                    </Text>
+                  </TouchableOpacity>
+                </>
+              ) : null}
+
+              {mobileChangeStep === 3 ? (
+                <>
+                  <Text style={styles.helperNote}>
+                    New number{' '}
+                    <Text style={{ fontFamily: 'Prompt_700Bold', color: '#15803D' }}>
+                      {formatPhoneWithCountry(newMobileCountry, newMobileNumber)}
+                    </Text>{' '}
+                    verified. Enter your current account password to confirm the change.
+                  </Text>
+
+                  <Text style={styles.inputLabel}>Current Account Password</Text>
+                  <View style={styles.passwordInputRow}>
+                    <TextInput
+                      style={styles.passwordFlexInput}
+                      value={currentAccountPassword}
+                      onChangeText={setCurrentAccountPassword}
+                      secureTextEntry={!showConfirmCurrentPass}
+                      autoCapitalize="none"
+                      maxLength={128}
+                      placeholder="Enter your current password"
+                    />
+                    <TouchableOpacity
+                      activeOpacity={0.75}
+                      onPress={() => setShowConfirmCurrentPass((prev) => !prev)}
+                    >
+                      <Text style={styles.passwordToggleText}>
+                        {showConfirmCurrentPass ? 'Hide' : 'Show'}
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
+                </>
+              ) : null}
+            </ScrollView>
+
+            <View
+              style={[
+                styles.modalFooter,
+                { paddingBottom: Math.max(insets.bottom, 14) + 10 },
+              ]}
+            >
+              {mobileChangeStep === 1 ? (
+                <TouchableOpacity
+                  style={[
+                    styles.saveBtn,
+                    { marginTop: 0 },
+                    mobileChangeLoading && styles.saveBtnDisabled,
+                  ]}
+                  onPress={handleRequestMobileChangeOtp}
+                  disabled={mobileChangeLoading}
+                >
+                  <Text style={styles.saveBtnText}>
+                    {mobileChangeLoading ? 'Sending OTP...' : 'Send OTP'}
+                  </Text>
+                </TouchableOpacity>
+              ) : null}
+
+              {mobileChangeStep === 2 ? (
+                <TouchableOpacity
+                  style={[
+                    styles.saveBtn,
+                    { marginTop: 0 },
+                    mobileChangeLoading && styles.saveBtnDisabled,
+                  ]}
+                  onPress={handleVerifyMobileChangeOtp}
+                  disabled={mobileChangeLoading}
+                >
+                  <Text style={styles.saveBtnText}>
+                    {mobileChangeLoading ? 'Verifying...' : 'Verify OTP'}
+                  </Text>
+                </TouchableOpacity>
+              ) : null}
+
+              {mobileChangeStep === 3 ? (
+                <TouchableOpacity
+                  style={[
+                    styles.saveBtn,
+                    { marginTop: 0 },
+                    mobileChangeLoading && styles.saveBtnDisabled,
+                  ]}
+                  onPress={handleConfirmMobileChange}
+                  disabled={mobileChangeLoading}
+                >
+                  <Text style={styles.saveBtnText}>
+                    {mobileChangeLoading ? 'Updating...' : 'Confirm Mobile Change'}
+                  </Text>
+                </TouchableOpacity>
+              ) : null}
+            </View>
+          </View>
+        </KeyboardAvoidingView>
+      </Modal>
+
       <DashboardSidebarDrawer
-        visible={drawerOpen}
-        onClose={() => setDrawerOpen(false)}
-        activeKey="DashboardOverviewScreen"
-        studentName={student?.fullName || 'Student Profile'}
-        studentSubtitle={student?.studentIdDisplay || student?.email || ''}
-        onSelectRoute={(routeKey) => {
-          if (routeKey === 'DashboardOverviewScreen') return;
-          navigation.navigate(routeKey);
-        }}
-        onLogout={handleLogout}
-        onDeleteAccount={handleDeleteAccount}
-      />
+  visible={drawerOpen}
+  onClose={() => setDrawerOpen(false)}
+  activeKey="DashboardOverviewScreen"
+  studentName={student?.fullName || 'Student Profile'}
+  studentSubtitle={student?.studentIdDisplay || student?.email || ''}
+  avatarSource={avatarSource}
+  uploadingPhoto={uploadingPhoto}
+  onChangePhoto={handlePickAndUploadPhoto}
+  onSelectRoute={(routeKey) => {
+    if (routeKey === 'DashboardOverviewScreen') return;
+    navigation.navigate(routeKey);
+  }}
+  onLogout={handleLogout}
+  onDeleteAccount={handleDeleteAccount}
+/>
     </SafeAreaView>
   );
 }
@@ -1199,10 +1936,38 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: '#F1F5F9',
   },
-  passwordRowHeader: {
+  fieldRowInline: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    gap: 10,
+    paddingVertical: 10,
+    borderTopWidth: 1,
+    borderTopColor: '#F1F5F9',
+  },
+  fieldRowTextWrap: {
+    flex: 1,
+  },
+  passwordLabelGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  changeMobileBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 999,
+    backgroundColor: '#EFF6FF',
+    borderWidth: 1,
+    borderColor: '#BFDBFE',
+  },
+  changeMobileBtnText: {
+    fontFamily: 'Prompt_600SemiBold',
+    fontSize: 12,
+    color: '#2563EB',
   },
   passwordToggleText: {
     fontFamily: 'Prompt_600SemiBold',
@@ -1257,6 +2022,116 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: '#E2E8F0',
     backgroundColor: '#FFFFFF',
+  },
+  pwdChecklistCard: {
+    backgroundColor: '#F8FAFC',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    borderRadius: 10,
+    padding: 10,
+    gap: 4,
+    marginTop: 2,
+  },
+  pwdCheckRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  pwdCheckText: {
+    fontFamily: 'Prompt_400Regular',
+    fontSize: 12,
+    color: '#64748B',
+  },
+  pwdCheckTextOk: {
+    fontFamily: 'Prompt_500Medium',
+    color: '#15803D',
+  },
+  currentMobileBanner: {
+    backgroundColor: '#F8FAFC',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+  },
+  currentMobileBannerLabel: {
+    fontFamily: 'Prompt_500Medium',
+    fontSize: 11.5,
+    color: '#64748B',
+  },
+  currentMobileBannerValue: {
+    fontFamily: 'Prompt_700Bold',
+    fontSize: 14.5,
+    color: '#0F172A',
+    marginTop: 2,
+  },
+  stepPillRow: {
+    flexDirection: 'row',
+    gap: 6,
+    marginTop: 2,
+  },
+  stepPill: {
+    flex: 1,
+    paddingVertical: 6,
+    paddingHorizontal: 6,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    backgroundColor: '#F8FAFC',
+    alignItems: 'center',
+  },
+  stepPillActive: {
+    backgroundColor: '#EFF6FF',
+    borderColor: '#2563EB',
+  },
+  stepPillDone: {
+    backgroundColor: '#F0FDF4',
+    borderColor: '#BBF7D0',
+  },
+  stepPillText: {
+    fontFamily: 'Prompt_500Medium',
+    fontSize: 11,
+    color: '#64748B',
+  },
+  stepPillTextActive: {
+    fontFamily: 'Prompt_700Bold',
+    color: '#2563EB',
+  },
+  stepPillTextDone: {
+    fontFamily: 'Prompt_600SemiBold',
+    color: '#15803D',
+  },
+  errorBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: '#FEF2F2',
+    borderWidth: 1,
+    borderColor: '#FECACA',
+    borderRadius: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+  },
+  errorBannerText: {
+    flex: 1,
+    fontFamily: 'Prompt_500Medium',
+    fontSize: 12.5,
+    color: '#DC2626',
+  },
+  helperNote: {
+    fontFamily: 'Prompt_400Regular',
+    fontSize: 12.5,
+    color: '#475569',
+    marginTop: 2,
+  },
+  linkBtn: {
+    alignSelf: 'flex-start',
+    marginTop: 4,
+  },
+  linkBtnText: {
+    fontFamily: 'Prompt_600SemiBold',
+    fontSize: 12.5,
+    color: '#2563EB',
   },
   inputLabel: {
     fontFamily: 'Prompt_600SemiBold',

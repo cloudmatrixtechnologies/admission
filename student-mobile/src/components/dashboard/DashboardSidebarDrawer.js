@@ -1,5 +1,7 @@
-import React from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
+  ActivityIndicator,
+  Alert,
   Modal,
   Platform,
   ScrollView,
@@ -11,7 +13,36 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as DocumentPicker from 'expo-document-picker';
 import { Ionicons } from '@expo/vector-icons';
+import { useMobileAuth } from '../../context/MobileAuthContext';
+import {
+  API_BASE_URL,
+  apiRequest,
+  getAuthToken,
+  USE_MOCK_AUTH,
+} from '../../services/mobileApiClient';
+
+const USER_STORAGE_KEY = 'admizan_mobile_user';
+const BRAND_LOGO = require('../../../assets/brand_icon.png');
+const ALLOWED_PHOTO_MIMES = ['image/jpeg', 'image/png', 'image/webp'];
+const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
+
+function isMongoObjectId(val) {
+  return /^[a-f\d]{24}$/i.test(String(val || '').trim());
+}
+
+function resolvePhotoMime(fileName = '', mimeType = '') {
+  const lowerMime = String(mimeType).toLowerCase();
+  if (lowerMime === 'image/jpg') return 'image/jpeg';
+  if (ALLOWED_PHOTO_MIMES.includes(lowerMime)) return lowerMime;
+  const lower = String(fileName).toLowerCase();
+  if (lower.endsWith('.png')) return 'image/png';
+  if (lower.endsWith('.webp')) return 'image/webp';
+  if (lower.endsWith('.jpg') || lower.endsWith('.jpeg')) return 'image/jpeg';
+  return '';
+}
 
 const PRIMARY_NAV = [
   {
@@ -63,6 +94,9 @@ export default function DashboardSidebarDrawer({
   studentName = 'Student Profile',
   studentSubtitle = '',
   avatarUri = '',
+  avatarSource = null,
+  uploadingPhoto: uploadingPhotoProp = false,
+  onChangePhoto,
   wishlistCount = 0,
   onSelectRoute,
   onLogout,
@@ -70,6 +104,151 @@ export default function DashboardSidebarDrawer({
   postLogoutRoute = 'MainTabs',
 }) {
   const navigation = useNavigation();
+  const { user, setUser } = useMobileAuth();
+  const [authToken, setAuthToken] = useState('');
+  const [internalUploading, setInternalUploading] = useState(false);
+  const [photoCacheBuster, setPhotoCacheBuster] = useState(0);
+  const [photoLoadError, setPhotoLoadError] = useState(false);
+
+  const isUploading = Boolean(uploadingPhotoProp || internalUploading);
+
+  useEffect(() => {
+    getAuthToken().then((t) => {
+      if (t) setAuthToken(t);
+    });
+  }, [user, visible]);
+
+  const resolvedMongoId = useMemo(() => {
+    const candidate =
+      user?.student?.id || user?.student?._id || user?.id || user?._id || '';
+    return isMongoObjectId(candidate) ? String(candidate) : '';
+  }, [user]);
+
+  const resolvedAvatarSource = useMemo(() => {
+    if (avatarSource) return avatarSource;
+    if (avatarUri) return { uri: avatarUri };
+    const localUri = user?.localPhotoUri || user?.student?.localPhotoUri;
+    if (localUri) return { uri: localUri };
+    if (!USE_MOCK_AUTH && resolvedMongoId && authToken && !photoLoadError) {
+      const query = photoCacheBuster ? `?t=${photoCacheBuster}` : '';
+      return {
+        uri: `${API_BASE_URL}/students/${resolvedMongoId}/photo${query}`,
+        headers: { Authorization: `Bearer ${authToken}` },
+      };
+    }
+    return null;
+  }, [
+    avatarSource,
+    avatarUri,
+    user?.localPhotoUri,
+    user?.student?.localPhotoUri,
+    resolvedMongoId,
+    authToken,
+    photoLoadError,
+    photoCacheBuster,
+  ]);
+
+  const handleInternalPhotoUpload = async () => {
+    if (onChangePhoto) {
+      onChangePhoto();
+      return;
+    }
+    if (internalUploading) return;
+
+    try {
+      const pickerResult = await DocumentPicker.getDocumentAsync({
+        type: ['image/jpeg', 'image/png', 'image/webp'],
+        copyToCacheDirectory: true,
+        multiple: false,
+      });
+
+      if (pickerResult.canceled) return;
+
+      const asset = pickerResult.assets?.[0];
+      if (!asset?.uri) return;
+
+      const fileName = asset.name || `student_photo_${Date.now()}.jpg`;
+      const mimeType = resolvePhotoMime(fileName, asset.mimeType);
+
+      if (!mimeType) {
+        Alert.alert(
+          'Invalid Image Format',
+          'Only JPEG, PNG, and WebP images are allowed.'
+        );
+        return;
+      }
+
+      if (asset.size && asset.size > MAX_PHOTO_BYTES) {
+        Alert.alert('File Too Large', 'Photo must not exceed 5 MB.');
+        return;
+      }
+
+      setInternalUploading(true);
+      const nextPhotoUri = asset.uri;
+
+      if (!USE_MOCK_AUTH) {
+        let targetStudentId = resolvedMongoId;
+        if (!targetStudentId) {
+          const listRes = await apiRequest('/students');
+          if (Array.isArray(listRes?.students) && listRes.students.length > 0) {
+            targetStudentId = listRes.students[0].id;
+          }
+        }
+
+        if (!isMongoObjectId(targetStudentId)) {
+          Alert.alert(
+            'Profile Not Ready',
+            'Student profile ID is not available yet.'
+          );
+          return;
+        }
+
+        const formData = new FormData();
+        formData.append('photo', {
+          uri: asset.uri,
+          name: fileName,
+          type: mimeType,
+        });
+
+        await apiRequest(`/students/${targetStudentId}/photo`, {
+          method: 'PUT',
+          body: formData,
+        });
+
+        setPhotoCacheBuster(Date.now());
+      }
+
+      setPhotoLoadError(false);
+
+      const nextAuthUser = {
+        ...(user || {}),
+        localPhotoUri: nextPhotoUri,
+        hasPhoto: true,
+        ...(user?.student
+          ? {
+              student: {
+                ...user.student,
+                localPhotoUri: nextPhotoUri,
+                hasPhoto: true,
+              },
+            }
+          : {}),
+      };
+
+      setUser?.(nextAuthUser);
+      await AsyncStorage.setItem(
+        USER_STORAGE_KEY,
+        JSON.stringify(nextAuthUser)
+      ).catch(() => {});
+    } catch (err) {
+      Alert.alert(
+        'Photo Upload Failed',
+        err?.message || 'Unable to upload student photo. Please try again.'
+      );
+    } finally {
+      setInternalUploading(false);
+    }
+  };
 
   const handleLogoutPress = async () => {
     onClose?.();
@@ -90,8 +269,12 @@ export default function DashboardSidebarDrawer({
       <View style={styles.overlayRoot}>
         <SafeAreaView style={styles.drawerPanel} edges={['top', 'bottom', 'left']}>
           <View style={styles.drawerTopBar}>
-            <View style={styles.capBadge}>
-              <Ionicons name="school" size={22} color="#2563EB" />
+            <View style={styles.brandBadge}>
+              <Image
+                source={BRAND_LOGO}
+                style={styles.brandLogoImg}
+                resizeMode="contain"
+              />
             </View>
             <TouchableOpacity
               style={styles.closeBtn}
@@ -108,19 +291,37 @@ export default function DashboardSidebarDrawer({
             showsVerticalScrollIndicator={false}
           >
             <View style={styles.studentCard}>
-              <View style={styles.avatarCircle}>
-                {avatarUri ? (
-                  <Image source={{ uri: avatarUri }} style={styles.avatarImg} />
-                ) : (
-                  <Ionicons name="person" size={28} color="#2563EB" />
-                )}
-              </View>
+              <TouchableOpacity
+                style={styles.avatarWrap}
+                activeOpacity={0.8}
+                onPress={handleInternalPhotoUpload}
+                disabled={isUploading}
+                accessibilityLabel="Change student profile photo"
+              >
+                <View style={styles.avatarCircle}>
+                  {isUploading ? (
+                    <ActivityIndicator size="small" color="#2563EB" />
+                  ) : resolvedAvatarSource ? (
+                    <Image
+                      source={resolvedAvatarSource}
+                      style={styles.avatarImg}
+                      onError={() => setPhotoLoadError(true)}
+                    />
+                  ) : (
+                    <Ionicons name="person" size={28} color="#2563EB" />
+                  )}
+                </View>
+                <View style={styles.cameraBadge}>
+                  <Ionicons name="camera" size={11} color="#FFFFFF" />
+                </View>
+              </TouchableOpacity>
+
               <Text style={styles.studentName} numberOfLines={1}>
-                {studentName || 'Student Profile'}
+                {studentName || user?.fullName || 'Student Profile'}
               </Text>
-              {studentSubtitle ? (
+              {studentSubtitle || user?.studentIdDisplay || user?.studentId ? (
                 <Text style={styles.studentSub} numberOfLines={1}>
-                  {studentSubtitle}
+                  {studentSubtitle || user?.studentIdDisplay || user?.studentId}
                 </Text>
               ) : null}
             </View>
@@ -247,17 +448,18 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: 16,
-    paddingVertical: 12,
+    paddingVertical: 10,
     borderBottomWidth: 1,
     borderBottomColor: '#F1F5F9',
   },
-  capBadge: {
-    width: 36,
+  brandBadge: {
     height: 36,
-    borderRadius: 10,
-    backgroundColor: '#EFF6FF',
-    alignItems: 'center',
     justifyContent: 'center',
+    alignItems: 'flex-start',
+  },
+  brandLogoImg: {
+    width: 112,
+    height: 32,
   },
   closeBtn: {
     padding: 6,
@@ -277,6 +479,10 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#DBEAFE',
   },
+  avatarWrap: {
+    position: 'relative',
+    marginBottom: 8,
+  },
   avatarCircle: {
     width: 56,
     height: 56,
@@ -285,12 +491,24 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     overflow: 'hidden',
-    marginBottom: 8,
   },
   avatarImg: {
     width: 56,
     height: 56,
     borderRadius: 28,
+  },
+  cameraBadge: {
+    position: 'absolute',
+    right: -2,
+    bottom: -2,
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    backgroundColor: '#2563EB',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1.5,
+    borderColor: '#FFFFFF',
   },
   studentName: {
     fontFamily: 'Prompt_700Bold',
