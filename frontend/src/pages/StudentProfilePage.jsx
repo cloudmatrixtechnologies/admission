@@ -554,6 +554,7 @@ export default function StudentProfilePage({ wishlistCount = 0 }) {
 
   const [activeSidebarTab, setActiveSidebarTab] = useState('profile');
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const [isAvatarViewerOpen, setIsAvatarViewerOpen] = useState(false);
 
   const [sessionInfo, setSessionInfo] = useState(() => {
     try {
@@ -566,7 +567,7 @@ export default function StudentProfilePage({ wishlistCount = 0 }) {
 
   const [applications, setApplications] = useState(() => getSavedApplications());
 
- const [profile, setProfile] = useState(() => {
+  const [profile, setProfile] = useState(() => {
     if (!isAuthenticated) {
       return DEFAULT_PROFILE_DATA;
     }
@@ -626,6 +627,14 @@ export default function StudentProfilePage({ wishlistCount = 0 }) {
   });
 
   const [draftPersonal, setDraftPersonal] = useState(profile.personal);
+  const [isChangingMobile, setIsChangingMobile] = useState(false);
+  const [newMobileInput, setNewMobileInput] = useState('');
+  const [mobileOtpInput, setMobileOtpInput] = useState('');
+  const [mobileOtpSent, setMobileOtpSent] = useState(false);
+  const [mobileChangeToken, setMobileChangeToken] = useState('');
+  const [mobileOtpLoading, setMobileOtpLoading] = useState(false);
+  const [mobileOtpError, setMobileOtpError] = useState('');
+  const [mobileOtpInfo, setMobileOtpInfo] = useState('');
   const [eduForm, setEduForm] = useState(EMPTY_EDU_FORM);
   const [resultForm, setResultForm] = useState({
     id: '',
@@ -658,9 +667,11 @@ export default function StudentProfilePage({ wishlistCount = 0 }) {
             fullName: nextProfile.personal.fullName || parsed.fullName,
             mobileNumber: nextProfile.personal.mobileNumber || parsed.mobileNumber,
             email: nextProfile.personal.email || parsed.email,
+            avatarUrl: nextProfile.personal.avatarUrl ?? parsed.avatarUrl,
           };
           localStorage.setItem('admizan_student_session', JSON.stringify(updatedSession));
           setSessionInfo(updatedSession);
+          window.dispatchEvent(new Event('admizan-session-updated'));
         }
       } catch {
         // Ignore storage errors
@@ -670,7 +681,7 @@ export default function StudentProfilePage({ wishlistCount = 0 }) {
     [showToast]
   );
 
- useEffect(() => {
+  useEffect(() => {
     if (authLoading) return;
 
     if (!isAuthenticated) {
@@ -736,7 +747,8 @@ export default function StudentProfilePage({ wishlistCount = 0 }) {
     return () => {
       cancelled = true;
     };
-  }, [authLoading, isAuthenticated, authUser]); 
+  }, [authLoading, isAuthenticated, authUser]);
+
   const resetAllStudentViewState = useCallback(() => {
     setSessionInfo(null);
     setApplications([]);
@@ -747,6 +759,7 @@ export default function StudentProfilePage({ wishlistCount = 0 }) {
     setIsPreviewOpen(false);
     setViewingApp(null);
     setShowDeleteConfirm(false);
+    setIsAvatarViewerOpen(false);
   }, []);
 
   useEffect(() => {
@@ -909,9 +922,21 @@ export default function StudentProfilePage({ wishlistCount = 0 }) {
     return score;
   }, [isPersonalComplete, isEducationComplete, isResultsComplete, isDocumentsComplete]);
 
+  const resetMobileChangeFlow = useCallback(() => {
+    setIsChangingMobile(false);
+    setNewMobileInput('');
+    setMobileOtpInput('');
+    setMobileOtpSent(false);
+    setMobileChangeToken('');
+    setMobileOtpLoading(false);
+    setMobileOtpError('');
+    setMobileOtpInfo('');
+  }, []);
+
   const handleOpenEdit = (sectionKey = 'personal') => {
     recordMeaningfulActivity?.();
     if (sectionKey === 'personal') {
+      resetMobileChangeFlow();
       setDraftPersonal({
         ...DEFAULT_PROFILE_DATA.personal,
         ...profile.personal,
@@ -922,6 +947,82 @@ export default function StudentProfilePage({ wishlistCount = 0 }) {
       });
     }
     setActiveEditSection(sectionKey);
+  };
+
+  const handleRequestMobileChangeOtp = async () => {
+    setMobileOtpError('');
+    setMobileOtpInfo('');
+    const digitsOnly = String(newMobileInput || '').replace(/\D/g, '');
+    if (!/^[6-9]\d{9}$/.test(digitsOnly)) {
+      setMobileOtpError('Please enter a valid 10-digit mobile number.');
+      return;
+    }
+
+    setMobileOtpLoading(true);
+    try {
+      await request('/auth/mobile-change/request', {
+        method: 'POST',
+        body: { newMobileNumber: digitsOnly, mobileNumber: digitsOnly },
+      });
+      setMobileOtpSent(true);
+      setMobileOtpInfo('6-digit OTP sent to your new mobile number.');
+    } catch (err) {
+      setMobileOtpError(err?.message || 'Failed to send OTP.');
+    } finally {
+      setMobileOtpLoading(false);
+    }
+  };
+
+  const handleVerifyAndConfirmMobileChange = async () => {
+    setMobileOtpError('');
+    setMobileOtpInfo('');
+    const digitsOnly = String(newMobileInput || '').replace(/\D/g, '');
+    const otpDigits = String(mobileOtpInput || '').replace(/\D/g, '');
+    if (!/^\d{6}$/.test(otpDigits)) {
+      setMobileOtpError('Please enter the 6-digit OTP.');
+      return;
+    }
+
+    setMobileOtpLoading(true);
+    try {
+      const verifyRes = await request('/auth/mobile-change/verify', {
+        method: 'POST',
+        body: {
+          newMobileNumber: digitsOnly,
+          mobileNumber: digitsOnly,
+          otp: otpDigits,
+        },
+      });
+      const token =
+        verifyRes?.verificationToken ||
+        verifyRes?.data?.verificationToken ||
+        mobileChangeToken ||
+        '';
+
+      await request('/auth/mobile-change/confirm', {
+        method: 'POST',
+        body: {
+          newMobileNumber: digitsOnly,
+          mobileNumber: digitsOnly,
+          ...(token ? { verificationToken: token } : {}),
+        },
+      });
+
+      const updatedPersonal = {
+        ...draftPersonal,
+        mobileNumber: digitsOnly,
+      };
+      setDraftPersonal(updatedPersonal);
+      persistLocalProfile(
+        { ...profile, personal: updatedPersonal },
+        'Mobile number verified and updated.'
+      );
+      resetMobileChangeFlow();
+    } catch (err) {
+      setMobileOtpError(err?.message || 'OTP verification failed.');
+    } finally {
+      setMobileOtpLoading(false);
+    }
   };
 
   const handleContinueSetup = () => {
@@ -1200,6 +1301,11 @@ export default function StudentProfilePage({ wishlistCount = 0 }) {
   const handleAvatarChange = (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      showToast('Please select a valid image file (JPG, PNG, or WEBP).');
+      e.target.value = '';
+      return;
+    }
     const reader = new FileReader();
     reader.onload = () => {
       if (typeof reader.result === 'string') {
@@ -1208,21 +1314,12 @@ export default function StudentProfilePage({ wishlistCount = 0 }) {
             ...profile,
             personal: { ...profile.personal, avatarUrl: reader.result },
           },
-          'Profile photo updated.'
+          'Profile photo uploaded.'
         );
       }
     };
     reader.readAsDataURL(file);
-  };
-
-  const handleRemoveAvatar = () => {
-    persistLocalProfile(
-      {
-        ...profile,
-        personal: { ...profile.personal, avatarUrl: null },
-      },
-      'Profile photo removed.'
-    );
+    e.target.value = '';
   };
 
   const getEducationLabelById = (id) => {
@@ -1259,30 +1356,43 @@ export default function StudentProfilePage({ wishlistCount = 0 }) {
           <div className="sp-identity-card">
             <div className="sp-avatar-wrap">
               {profile.personal.avatarUrl ? (
-                <img
-                  src={profile.personal.avatarUrl}
-                  alt={displayName}
-                  className="sp-avatar-img"
-                />
+                <button
+                  type="button"
+                  onClick={() => setIsAvatarViewerOpen(true)}
+                  title="View full-size profile photo"
+                  style={{
+                    padding: 0,
+                    border: 'none',
+                    background: 'transparent',
+                    borderRadius: '50%',
+                    cursor: 'pointer',
+                    display: 'block',
+                  }}
+                >
+                  <img
+                    src={profile.personal.avatarUrl}
+                    alt={displayName}
+                    className="sp-avatar-img"
+                  />
+                </button>
               ) : (
-                <div className="sp-avatar-placeholder">{initials || 'ST'}</div>
+                <button
+                  type="button"
+                  onClick={() => setIsAvatarViewerOpen(true)}
+                  title="View full-size profile photo"
+                  className="sp-avatar-placeholder"
+                  style={{ border: 'none', cursor: 'pointer' }}
+                >
+                  {initials || 'ST'}
+                </button>
               )}
-              <label className="sp-avatar-camera-btn" title="Change Profile Photo">
+              <label className="sp-avatar-camera-btn" title="Upload Profile Photo">
                 📷
                 <input type="file" accept="image/*" hidden onChange={handleAvatarChange} />
               </label>
             </div>
 
             <h2 className="sp-sidebar-name">{displayName}</h2>
-            {profile.personal.avatarUrl && (
-              <button
-                type="button"
-                className="sp-remove-photo-btn"
-                onClick={handleRemoveAvatar}
-              >
-                Remove photo
-              </button>
-            )}
           </div>
 
           <nav className="sp-side-nav" aria-label="Profile Navigation">
@@ -1778,6 +1888,125 @@ export default function StudentProfilePage({ wishlistCount = 0 }) {
                       onChange={(e) => setDraftPersonal({ ...draftPersonal, email: e.target.value })}
                     />
                   </div>
+
+                  <div style={{ gridColumn: '1 / -1' }}>
+                    <label className="sp-input-label">Mobile Number *</label>
+                    {profile.personal?.mobileNumber ? (
+                      <>
+                        <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+                          <input
+                            type="tel"
+                            className="sp-input"
+                            disabled
+                            value={draftPersonal.mobileNumber ?? ''}
+                          />
+                          <button
+                            type="button"
+                            className="btn-sp-cancel"
+                            style={{ whiteSpace: 'nowrap' }}
+                            onClick={() => {
+                              if (isChangingMobile) {
+                                resetMobileChangeFlow();
+                              } else {
+                                setIsChangingMobile(true);
+                                setMobileOtpError('');
+                                setMobileOtpInfo('');
+                              }
+                            }}
+                          >
+                            {isChangingMobile ? 'Cancel Change' : 'Change Mobile'}
+                          </button>
+                        </div>
+
+                        {isChangingMobile && (
+                          <div className="sp-sub-form-box" style={{ marginTop: '10px', marginBottom: 0 }}>
+                            <label className="sp-input-label">New 10-Digit Mobile Number *</label>
+                            <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+                              <input
+                                type="tel"
+                                maxLength={10}
+                                className="sp-input"
+                                disabled={mobileOtpSent || mobileOtpLoading}
+                                placeholder="Enter new 10-digit mobile number"
+                                value={newMobileInput}
+                                onChange={(e) =>
+                                  setNewMobileInput(e.target.value.replace(/\D/g, ''))
+                                }
+                              />
+                              <button
+                                type="button"
+                                className="btn-sp-save"
+                                style={{ whiteSpace: 'nowrap' }}
+                                disabled={mobileOtpLoading}
+                                onClick={handleRequestMobileChangeOtp}
+                              >
+                                {mobileOtpLoading && !mobileOtpSent
+                                  ? 'Sending...'
+                                  : mobileOtpSent
+                                  ? 'Resend OTP'
+                                  : 'Send OTP'}
+                              </button>
+                            </div>
+
+                            {mobileOtpSent && (
+                              <div style={{ marginTop: '10px' }}>
+                                <label className="sp-input-label">Enter 6-Digit OTP *</label>
+                                <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+                                  <input
+                                    type="text"
+                                    inputMode="numeric"
+                                    maxLength={6}
+                                    className="sp-input"
+                                    disabled={mobileOtpLoading}
+                                    placeholder="Enter 6-digit OTP"
+                                    value={mobileOtpInput}
+                                    onChange={(e) =>
+                                      setMobileOtpInput(e.target.value.replace(/\D/g, ''))
+                                    }
+                                  />
+                                  <button
+                                    type="button"
+                                    className="btn-sp-save"
+                                    style={{ whiteSpace: 'nowrap' }}
+                                    disabled={mobileOtpLoading}
+                                    onClick={handleVerifyAndConfirmMobileChange}
+                                  >
+                                    {mobileOtpLoading ? 'Verifying...' : 'Verify & Update'}
+                                  </button>
+                                </div>
+                              </div>
+                            )}
+
+                            {mobileOtpError && (
+                              <p style={{ color: '#dc2626', fontSize: '12px', marginTop: '6px', marginBottom: 0 }}>
+                                {mobileOtpError}
+                              </p>
+                            )}
+                            {mobileOtpInfo && (
+                              <p style={{ color: '#15803d', fontSize: '12px', marginTop: '6px', marginBottom: 0 }}>
+                                {mobileOtpInfo}
+                              </p>
+                            )}
+                          </div>
+                        )}
+                      </>
+                    ) : (
+                      <input
+                        type="tel"
+                        maxLength={10}
+                        className="sp-input"
+                        placeholder="Enter 10-digit mobile number"
+                        value={draftPersonal.mobileNumber ?? ''}
+                        onChange={(e) =>
+                          setDraftPersonal({
+                            ...draftPersonal,
+                            mobileNumber: e.target.value.replace(/\D/g, ''),
+                          })
+                        }
+                      />
+                    )}
+                  </div>
+
                   <div>
                     <label className="sp-input-label">Parent / Guardian Relationship</label>
                     <select
@@ -1890,23 +2119,6 @@ export default function StudentProfilePage({ wishlistCount = 0 }) {
                           currentAddress: {
                             ...(draftPersonal.currentAddress || {}),
                             addressLine1: e.target.value,
-                          },
-                        })
-                      }
-                    />
-                  </div>
-                  <div>
-                    <label className="sp-input-label">Address Line 2 (Locality)</label>
-                    <input
-                      type="text"
-                      className="sp-input"
-                      value={draftPersonal.currentAddress?.addressLine2 ?? ''}
-                      onChange={(e) =>
-                        setDraftPersonal({
-                          ...draftPersonal,
-                          currentAddress: {
-                            ...(draftPersonal.currentAddress || {}),
-                            addressLine2: e.target.value,
                           },
                         })
                       }
@@ -2406,6 +2618,7 @@ export default function StudentProfilePage({ wishlistCount = 0 }) {
                 <h4>1. Personal Profile</h4>
                 <p><strong>Name:</strong> {profile.personal.fullName ?? ''}</p>
                 <p><strong>Email:</strong> {profile.personal.email ?? ''}</p>
+                <p><strong>Mobile Number:</strong> {profile.personal.mobileNumber ?? ''}</p>
                 <p><strong>Parent / Guardian Relationship:</strong> {profile.personal.parentRelationship ?? ''}</p>
                 <p><strong>DOB:</strong> {formatDisplayDate(profile.personal.dateOfBirth)}</p>
                 <p><strong>Gender:</strong> {profile.personal.gender ?? ''}</p>
@@ -2415,7 +2628,6 @@ export default function StudentProfilePage({ wishlistCount = 0 }) {
                 <p><strong>Religion:</strong> {profile.personal.religion ?? ''}</p>
                 <p><strong>Caste:</strong> {profile.personal.caste ?? ''}</p>
                 <p><strong>Current Address Line 1:</strong> {profile.personal.currentAddress?.addressLine1 ?? ''}</p>
-                <p><strong>Address Line 2 (Locality):</strong> {profile.personal.currentAddress?.addressLine2 ?? ''}</p>
                 <p><strong>State:</strong> {profile.personal.currentAddress?.state ?? profile.personal.state ?? ''}</p>
                 <p><strong>District:</strong> {profile.personal.currentAddress?.district ?? profile.personal.district ?? ''}</p>
                 <p><strong>Pincode:</strong> {profile.personal.currentAddress?.pincode ?? ''}</p>
@@ -2507,6 +2719,76 @@ export default function StudentProfilePage({ wishlistCount = 0 }) {
                 onClick={handleConfirmDeleteAccount}
               >
                 Yes, Delete Account
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* FULL-SIZE PROFILE PHOTO VIEWER MODAL */}
+      {isAvatarViewerOpen && (
+        <div
+          className="sp-modal-overlay"
+          onClick={() => setIsAvatarViewerOpen(false)}
+          role="dialog"
+          aria-modal="true"
+        >
+          <div
+            className="sp-modal-box sp-confirm-box"
+            onClick={(e) => e.stopPropagation()}
+            style={{ maxWidth: '520px', textAlign: 'center' }}
+          >
+            <div className="sp-modal-header">
+              <h3 className="sp-preview-title">{displayName}</h3>
+              <button
+                type="button"
+                className="sp-modal-close"
+                onClick={() => setIsAvatarViewerOpen(false)}
+              >
+                ✕
+              </button>
+            </div>
+
+            <div style={{ display: 'flex', justifyContent: 'center', padding: '8px 0 16px' }}>
+              {profile.personal.avatarUrl ? (
+                <img
+                  src={profile.personal.avatarUrl}
+                  alt={displayName}
+                  style={{
+                    maxWidth: '100%',
+                    maxHeight: '65vh',
+                    borderRadius: '12px',
+                    objectFit: 'contain',
+                  }}
+                />
+              ) : (
+                <div
+                  className="sp-avatar-placeholder"
+                  style={{ width: '140px', height: '140px', fontSize: '44px' }}
+                >
+                  {initials || 'ST'}
+                </div>
+              )}
+            </div>
+
+            <div className="sp-modal-footer" style={{ justifyContent: 'space-between' }}>
+              <label className="btn-sp-upload-file" style={{ margin: 0 }}>
+                Upload Photo
+                <input
+                  type="file"
+                  accept="image/*"
+                  hidden
+                  onChange={(e) => {
+                    handleAvatarChange(e);
+                  }}
+                />
+              </label>
+              <button
+                type="button"
+                className="btn-sp-cancel"
+                onClick={() => setIsAvatarViewerOpen(false)}
+              >
+                Close
               </button>
             </div>
           </div>

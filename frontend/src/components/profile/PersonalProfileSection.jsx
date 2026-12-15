@@ -51,6 +51,10 @@ export default function PersonalProfileSection({
           <span className="sp-field-value">{emptyIfBlank(personal.email)}</span>
         </div>
         <div className="sp-field-item">
+          <span className="sp-field-label">Mobile Number *</span>
+          <span className="sp-field-value">{emptyIfBlank(personal.mobileNumber)}</span>
+        </div>
+        <div className="sp-field-item">
           <span className="sp-field-label">Parent / Guardian Relationship *</span>
           <span className="sp-field-value">{emptyIfBlank(personal.parentRelationship)}</span>
         </div>
@@ -86,11 +90,7 @@ export default function PersonalProfileSection({
         </div>
         <div className="sp-field-item">
           <span className="sp-field-label">Current Address</span>
-          <span className="sp-field-value">
-            {[emptyIfBlank(addr.addressLine1), emptyIfBlank(addr.addressLine2)]
-              .filter(Boolean)
-              .join(', ')}
-          </span>
+          <span className="sp-field-value">{emptyIfBlank(addr.addressLine1)}</span>
         </div>
         <div className="sp-field-item">
           <span className="sp-field-label">State</span>
