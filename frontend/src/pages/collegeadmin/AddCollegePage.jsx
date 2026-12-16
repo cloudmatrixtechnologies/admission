@@ -8,25 +8,71 @@ import CollegeViewDetailsPage from './CollegeViewDetailsPage';
 
 const TOTAL_STEPS = 5;
 
-const INITIAL_FORM = {
-  collegeName: '',
-  collegeCode: '',
+const TAMIL_NADU_DISTRICTS = [
+  'Ariyalur',
+  'Chengalpattu',
+  'Chennai',
+  'Coimbatore',
+  'Cuddalore',
+  'Dharmapuri',
+  'Dindigul',
+  'Erode',
+  'Kallakurichi',
+  'Kanchipuram',
+  'Kanniyakumari',
+  'Karur',
+  'Krishnagiri',
+  'Madurai',
+  'Mayiladuthurai',
+  'Nagapattinam',
+  'Namakkal',
+  'Nilgiris',
+  'Perambalur',
+  'Pudukkottai',
+  'Ramanathapuram',
+  'Ranipet',
+  'Salem',
+  'Sivaganga',
+  'Tenkasi',
+  'Thanjavur',
+  'Theni',
+  'Thoothukudi',
+  'Tiruchirappalli',
+  'Tirunelveli',
+  'Tirupathur',
+  'Tiruppur',
+  'Tiruvallur',
+  'Tiruvannamalai',
+  'Tiruvarur',
+  'Vellore',
+  'Viluppuram',
+  'Virudhunagar',
+];
+
+const DUMMY_COLLEGE_INFO = {
+  collegeName: 'AVS Engineering College',
+  collegeCode: 'ABC-ENG-001',
   collegeType: 'Private',
-  establishedYear: '',
-  affiliatedUniversity: '',
+  establishedYear: '2004',
+  affiliatedUniversity: 'Anna University',
   approvedBy: 'AICTE',
-  collegeLocation: '',
-  shortDescription: '',
-  collegePhone: '',
-  officialEmail: '',
-  website: '',
-  fullAddress: '',
+  collegeLocation: 'Salem',
+  shortDescription:
+    'Premier engineering institution offering industry-aligned programs, modern laboratories, experienced faculty, and strong placement support.',
+  collegePhone: '0427-2820555',
+  officialEmail: 'info@avsenggcollege.edu.in',
+  website: 'www.avsenggcollege.edu.in',
+  fullAddress: 'Military Road, Ammapet, Salem, Tamil Nadu 636003',
   socialLinks: {
-    instagram: '',
-    facebook: '',
-    linkedin: '',
-    youtube: '',
+    instagram: 'https://instagram.com/avsengineeringcollege',
+    facebook: 'https://facebook.com/avsengineeringcollege',
+    linkedin: 'https://linkedin.com/company/avs-engineering-college',
+    youtube: 'https://youtube.com/@avsengineeringcollege',
   },
+};
+
+const INITIAL_FORM = {
+  ...DUMMY_COLLEGE_INFO,
   courses: [
     {
       id: 1,
@@ -93,6 +139,7 @@ export default function AddCollegePage({
 }) {
   const [activeStep, setActiveStep] = useState(initialStep);
   const [formData, setFormData] = useState(INITIAL_FORM);
+  const [changedFields, setChangedFields] = useState({});
   const [isEditMode, setIsEditMode] = useState(false);
   const [savedProfileView, setSavedProfileView] = useState(null);
 
@@ -107,10 +154,23 @@ export default function AddCollegePage({
     }
   };
 
-  const handleFieldChange = (field, value) => {
-    setFormData((prev) => ({ ...prev, [field]: value }));
-  };
+  // Updates ONLY the specific field that changed while keeping other fields untouched
+const handleFieldChange = (field, value) => {
+    setFormData((prev) => ({
+      ...prev,
+      [field]: value,
+    }));
 
+    setChangedFields((prev) => ({
+      ...prev,
+      [field]: value !== DUMMY_COLLEGE_INFO[field],
+    }));
+
+    if (field === 'collegeName' && typeof onCollegeNameChange === 'function') {
+      onCollegeNameChange(value);
+    }
+  };
+  // Updates ONLY the specific social media field that changed
   const handleSocialChange = (platform, value) => {
     setFormData((prev) => ({
       ...prev,
@@ -118,6 +178,12 @@ export default function AddCollegePage({
         ...prev.socialLinks,
         [platform]: value,
       },
+    }));
+
+    setChangedFields((prev) => ({
+      ...prev,
+      [`socialLinks.${platform}`]:
+        value !== (DUMMY_COLLEGE_INFO.socialLinks[platform] || ''),
     }));
   };
 
@@ -143,6 +209,7 @@ export default function AddCollegePage({
 
   const handleResetOrCancel = () => {
     setFormData(INITIAL_FORM);
+    setChangedFields({});
     setIsEditMode(false);
     setSavedProfileView(null);
     goToStep(1);
@@ -151,17 +218,39 @@ export default function AddCollegePage({
     }
   };
 
+  // Saves ONLY modified fields on top of existing/dummy values
   const persistCollegeData = (openViewPage = true, nextData = formData) => {
-    const payload = {
+    const mergedData = {
+      ...DUMMY_COLLEGE_INFO,
       ...nextData,
-      collegeName: (nextData.collegeName || '').trim(),
-      collegeCode: (nextData.collegeCode || '').trim().toUpperCase(),
-      totalStudents: Number(nextData.totalStudents) || 0,
-      facultyCount: Number(nextData.facultyCount) || 0,
-      totalDepartments: Number(nextData.totalDepartments) || 0,
+    };
+
+    Object.keys(changedFields).forEach((key) => {
+      if (changedFields[key]) {
+        if (key.startsWith('socialLinks.')) {
+          const platform = key.split('.')[1];
+          mergedData.socialLinks = {
+            ...DUMMY_COLLEGE_INFO.socialLinks,
+            ...(nextData.socialLinks || {}),
+            [platform]: nextData.socialLinks?.[platform] ?? '',
+          };
+        } else {
+          mergedData[key] = nextData[key];
+        }
+      }
+    });
+
+    const payload = {
+      ...mergedData,
+      collegeName: (mergedData.collegeName || '').trim(),
+      collegeCode: (mergedData.collegeCode || '').trim().toUpperCase(),
+      totalStudents: Number(mergedData.totalStudents) || 0,
+      facultyCount: Number(mergedData.facultyCount) || 0,
+      totalDepartments: Number(mergedData.totalDepartments) || 0,
     };
 
     setFormData(payload);
+    setChangedFields({});
     setIsEditMode(false);
 
     if (openViewPage) {
@@ -200,11 +289,12 @@ export default function AddCollegePage({
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  // Save pannina udane College View Details Page show aagum
+  // Show Edit button only on CollegeViewDetailsPage after saving
   if (savedProfileView) {
     return (
       <CollegeViewDetailsPage
         collegeData={savedProfileView}
+        showEditButton={true}
         onEditCollege={handleEditFromView}
         onBackToDashboard={onCancel}
       />
@@ -215,7 +305,7 @@ export default function AddCollegePage({
 
   return (
     <div className="anc-container">
-      {/* Header + Top Edit Button */}
+      {/* Header */}
       <div className="anc-top-header">
         <div>
           <h1 className="anc-title">
@@ -225,15 +315,6 @@ export default function AddCollegePage({
             Create a new college profile by completing the following sections.
           </p>
         </div>
-
-        <button
-          type="button"
-          onClick={() => setIsEditMode((prev) => !prev)}
-          className={`anc-edit-profile-btn ${isEditMode ? 'active' : ''}`}
-        >
-          <span>✎</span>
-          <span>{isEditMode ? 'Editing Mode' : 'Edit'}</span>
-        </button>
       </div>
 
       <form onSubmit={handleSaveCollege} className="anc-form-stack">
@@ -311,7 +392,9 @@ export default function AddCollegePage({
                     <input
                       type="text"
                       value={formData.establishedYear}
-                      onChange={(e) => handleFieldChange('establishedYear', e.target.value)}
+                      onChange={(e) =>
+                        handleFieldChange('establishedYear', e.target.value)
+                      }
                       placeholder="e.g. 2004"
                       className="anc-input"
                     />
@@ -321,7 +404,9 @@ export default function AddCollegePage({
                     <label className="anc-label">Affiliated University *</label>
                     <select
                       value={formData.affiliatedUniversity}
-                      onChange={(e) => handleFieldChange('affiliatedUniversity', e.target.value)}
+                      onChange={(e) =>
+                        handleFieldChange('affiliatedUniversity', e.target.value)
+                      }
                       className="anc-select"
                     >
                       <option value="">Select university</option>
@@ -334,13 +419,20 @@ export default function AddCollegePage({
 
                   <div className="anc-field">
                     <label className="anc-label">College Location *</label>
-                    <input
-                      type="text"
+                    <select
                       value={formData.collegeLocation}
-                      onChange={(e) => handleFieldChange('collegeLocation', e.target.value)}
-                      placeholder="Enter location (City, State)"
-                      className="anc-input"
-                    />
+                      onChange={(e) =>
+                        handleFieldChange('collegeLocation', e.target.value)
+                      }
+                      className="anc-select"
+                    >
+                      <option value="">Select district</option>
+                      {TAMIL_NADU_DISTRICTS.map((district) => (
+                        <option key={district} value={district}>
+                          {district}
+                        </option>
+                      ))}
+                    </select>
                   </div>
                 </div>
 
@@ -349,7 +441,9 @@ export default function AddCollegePage({
                   <textarea
                     maxLength={500}
                     value={formData.shortDescription}
-                    onChange={(e) => handleFieldChange('shortDescription', e.target.value)}
+                    onChange={(e) =>
+                      handleFieldChange('shortDescription', e.target.value)
+                    }
                     placeholder="Brief description about the college (vision, mission, infrastructure, etc.)"
                     className="anc-textarea"
                   />
@@ -371,7 +465,9 @@ export default function AddCollegePage({
                     <input
                       type="text"
                       value={formData.collegePhone}
-                      onChange={(e) => handleFieldChange('collegePhone', e.target.value)}
+                      onChange={(e) =>
+                        handleFieldChange('collegePhone', e.target.value)
+                      }
                       placeholder="0427-1234567"
                       className="anc-input"
                     />
@@ -382,7 +478,9 @@ export default function AddCollegePage({
                     <input
                       type="email"
                       value={formData.officialEmail}
-                      onChange={(e) => handleFieldChange('officialEmail', e.target.value)}
+                      onChange={(e) =>
+                        handleFieldChange('officialEmail', e.target.value)
+                      }
                       placeholder="info@college.edu.in"
                       className="anc-input"
                     />
@@ -406,7 +504,9 @@ export default function AddCollegePage({
                     <input
                       type="text"
                       value={formData.fullAddress}
-                      onChange={(e) => handleFieldChange('fullAddress', e.target.value)}
+                      onChange={(e) =>
+                        handleFieldChange('fullAddress', e.target.value)
+                      }
                       placeholder="Enter full address with pincode"
                       className="anc-input"
                     />

@@ -19,7 +19,7 @@ export default function StudentSignInModal({
   const auth = useAuth();
   const setUser = auth?.setUser;
 
-  const [mobileCountry, setMobileCountry] = useState('+91');
+  const [mobileCountry, setMobileCountry] = useState('IN');
   const [mobileNumber, setMobileNumber] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -214,20 +214,15 @@ export default function StudentSignInModal({
           ✕
         </button>
 
-        <div className="signin-modal-body">
-          <div className="signin-brand-logo-wrap">
-            <img
-              src="/brand_logo.png"
-              alt="ADMIZAN"
-              className="signin-brand-logo"
-            />
-          </div>
-
-          <h2 className="signin-heading">
-            <span className="signin-admizan">ADMIZAN</span>
-            <br />
-            {isForgotMode ? 'Reset Password' : 'Sign in'}
-          </h2>
+      <div className="signin-modal-body">
+  <div className="signin-brand-logo-wrap">
+    <img
+      src="/brand_icon.png"
+      alt="ADMIZAN - Your Future Your Choice"
+      className="signin-brand-logo"
+    />
+    <h2 className="signin-signin-title">Sign In</h2>
+  </div>
 
           {errorMessage && <div className="signin-alert-error">{errorMessage}</div>}
           {infoMessage && <div className="signin-alert-info">{infoMessage}</div>}

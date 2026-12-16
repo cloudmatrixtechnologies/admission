@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useMemo } from 'react';
 import './TelecallerActivity.css';
 
 const MONTH_NAMES = [
@@ -11,53 +11,216 @@ const WEEK_DAYS = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
 // Backend API connect aanadhum indha toggle-ai false-aaga maathavum
 const USE_DUMMY_API = true;
 
-// Dummy telecaller activity data (Backend API connect pannum pothu idhai remove / replace seiyalaam)
-const DUMMY_TELECALLERS = [
+// Lead schema-oda fields (assignedTelecaller, callStatus, status, followUps, assignedAt) match aagura dummy data
+const DUMMY_LEADS_FOR_ACTIVITY = [
   {
-    id: 'TC-101',
-    name: 'Keerthana',
-    date: '2026-11-26',
-    assigned: 48,
-    completed: 36,
-    pending: 12,
-    followUpToday: 8,
-    conversion: '26%',
-    status: 'Active',
+    _id: '67501a000000000000000101',
+    assignedTelecaller: { _id: 'TC-101', name: 'Keerthana', isActive: true },
+    status: 'converted',
+    callStatus: 'connected',
+    assignedAt: '2026-11-26T09:00:00.000Z',
+    updatedAt: '2026-11-26T14:00:00.000Z',
+    followUps: [
+      { followUpDate: '2026-11-26T16:00:00.000Z', status: 'pending', notes: 'Fee call' },
+    ],
   },
   {
-    id: 'TC-102',
-    name: 'Manikandan',
-    date: '2026-11-26',
-    assigned: 52,
-    completed: 40,
-    pending: 12,
-    followUpToday: 10,
-    conversion: '29%',
-    status: 'Active',
+    _id: '67501a000000000000000102',
+    assignedTelecaller: { _id: 'TC-101', name: 'Keerthana', isActive: true },
+    status: 'follow_up',
+    callStatus: 'follow_up_required',
+    assignedAt: '2026-11-26T10:00:00.000Z',
+    updatedAt: '2026-11-26T12:00:00.000Z',
+    followUps: [
+      { followUpDate: '2026-11-26T17:30:00.000Z', status: 'pending', notes: 'Call back' },
+    ],
   },
   {
-    id: 'TC-103',
-    name: 'Divya',
-    date: '2026-11-25',
-    assigned: 46,
-    completed: 34,
-    pending: 12,
-    followUpToday: 6,
-    conversion: '22%',
-    status: 'Active',
+    _id: '67501a000000000000000103',
+    assignedTelecaller: { _id: 'TC-101', name: 'Keerthana', isActive: true },
+    status: 'assigned',
+    callStatus: 'not_called',
+    assignedAt: '2026-11-26T11:00:00.000Z',
+    updatedAt: '2026-11-26T11:00:00.000Z',
+    followUps: [],
   },
   {
-    id: 'TC-104',
-    name: 'Suresh',
-    date: '2026-11-24',
-    assigned: 38,
-    completed: 28,
-    pending: 10,
-    followUpToday: 5,
-    conversion: '18%',
-    status: 'Inactive',
+    _id: '67501a000000000000000104',
+    assignedTelecaller: { _id: 'TC-102', name: 'Manikandan', isActive: true },
+    status: 'converted',
+    callStatus: 'interested',
+    assignedAt: '2026-11-26T09:30:00.000Z',
+    updatedAt: '2026-11-26T15:00:00.000Z',
+    followUps: [
+      { followUpDate: '2026-11-26T18:00:00.000Z', status: 'pending', notes: 'Document check' },
+    ],
+  },
+  {
+    _id: '67501a000000000000000105',
+    assignedTelecaller: { _id: 'TC-102', name: 'Manikandan', isActive: true },
+    status: 'contacted',
+    callStatus: 'called',
+    assignedAt: '2026-11-26T10:30:00.000Z',
+    updatedAt: '2026-11-26T11:15:00.000Z',
+    followUps: [],
+  },
+  {
+    _id: '67501a000000000000000106',
+    assignedTelecaller: { _id: 'TC-103', name: 'Divya', isActive: true },
+    status: 'follow_up',
+    callStatus: 'follow_up_required',
+    assignedAt: '2026-11-25T09:00:00.000Z',
+    updatedAt: '2026-11-25T13:00:00.000Z',
+    followUps: [
+      { followUpDate: '2026-11-25T16:00:00.000Z', status: 'pending', notes: 'Parent call' },
+    ],
+  },
+  {
+    _id: '67501a000000000000000107',
+    assignedTelecaller: { _id: 'TC-104', name: 'Suresh', isActive: false },
+    status: 'closed',
+    callStatus: 'not_connected',
+    assignedAt: '2026-11-24T09:00:00.000Z',
+    updatedAt: '2026-11-24T10:00:00.000Z',
+    followUps: [],
   },
 ];
+
+const COMPLETED_CALL_STATUSES = new Set([
+  'called',
+  'connected',
+  'interested',
+  'not_interested',
+]);
+const PENDING_CALL_STATUSES = new Set([
+  'not_called',
+  'not_connected',
+  'follow_up_required',
+]);
+const CONVERTED_LEAD_STATUSES = new Set(['converted', 'accepted']);
+
+function toDateKeyFromValue(val) {
+  if (!val) return '';
+  const d = new Date(val);
+  if (Number.isNaN(d.getTime())) return String(val).slice(0, 10);
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+// Converts raw Lead docs (with assignedTelecaller, callStatus, status, followUps, assignedAt)
+// OR already-aggregated telecaller summary rows into a unified table row format.
+function normalizeActivityData(items) {
+  if (!Array.isArray(items) || items.length === 0) return [];
+
+  const looksLikeAggregatedRow =
+    'assigned' in items[0] || 'completed' in items[0] || 'followUpToday' in items[0];
+
+  if (looksLikeAggregatedRow) {
+    return items.map((row, idx) => {
+      const tcObj =
+        typeof row.assignedTelecaller === 'object' && row.assignedTelecaller !== null
+          ? row.assignedTelecaller
+          : null;
+      const activityStatus =
+        row.activityStatus ||
+        (row.status === 'Active' || row.status === 'Inactive'
+          ? row.status
+          : tcObj?.isActive === false
+          ? 'Inactive'
+          : 'Active');
+
+      return {
+        id: tcObj?._id || row.assignedTelecallerId || row.id || `TC-${idx + 1}`,
+        name: tcObj?.name || row.name || 'Unknown',
+        date: toDateKeyFromValue(row.date || row.assignedAt || row.updatedAt),
+        assigned: Number(row.assigned ?? 0),
+        completed: Number(row.completed ?? 0),
+        pending: Number(row.pending ?? 0),
+        followUpToday: Number(row.followUpToday ?? 0),
+        conversion:
+          typeof row.conversion === 'number'
+            ? `${row.conversion}%`
+            : row.conversion || '0%',
+        status: activityStatus,
+        raw: row,
+      };
+    });
+  }
+
+  // Group raw Lead schema records by assignedTelecaller + date
+  const groupedMap = new Map();
+
+  items.forEach((lead) => {
+    const tc =
+      typeof lead.assignedTelecaller === 'object' && lead.assignedTelecaller !== null
+        ? lead.assignedTelecaller
+        : null;
+    const tcId = tc?._id || (typeof lead.assignedTelecaller === 'string' ? lead.assignedTelecaller : 'unassigned');
+    const tcName = tc?.name || 'Unassigned';
+    const dateKey = toDateKeyFromValue(lead.assignedAt || lead.updatedAt || lead.createdAt);
+    const groupKey = `${tcId}__${dateKey}`;
+
+    if (!groupedMap.has(groupKey)) {
+      groupedMap.set(groupKey, {
+        id: tcId,
+        name: tcName,
+        date: dateKey,
+        assigned: 0,
+        completed: 0,
+        pending: 0,
+        followUpToday: 0,
+        convertedCount: 0,
+        status: tc?.isActive === false ? 'Inactive' : 'Active',
+        leads: [],
+      });
+    }
+
+    const entry = groupedMap.get(groupKey);
+    entry.assigned += 1;
+    entry.leads.push(lead);
+
+    const callStatus = lead.callStatus || 'not_called';
+    if (COMPLETED_CALL_STATUSES.has(callStatus)) {
+      entry.completed += 1;
+    } else if (PENDING_CALL_STATUSES.has(callStatus)) {
+      entry.pending += 1;
+    }
+
+    if (CONVERTED_LEAD_STATUSES.has(lead.status)) {
+      entry.convertedCount += 1;
+    }
+
+    const followUps = Array.isArray(lead.followUps) ? lead.followUps : [];
+    const matchingFollowUps = followUps.filter(
+      (f) =>
+        f.status === 'pending' &&
+        (!dateKey || toDateKeyFromValue(f.followUpDate) === dateKey)
+    );
+    entry.followUpToday += matchingFollowUps.length;
+  });
+
+  return Array.from(groupedMap.values()).map((entry) => {
+    const rate =
+      entry.assigned > 0
+        ? `${Math.round((entry.convertedCount / entry.assigned) * 100)}%`
+        : '0%';
+
+    return {
+      id: entry.id,
+      name: entry.name,
+      date: entry.date,
+      assigned: entry.assigned,
+      completed: entry.completed,
+      pending: entry.pending,
+      followUpToday: entry.followUpToday,
+      conversion: rate,
+      status: entry.status,
+      raw: entry,
+    };
+  });
+}
 
 // Backend API ready aana udane indha function-la unga real API endpoint-ai podavum
 async function fetchTelecallerActivityFromApi() {
@@ -66,23 +229,24 @@ async function fetchTelecallerActivityFromApi() {
     throw new Error('Failed to fetch telecaller activity');
   }
   const result = await response.json();
-  return Array.isArray(result) ? result : result.data || [];
+  const list = Array.isArray(result) ? result : result.data || [];
+  return normalizeActivityData(list);
 }
 
 export default function TelecallerActivityPage() {
-  const [activities, setActivities] = useState(
-    USE_DUMMY_API ? DUMMY_TELECALLERS : []
+  const [activities, setActivities] = useState(() =>
+    USE_DUMMY_API ? normalizeActivityData(DUMMY_LEADS_FOR_ACTIVITY) : []
   );
   const [loading, setLoading] = useState(!USE_DUMMY_API);
   const [selectedActivity, setSelectedActivity] = useState(null);
 
-  // Draft Filter States (User select pannum pothu inga store aagum, udane view maaradhu)
+  // Draft Filter States
   const [draftSearch, setDraftSearch] = useState('');
   const [draftTelecaller, setDraftTelecaller] = useState('All');
   const [draftStatus, setDraftStatus] = useState('All');
-  const [draftDate, setDraftDate] = useState(''); // 'YYYY-MM-DD'
+  const [draftDate, setDraftDate] = useState('');
 
-  // Applied Filter States ("Apply" button click panna apparam mattume update aagum)
+  // Applied Filter States
   const [appliedFilters, setAppliedFilters] = useState({
     search: '',
     telecaller: 'All',
@@ -97,7 +261,7 @@ export default function TelecallerActivityPage() {
 
   useEffect(() => {
     if (USE_DUMMY_API) {
-      setActivities(DUMMY_TELECALLERS);
+      setActivities(normalizeActivityData(DUMMY_LEADS_FOR_ACTIVITY));
       setLoading(false);
       return;
     }
@@ -120,7 +284,6 @@ export default function TelecallerActivityPage() {
     };
   }, []);
 
-  // Outside click panna calendar popup close aaga
   useEffect(() => {
     const handleClickOutside = (event) => {
       if (calendarRef.current && !calendarRef.current.contains(event.target)) {
@@ -131,14 +294,19 @@ export default function TelecallerActivityPage() {
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
-  // 'YYYY-MM-DD' format generator
+  const telecallerOptions = useMemo(() => {
+    const set = new Set(
+      activities.map((a) => a.name).filter((n) => n && n !== 'Unassigned')
+    );
+    return ['All', ...Array.from(set)];
+  }, [activities]);
+
   const toDateKey = (year, month, day) => {
     const m = String(month + 1).padStart(2, '0');
     const d = String(day).padStart(2, '0');
     return `${year}-${m}-${d}`;
   };
 
-  // Button-la readable date kaatta (e.g., 19 Nov 2026)
   const formatDisplayDate = (dateStr) => {
     if (!dateStr) return 'Select Date';
     const [y, m, d] = dateStr.split('-').map(Number);
@@ -150,7 +318,6 @@ export default function TelecallerActivityPage() {
     });
   };
 
-  // Calendar Grid Calculation
   const year = viewDate.getFullYear();
   const month = viewDate.getMonth();
   const firstDayIndex = new Date(year, month, 1).getDay();
@@ -164,14 +331,11 @@ export default function TelecallerActivityPage() {
     calendarCells.push(day);
   }
 
-  // Date click panna draftDate-la set aagum (Apply kudutha apparam thaan view aagum)
   const handleDateClick = (day) => {
     if (!day) return;
-    const clickedKey = toDateKey(year, month, day);
-    setDraftDate(clickedKey);
+    setDraftDate(toDateKey(year, month, day));
   };
 
-  // Today shortcut (draftDate-la Today set pannum)
   const handleSelectToday = () => {
     const now = new Date();
     const todayKey = toDateKey(now.getFullYear(), now.getMonth(), now.getDate());
@@ -179,7 +343,6 @@ export default function TelecallerActivityPage() {
     setDraftDate(todayKey);
   };
 
-  // Apply Button Handler -> Selected date & filters-ai view-kku apply seiyum
   const handleApplyFilters = () => {
     setAppliedFilters({
       search: draftSearch.trim(),
@@ -190,7 +353,6 @@ export default function TelecallerActivityPage() {
     setShowCalendar(false);
   };
 
-  // Reset Button Handler -> Ella filters-um clear seiyum
   const handleResetFilters = () => {
     setDraftSearch('');
     setDraftTelecaller('All');
@@ -205,13 +367,12 @@ export default function TelecallerActivityPage() {
     setShowCalendar(false);
   };
 
-  // Applied Filters vaitthu table data filter seithal
   const filteredActivities = activities.filter((item) => {
     const q = appliedFilters.search.toLowerCase();
     const matchesSearch =
       !q ||
       item.name?.toLowerCase().includes(q) ||
-      item.id?.toLowerCase().includes(q);
+      String(item.id)?.toLowerCase().includes(q);
     const matchesTelecaller =
       appliedFilters.telecaller === 'All' || item.name === appliedFilters.telecaller;
     const matchesStatus =
@@ -222,7 +383,6 @@ export default function TelecallerActivityPage() {
     return matchesSearch && matchesTelecaller && matchesStatus && matchesDate;
   });
 
-  // Applied date-kku undaana summary counts
   const totalTelecallers = filteredActivities.length;
   const totalAssigned = filteredActivities.reduce((sum, item) => sum + (item.assigned || 0), 0);
   const totalCompleted = filteredActivities.reduce((sum, item) => sum + (item.completed || 0), 0);
@@ -298,7 +458,6 @@ export default function TelecallerActivityPage() {
       {/* Filter Bar */}
       <div className="ta-filter-bar">
         <div className="ta-filter-left">
-          {/* Search Input */}
           <div className="ta-filter-group">
             <span className="ta-filter-label">Search</span>
             <div className="ta-search-box">
@@ -319,7 +478,6 @@ export default function TelecallerActivityPage() {
             </div>
           </div>
 
-          {/* Telecaller Dropdown */}
           <div className="ta-filter-group">
             <span className="ta-filter-label">Telecaller</span>
             <select
@@ -327,15 +485,14 @@ export default function TelecallerActivityPage() {
               onChange={(e) => setDraftTelecaller(e.target.value)}
               className="ta-select"
             >
-              <option value="All">All</option>
-              <option value="Keerthana">Keerthana</option>
-              <option value="Manikandan">Manikandan</option>
-              <option value="Divya">Divya</option>
-              <option value="Suresh">Suresh</option>
+              {telecallerOptions.map((tc) => (
+                <option key={tc} value={tc}>
+                  {tc}
+                </option>
+              ))}
             </select>
           </div>
 
-          {/* Status Dropdown */}
           <div className="ta-filter-group">
             <span className="ta-filter-label">Status</span>
             <select
@@ -349,7 +506,6 @@ export default function TelecallerActivityPage() {
             </select>
           </div>
 
-          {/* Single Date Calendar Picker */}
           <div className="ta-filter-group">
             <span className="ta-filter-label">Date</span>
             <div className="ta-date-wrapper" ref={calendarRef}>
@@ -367,10 +523,8 @@ export default function TelecallerActivityPage() {
                 <span>{formatDisplayDate(draftDate)}</span>
               </button>
 
-              {/* Calendar Popover with Apply Button */}
               {showCalendar && (
                 <div className="ta-calendar-popover">
-                  {/* Month Navigation */}
                   <div className="ta-cal-header">
                     <button
                       type="button"
@@ -391,7 +545,6 @@ export default function TelecallerActivityPage() {
                     </button>
                   </div>
 
-                  {/* Weekday Labels */}
                   <div className="ta-cal-weekdays">
                     {WEEK_DAYS.map((dayName) => (
                       <span key={dayName} className="ta-cal-weekday">
@@ -400,7 +553,6 @@ export default function TelecallerActivityPage() {
                     ))}
                   </div>
 
-                  {/* Date Cells */}
                   <div className="ta-cal-grid">
                     {calendarCells.map((day, idx) => {
                       if (!day) {
@@ -423,7 +575,6 @@ export default function TelecallerActivityPage() {
                     })}
                   </div>
 
-                  {/* Calendar Popover Footer (Today, Clear, Apply) */}
                   <div className="ta-cal-footer">
                     <div className="ta-cal-footer-left">
                       <button
@@ -456,7 +607,6 @@ export default function TelecallerActivityPage() {
           </div>
         </div>
 
-        {/* Right Side Apply & Reset Buttons */}
         <div className="ta-filter-actions">
           <button
             type="button"
@@ -475,7 +625,7 @@ export default function TelecallerActivityPage() {
         </div>
       </div>
 
-      {/* Telecaller Performance Table Card (Horizontal Scroll Enabled) */}
+      {/* Telecaller Performance Table Card */}
       <div className="ta-table-card">
         <div className="ta-table-header">
           <div className="ta-table-title-wrap">
@@ -525,7 +675,7 @@ export default function TelecallerActivityPage() {
                 </tr>
               ) : (
                 filteredActivities.map((row, idx) => (
-                  <tr key={row.id || idx}>
+                  <tr key={`${row.id}-${row.date}-${idx}`}>
                     <td>{idx + 1}</td>
                     <td className="ta-td-name">{row.name}</td>
                     <td>{row.assigned}</td>

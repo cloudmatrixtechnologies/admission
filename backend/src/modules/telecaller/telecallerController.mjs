@@ -6,28 +6,26 @@ import {
   getTelecallerColleges,
 } from "./telecallerService.mjs";
 
-// Get telecaller dashboard.
+// Dashboard
 export const getTelecallerDashboardController = async (
   req,
   res,
   next
 ) => {
   try {
-    const dashboardData = await getTelecallerDashboard(
-      req.user.id
-    );
+    const data = await getTelecallerDashboard(req.user.id);
 
     return res.status(200).json({
       success: true,
-      message: "Telecaller dashboard retrieved successfully",
-      data: dashboardData,
+      message: "Telecaller dashboard fetched successfully.",
+      data,
     });
   } catch (error) {
     next(error);
   }
 };
 
-// Get assigned leads with student and parent details.
+// Assigned leads
 export const getTelecallerAssignedLeadsController = async (
   req,
   res,
@@ -39,22 +37,22 @@ export const getTelecallerAssignedLeadsController = async (
       collegeId: req.query.collegeId,
     };
 
-    const leadsData = await getTelecallerAssignedLeads(
+    const data = await getTelecallerAssignedLeads(
       req.user.id,
       filters
     );
 
     return res.status(200).json({
       success: true,
-      message: "Assigned leads retrieved successfully",
-      data: leadsData,
+      message: "Assigned leads fetched successfully.",
+      data,
     });
   } catch (error) {
     next(error);
   }
 };
 
-// Get telecaller follow-ups.
+// Follow-ups
 export const getTelecallerFollowUpsController = async (
   req,
   res,
@@ -66,34 +64,34 @@ export const getTelecallerFollowUpsController = async (
       timeSlot: req.query.timeSlot,
     };
 
-    const followUpsData = await getTelecallerFollowUps(
+    const data = await getTelecallerFollowUps(
       req.user.id,
       filters
     );
 
     return res.status(200).json({
       success: true,
-      message: "Telecaller follow-ups retrieved successfully",
-      data: followUpsData,
+      message: "Follow-ups fetched successfully.",
+      data,
     });
   } catch (error) {
     next(error);
   }
 };
 
-// Get existing colleges for telecaller filter.
+// Colleges
 export const getTelecallerCollegesController = async (
   req,
   res,
   next
 ) => {
   try {
-    const collegesData = await getTelecallerColleges();
+    const data = await getTelecallerColleges();
 
     return res.status(200).json({
       success: true,
-      message: "Colleges retrieved successfully",
-      data: collegesData,
+      message: "Colleges fetched successfully.",
+      data,
     });
   } catch (error) {
     next(error);

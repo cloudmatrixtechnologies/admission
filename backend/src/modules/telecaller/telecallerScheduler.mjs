@@ -1,45 +1,152 @@
 
 import User from "../users/userModel.mjs";
 import Session from "../auth/sessionModel.mjs";
-
+import TelecallerSchedulerLock from "./telecallerSchedulerLockModel.mjs";
 import {
   assignNewLeadsToTelecallers,
 } from "./telecallerAssignmentService.mjs";
 
 const istOffsetMs = 330 * 60 * 1000;
-
 const assignmentHour = 9;
 const logoutHour = 3;
+const lockDurationMs = 30 * 60 * 1000;
 
 let assignmentTimer = null;
 let logoutTimer = null;
 let schedulerStarted = false;
 
-// Get the next scheduled IST time.
-const getNextIstTime = (hour, minute = 0) => {
-  const currentDate = new Date();
+const getIndiaDateKey = () => {
+  const indiaDate = new Date(Date.now() + istOffsetMs);
 
-  const indiaDate = new Date(
-    currentDate.getTime() + istOffsetMs
+  return [
+    indiaDate.getUTCFullYear(),
+    String(indiaDate.getUTCMonth() + 1).padStart(2, "0"),
+    String(indiaDate.getUTCDate()).padStart(2, "0"),
+  ].join("-");
+};
+
+const getNextIstTime = (hour, minute = 0) => {
+  const now = new Date();
+  const indiaNow = new Date(now.getTime() + istOffsetMs);
+
+  const targetIndiaTime = new Date(
+    Date.UTC(
+      indiaNow.getUTCFullYear(),
+      indiaNow.getUTCMonth(),
+      indiaNow.getUTCDate(),
+      hour,
+      minute,
+      0,
+      0
+    )
   );
 
-  indiaDate.setUTCHours(hour, minute, 0, 0);
-
-  if (
-    indiaDate.getTime() <=
-    currentDate.getTime() + istOffsetMs
-  ) {
-    indiaDate.setUTCDate(
-      indiaDate.getUTCDate() + 1
+  if (targetIndiaTime.getTime() <= indiaNow.getTime()) {
+    targetIndiaTime.setUTCDate(
+      targetIndiaTime.getUTCDate() + 1
     );
   }
 
   return new Date(
-    indiaDate.getTime() - istOffsetMs
+    targetIndiaTime.getTime() - istOffsetMs
   );
 };
 
-// Revoke all active telecaller sessions.
+const acquireSchedulerLock = async (lockName) => {
+  const now = new Date();
+
+  try {
+    const lock = await TelecallerSchedulerLock.findOneAndUpdate(
+      {
+        lockName,
+        lockedUntil: { $lte: now },
+      },
+      {
+        $set: {
+          lockedAt: now,
+          lockedUntil: new Date(now.getTime() + lockDurationMs),
+        },
+      },
+      {
+        new: true,
+      }
+    );
+
+    if (lock) {
+      return lock._id;
+    }
+
+    const existingLock = await TelecallerSchedulerLock.findOne({
+      lockName,
+    }).lean();
+
+    if (existingLock) {
+      return null;
+    }
+
+    const createdLock = await TelecallerSchedulerLock.create({
+      lockName,
+      lockedAt: now,
+      lockedUntil: new Date(now.getTime() + lockDurationMs),
+    });
+
+    return createdLock._id;
+  } catch (error) {
+    if (error.code === 11000) {
+      return null;
+    }
+
+    throw error;
+  }
+};
+
+const releaseSchedulerLock = async (lockName, lockId) => {
+  await TelecallerSchedulerLock.updateOne(
+    {
+      _id: lockId,
+      lockName,
+    },
+    {
+      $set: {
+        lockedUntil: new Date(0),
+      },
+    }
+  );
+};
+
+const runLockedTask = async (taskName, task) => {
+  const lockName = `${taskName}:${getIndiaDateKey()}`;
+
+  const lockId = await acquireSchedulerLock(lockName);
+
+  if (!lockId) {
+    console.log(`[Telecaller Scheduler] ${taskName} already running or completed.`);
+    return false;
+  }
+
+  try {
+    await task();
+
+    // Keep successful daily lock until the next day.
+    await TelecallerSchedulerLock.updateOne(
+      {
+        _id: lockId,
+        lockName,
+      },
+      {
+        $set: {
+          lockedUntil: getNextIstTime(0, 0),
+        },
+      }
+    );
+
+    return true;
+  } catch (error) {
+    await releaseSchedulerLock(lockName, lockId);
+    throw error;
+  }
+};
+
 const logoutTelecallers = async () => {
   const telecallers = await User.find({
     role: "telecaller",
@@ -48,7 +155,7 @@ const logoutTelecallers = async () => {
     .lean();
 
   if (telecallers.length === 0) {
-    console.log("No telecaller accounts found for auto logout.");
+    console.log("[Telecaller Scheduler] No telecallers found.");
     return;
   }
 
@@ -69,114 +176,82 @@ const logoutTelecallers = async () => {
   );
 
   console.log(
-    `Telecaller auto logout completed. Sessions revoked: ${result.modifiedCount}`
+    `[Telecaller Scheduler] Revoked ${result.modifiedCount} telecaller sessions.`
   );
 };
 
-// Schedule a task every day at the selected IST time.
 const scheduleDailyTask = (
-  hour,
-  minute,
-  task,
   taskName,
-  updateTimer
+  hour,
+  task,
+  timerSetter
 ) => {
-  const nextRun = getNextIstTime(hour, minute);
+  const scheduleNextRun = () => {
+    const nextRun = getNextIstTime(hour);
+    const delay = Math.max(
+      0,
+      nextRun.getTime() - Date.now()
+    );
 
-  const delay = Math.max(
-    0,
-    nextRun.getTime() - Date.now()
-  );
-
-  const timer = setTimeout(async () => {
-    updateTimer(null);
-
-    try {
-      console.log(
-        `${taskName} started at ${new Date().toISOString()}`
-      );
-
-      await task();
-
-      console.log(`${taskName} completed successfully.`);
-    } catch (error) {
-      console.error(
-        `${taskName} failed:`,
-        error.message
-      );
-    } finally {
-      // Schedule the next run only if scheduler is active.
-      if (schedulerStarted) {
-        const nextTimer = scheduleDailyTask(
-          hour,
-          minute,
-          task,
+    const timer = setTimeout(async () => {
+      try {
+        const executed = await runLockedTask(
           taskName,
-          updateTimer
+          task
         );
 
-        updateTimer(nextTimer);
+        if (executed) {
+          console.log(
+            `[Telecaller Scheduler] ${taskName} completed successfully.`
+          );
+        }
+      } catch (error) {
+        console.error(
+          `[Telecaller Scheduler] ${taskName} failed:`,
+          error
+        );
+      } finally {
+        scheduleNextRun();
       }
-    }
-  }, delay);
+    }, delay);
 
-  timer.unref();
+    timerSetter(timer);
+  };
 
-  return timer;
+  scheduleNextRun();
 };
 
-// Start daily telecaller schedulers.
 export const startTelecallerSchedulers = () => {
   if (schedulerStarted) {
-    console.log(
-      "Telecaller schedulers are already running."
-    );
     return;
   }
 
   schedulerStarted = true;
 
-  assignmentTimer = scheduleDailyTask(
+  scheduleDailyTask(
+    "daily-lead-assignment",
     assignmentHour,
-    0,
-    async () => {
-      console.log(
-        "Starting daily automatic lead assignment..."
-      );
-
-      const result =
-        await assignNewLeadsToTelecallers();
-
-      console.log(
-        "Daily lead assignment result:",
-        result
-      );
-    },
-    "Daily lead assignment",
+    assignNewLeadsToTelecallers,
     (timer) => {
       assignmentTimer = timer;
     }
   );
 
-  logoutTimer = scheduleDailyTask(
+  scheduleDailyTask(
+    "daily-telecaller-logout",
     logoutHour,
-    0,
     logoutTelecallers,
-    "Daily telecaller logout",
     (timer) => {
       logoutTimer = timer;
     }
   );
 
   console.log(
-    "Telecaller schedulers started. Assignment: 9 AM IST, Logout: 3 AM IST."
+    "[Telecaller Scheduler] Started. Lead assignment: 9 AM IST. Logout: 3 AM IST."
   );
 };
 
-// Stop schedulers during server shutdown.
 export const stopTelecallerSchedulers = () => {
-  schedulerStarted = false;
-
   if (assignmentTimer) {
     clearTimeout(assignmentTimer);
     assignmentTimer = null;
@@ -187,5 +262,7 @@ export const stopTelecallerSchedulers = () => {
     logoutTimer = null;
   }
 
-  console.log("Telecaller schedulers stopped.");
+  schedulerStarted = false;
+
+  console.log("[Telecaller Scheduler] Stopped.");
 };

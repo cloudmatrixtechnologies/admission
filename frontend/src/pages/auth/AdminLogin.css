@@ -33,7 +33,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  margin-bottom: 14px;
+  margin-bottom: 4px;
 }
 
 /* Image Display Size */
@@ -47,12 +47,25 @@
 
 /* Title */
 .login-title {
+  width: 100%;
   font-size: 23px;
   font-weight: 800;
   color: #0b192c;
   margin: 0 0 22px 0;
   letter-spacing: -0.4px;
   text-align: center;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+
+/* Title Image */
+.login-title-image {
+  width: 100%;
+  max-width: 150px;
+  height: auto;
+  object-fit: contain;
+  display: block;
 }
 
 /* Error Message */

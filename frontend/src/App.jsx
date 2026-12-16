@@ -1,6 +1,13 @@
 // src/App.jsx
-import { useState } from 'react';
-import { BrowserRouter as Router, Routes, Route, useNavigate } from 'react-router-dom';
+import { useState, useEffect, useRef } from 'react';
+import {
+  BrowserRouter as Router,
+  Routes,
+  Route,
+  Navigate,
+  useNavigate,
+  useLocation,
+} from 'react-router-dom';
 
 // Session Context & Warning Modal
 import { AuthProvider, useAuth } from './context/AuthContext';
@@ -25,41 +32,200 @@ import AdminLoginPage from './pages/auth/AdminLoginPage';
 import ForgotPasswordPage from './pages/auth/ForgotPasswordPage';
 
 // 3. Dhanush: Admin Dashboards & Role Pages
-import SuperAdminDashboard from './pages/super-admin/SuperAdminDashboard';
+import SuperAdminDashboard from './pages/superadmin/SuperAdminDashboard';
 import ManagerDashboard from './pages/manager/ManagerDashboard';
 import TelecallerDashboard from './pages/telecaller/TelecallerDashboard';
-import CollegeAdminDashboard from './pages/college-admin/CollegeAdminDashboard';
+import CollegeAdminDashboard from './pages/collegeadmin/CollegeAdminDashboard';
 import ConsultationDashboard from './pages/consultation/ConsultationDashboard';
 
+const ADMIN_ROLES = new Set([
+  'superadmin',
+  'manageradmin',
+  'telecaller',
+  'collegeadmin',
+  'consultationadmin',
+]);
+
+const ADMIN_PATH_PREFIXES = [
+  '/superadmin',
+  '/admin',
+  '/manager',
+  '/telecaller',
+  '/collegeadmin',
+  '/consultation',
+];
+
+function normalizeRole(role) {
+  return typeof role === 'string'
+    ? role.replace(/[\s_-]+/g, '').toLowerCase()
+    : '';
+}
+
+function isAdminPath(pathname = '') {
+  return ADMIN_PATH_PREFIXES.some(
+    (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`)
+  );
+}
+
 // ==========================================
-// Role Wrappers with Router Logout Handlers
+// Protected Wrapper for Admin Portals (Handles 3:00 AM IST Auto-Logout & Dummy Session)
+// ==========================================
+function ProtectedAdminRoute({ children, allowedRoles = [] }) {
+  const { user, isAuthenticated, loadingAuth } = useAuth();
+
+  if (loadingAuth) {
+    return (
+      <div style={{ padding: '40px', textAlign: 'center', fontWeight: 600 }}>
+        Checking session...
+      </div>
+    );
+  }
+
+  const roleKey = normalizeRole(user?.role);
+  const hasValidSession = isAuthenticated || Boolean(user?.isDummy);
+
+  if (!hasValidSession || !ADMIN_ROLES.has(roleKey)) {
+    return <Navigate to="/login" replace />;
+  }
+
+  if (allowedRoles.length > 0 && !allowedRoles.includes(roleKey)) {
+    return <Navigate to="/login" replace />;
+  }
+
+  return children;
+}
+
+// ==========================================
+// Role Wrappers with Full Session Logout
 // ==========================================
 function SuperAdminWrapper() {
   const navigate = useNavigate();
-  return <SuperAdminDashboard onLogout={() => navigate('/login')} />;
+  const { handleLogout } = useAuth();
+  const onLogout = async () => {
+    await handleLogout();
+    navigate('/login', { replace: true });
+  };
+  return (
+    <ProtectedAdminRoute allowedRoles={['superadmin']}>
+      <SuperAdminDashboard onLogout={onLogout} />
+    </ProtectedAdminRoute>
+  );
 }
 
 function ManagerAdminWrapper() {
   const navigate = useNavigate();
-  return <ManagerDashboard onLogout={() => navigate('/login')} />;
+  const { handleLogout } = useAuth();
+  const onLogout = async () => {
+    await handleLogout();
+    navigate('/login', { replace: true });
+  };
+  return (
+    <ProtectedAdminRoute allowedRoles={['manageradmin']}>
+      <ManagerDashboard onLogout={onLogout} />
+    </ProtectedAdminRoute>
+  );
 }
 
 function TelecallerWrapper() {
   const navigate = useNavigate();
-  return <TelecallerDashboard onLogout={() => navigate('/login')} />;
+  const { handleLogout } = useAuth();
+  const onLogout = async () => {
+    await handleLogout();
+    navigate('/login', { replace: true });
+  };
+  return (
+    <ProtectedAdminRoute allowedRoles={['telecaller']}>
+      <TelecallerDashboard onLogout={onLogout} />
+    </ProtectedAdminRoute>
+  );
 }
 
 function CollegeAdminWrapper() {
   const navigate = useNavigate();
-  return <CollegeAdminDashboard onLogout={() => navigate('/login')} />;
+  const { handleLogout } = useAuth();
+  const onLogout = async () => {
+    await handleLogout();
+    navigate('/login', { replace: true });
+  };
+  return (
+    <ProtectedAdminRoute allowedRoles={['collegeadmin']}>
+      <CollegeAdminDashboard onLogout={onLogout} />
+    </ProtectedAdminRoute>
+  );
 }
 
 function ConsultationAdminWrapper() {
   const navigate = useNavigate();
-  return <ConsultationDashboard onLogout={() => navigate('/login')} />;
+  const { handleLogout } = useAuth();
+  const onLogout = async () => {
+    await handleLogout();
+    navigate('/login', { replace: true });
+  };
+  return (
+    <ProtectedAdminRoute allowedRoles={['consultationadmin']}>
+      <ConsultationDashboard onLogout={onLogout} />
+    </ProtectedAdminRoute>
+  );
+}
+
+// ==========================================
+// Unified Redirect Bridge (Student -> '/' | Admin -> '/login')
+// ==========================================
+function SessionRedirectBridge() {
+  const navigate = useNavigate();
+  const location = useLocation();
+  const { user, isAuthenticated, loadingAuth, sessionExpiredMessage } = useAuth();
+  const wasAuthenticatedRef = useRef(isAuthenticated || Boolean(user?.isDummy));
+  const lastRoleRef = useRef(normalizeRole(user?.role));
+
+  useEffect(() => {
+    if (user?.role) {
+      lastRoleRef.current = normalizeRole(user.role);
+    }
+  }, [user]);
+
+  useEffect(() => {
+    if (loadingAuth) return;
+
+    const currentlyActive = isAuthenticated || Boolean(user?.isDummy);
+    const expiredOrLoggedOut =
+      Boolean(sessionExpiredMessage) ||
+      (wasAuthenticatedRef.current && !currentlyActive);
+
+    if (expiredOrLoggedOut && !currentlyActive) {
+      const onAdminSide =
+        isAdminPath(location.pathname) || ADMIN_ROLES.has(lastRoleRef.current);
+
+      if (onAdminSide) {
+        if (
+          location.pathname !== '/login' &&
+          location.pathname !== '/admin/login'
+        ) {
+          navigate('/login', { replace: true });
+        }
+      } else if (
+        location.pathname !== '/' &&
+        location.pathname !== '/student/login'
+      ) {
+        navigate('/', { replace: true });
+      }
+    }
+
+    wasAuthenticatedRef.current = currentlyActive;
+  }, [
+    loadingAuth,
+    isAuthenticated,
+    user,
+    sessionExpiredMessage,
+    location.pathname,
+    navigate,
+  ]);
+
+  return null;
 }
 
 function SessionWarningOverlay() {
+  const navigate = useNavigate();
   const {
     showSessionWarning,
     isContinuingSession,
@@ -67,12 +233,17 @@ function SessionWarningOverlay() {
     handleLogout,
   } = useAuth();
 
+  const onStudentLogout = async () => {
+    await handleLogout();
+    navigate('/', { replace: true });
+  };
+
   return (
     <SessionWarningModal
       isOpen={showSessionWarning}
       isContinuing={isContinuingSession}
       onContinue={handleContinueSession}
-      onLogout={handleLogout}
+      onLogout={onStudentLogout}
     />
   );
 }
@@ -83,6 +254,7 @@ export default function App() {
   return (
     <AuthProvider>
       <Router>
+        <SessionRedirectBridge />
         <SessionWarningOverlay />
         <Routes>
           {/* ======================================================== */}
@@ -229,9 +401,9 @@ export default function App() {
           {/* 3. Dhanush: Super Admin Portal Routes                    */}
           {/* ======================================================== */}
           <Route path="/superadmin" element={<SuperAdminWrapper />} />
-          <Route path="/admin/super-admin" element={<SuperAdminWrapper />} />
+          <Route path="/admin/superadmin" element={<SuperAdminWrapper />} />
           <Route path="/admin" element={<SuperAdminWrapper />} />
-          <Route path="/super-admin/dashboard" element={<SuperAdminWrapper />} />
+          <Route path="/superadmin/dashboard" element={<SuperAdminWrapper />} />
 
           {/* ======================================================== */}
           {/* 4. Dhanush: Manager Admin Portal Routes                  */}
@@ -248,8 +420,8 @@ export default function App() {
           {/* ======================================================== */}
           {/* 6. Dhanush: College Admin Portal Routes                  */}
           {/* ======================================================== */}
-          <Route path="/college-admin" element={<CollegeAdminWrapper />} />
-          <Route path="/college-admin/dashboard" element={<CollegeAdminWrapper />} />
+          <Route path="/collegeadmin" element={<CollegeAdminWrapper />} />
+          <Route path="/collegeadmin/dashboard" element={<CollegeAdminWrapper />} />
 
           {/* ======================================================== */}
           {/* 7. Dhanush: Consultation Admin Portal Routes             */}
