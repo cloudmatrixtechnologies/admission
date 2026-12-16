@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import './ManagerDashboard.css';
 import CreateTelecallerPage from './CreateTelecallerPage';
 import ManageTelecallersPage from './ManageTelecallersPage';
@@ -6,6 +6,14 @@ import AllLeadsPage from './AllLeadsPage';
 import AssignLeadsPage from './AssignLeadsPage';
 import FollowUpsPage from './FollowUpsPage';
 import CallActivityPage from './CallActivityPage';
+import RegistrationLeadsPage from '../superadmin/RegistrationLeadsPage';
+import { useAuth } from '../../context/AuthContext';
+import {
+  getManagerDashboard,
+  getTelecallers,
+  getAssignedLeads,
+  getUnassignedLeads,
+} from '../../services/managerAdminApi';
 
 const MOCK_METRICS = {
   totalTelecallers: 8,
@@ -41,15 +49,134 @@ const MOCK_FOLLOWUP_SUMMARY = [
 export default function ManagerDashboard({ onLogout }) {
   const [activeMenu, setActiveMenu] = useState('m-dashboard');
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [metrics] = useState(MOCK_METRICS);
-  const [leads] = useState(MOCK_RECENT_LEADS);
-  const [telecallers] = useState(MOCK_TELECALLERS_ACTIVITY);
+  const [metrics, setMetrics] = useState(MOCK_METRICS);
+  const [leads, setLeads] = useState(MOCK_RECENT_LEADS);
+  const [telecallers, setTelecallers] = useState(MOCK_TELECALLERS_ACTIVITY);
+  const [followupSummary, setFollowupSummary] = useState(MOCK_FOLLOWUP_SUMMARY);
+  const authBlockedRef = useRef(false);
+  const { user } = useAuth();
+
+  useEffect(() => {
+    if (user?.isDummy || user?.isDefaultFallback || authBlockedRef.current) {
+      return;
+    }
+
+    let active = true;
+
+    async function loadManagerDashboardData() {
+      try {
+        const [dashRes, tcRes, assignedRes, unassignedRes] = await Promise.allSettled([
+          getManagerDashboard(),
+          getTelecallers(),
+          getAssignedLeads(),
+          getUnassignedLeads(),
+        ]);
+
+        if (!active) return;
+
+        const has401 = [dashRes, tcRes, assignedRes, unassignedRes].some(
+          (r) =>
+            r.status === 'rejected' &&
+            (r.reason?.status === 401 || r.reason?.response?.status === 401)
+        );
+        if (has401) {
+          authBlockedRef.current = true;
+          return;
+        }
+
+        // 1. Dashboard Summary Metrics & Follow-up Summary
+        if (dashRes.status === 'fulfilled' && dashRes.value) {
+          const d = dashRes.value?.data ?? dashRes.value;
+          setMetrics((prev) => ({
+            totalTelecallers: d.totalTelecallers ?? d.telecallersCount ?? prev.totalTelecallers,
+            assignedLeads: d.assignedLeads ?? d.assignedLeadsCount ?? prev.assignedLeads,
+            followupsToday: d.followupsToday ?? d.todayFollowUps ?? prev.followupsToday,
+            callsCompleted: d.callsCompleted ?? d.completedCalls ?? prev.callsCompleted,
+          }));
+
+          if (d.followupSummary || d.followUpSummary) {
+            const fs = d.followupSummary || d.followUpSummary;
+            if (Array.isArray(fs) && fs.length > 0) {
+              setFollowupSummary(fs);
+            } else if (typeof fs === 'object') {
+              setFollowupSummary([
+                { label: 'Follow-ups Today', count: fs.today ?? fs.total ?? 0, tone: 'blue' },
+                { label: 'Completed', count: fs.completed ?? 0, tone: 'green' },
+                { label: 'Pending', count: fs.pending ?? 0, tone: 'amber' },
+                { label: 'Call Later', count: fs.callLater ?? fs.rescheduled ?? 0, tone: 'purple' },
+                { label: 'Not Interested', count: fs.notInterested ?? 0, tone: 'red' },
+              ]);
+            }
+          }
+        }
+
+        // 2. Telecaller Activity Table
+        if (tcRes.status === 'fulfilled' && tcRes.value) {
+          const tcList = Array.isArray(tcRes.value) ? tcRes.value : tcRes.value?.data || [];
+          if (tcList.length > 0) {
+            setTelecallers(
+              tcList.map((tc) => {
+                const assigned = tc.assignedLeads ?? tc.assignedCount ?? 0;
+                const completed = tc.completedCalls ?? tc.completed ?? 0;
+                const pending = tc.pendingCalls ?? tc.pending ?? Math.max(0, assigned - completed);
+                return {
+                  name: tc.fullName || tc.name || 'Telecaller',
+                  assigned,
+                  completed,
+                  pending,
+                  status: tc.status || (tc.isActive === false ? 'Inactive' : 'Active'),
+                };
+              })
+            );
+          }
+        }
+
+        // 3. Recent Leads Table (Merged Assigned + Unassigned)
+        const assignedList =
+          assignedRes.status === 'fulfilled'
+            ? Array.isArray(assignedRes.value)
+              ? assignedRes.value
+              : assignedRes.value?.data || []
+            : [];
+        const unassignedList =
+          unassignedRes.status === 'fulfilled'
+            ? Array.isArray(unassignedRes.value)
+              ? unassignedRes.value
+              : unassignedRes.value?.data || []
+            : [];
+
+        const mergedLeads = [...unassignedList, ...assignedList];
+        if (mergedLeads.length > 0) {
+          setLeads(
+            mergedLeads.slice(0, 5).map((l, idx) => ({
+              id: l.personalId || l.id || l._id || `AP-${1001 + idx}`,
+              name: l.student?.name || l.name || 'Student',
+              college: l.selectedCollege || l.college || '-',
+              course: l.selectedCourse || l.course || '-',
+              tenth: l.tenthPercentage ?? l.tenth ?? 0,
+              twelfth: l.twelfthPercentage ?? l.twelfth ?? 0,
+              status: l.status || 'Pending',
+              assignedTo: l.assignedTelecaller?.name || l.assignedTo || 'Unassigned',
+            }))
+          );
+        }
+      } catch {
+        // Keep initial mock data when backend session is unavailable
+      }
+    }
+
+    loadManagerDashboardData();
+    return () => {
+      active = false;
+    };
+  }, [activeMenu, user]);
 
   const menuItems = [
     { id: 'm-dashboard', label: 'Dashboard' },
     { id: 'm-create-telecaller', label: 'Create Telecaller' },
     { id: 'm-manage-telecallers', label: 'Manage Telecallers' },
     { id: 'm-all-leads', label: 'All Leads' },
+    { id: 'm-registration-leads', label: 'Registration Leads' },
     { id: 'm-assign-leads', label: 'Assign Leads' },
     { id: 'm-follow-ups', label: 'Follow-ups' },
     { id: 'm-call-activity', label: 'Call Activity' },
@@ -314,7 +441,7 @@ export default function ManagerDashboard({ onLogout }) {
                     <h2 className="md-card-title">Follow-up Summary</h2>
                   </div>
                   <div className="md-summary-scroll-box">
-                    {MOCK_FOLLOWUP_SUMMARY.map((item, i) => (
+                    {followupSummary.map((item, i) => (
                       <div key={i} className="md-summary-row">
                         <span>{item.label}</span>
                         <span className={`md-summary-count tone-${item.tone}`}>
@@ -339,6 +466,11 @@ export default function ManagerDashboard({ onLogout }) {
           {/* VIEW 4: ALL LEADS */}
           {activeMenu === 'm-all-leads' && <AllLeadsPage />}
 
+          {/* VIEW 4B: REGISTRATION LEADS */}
+          {activeMenu === 'm-registration-leads' && (
+            <RegistrationLeadsPage currentUserRole="Manager Admin" />
+          )}
+
           {/* VIEW 5: ASSIGN LEADS */}
           {activeMenu === 'm-assign-leads' && <AssignLeadsPage />}
 
@@ -353,6 +485,7 @@ export default function ManagerDashboard({ onLogout }) {
             activeMenu !== 'm-create-telecaller' &&
             activeMenu !== 'm-manage-telecallers' &&
             activeMenu !== 'm-all-leads' &&
+            activeMenu !== 'm-registration-leads' &&
             activeMenu !== 'm-assign-leads' &&
             activeMenu !== 'm-follow-ups' &&
             activeMenu !== 'm-call-activity' && (

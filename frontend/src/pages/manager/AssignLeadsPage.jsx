@@ -3,14 +3,14 @@ import './AssignLeads.css';
 
 // Initial Mock Unassigned / Assigned Leads
 const INITIAL_LEADS = [
-  { id: 'AP-1001', name: 'Arun Kumar', college: 'ABC Engineering College', course: 'B.E. CSE', tenth: 85, twelfth: 88, assignedTo: 'Unassigned', status: 'Pending' },
-  { id: 'AP-1002', name: 'Priya S', college: 'XYZ Arts & Science College', course: 'B.Sc. CS', tenth: 78, twelfth: 82, assignedTo: 'Keerthana', status: 'Assigned' },
-  { id: 'AP-1003', name: 'Vignesh R', college: 'LMN Engineering College', course: 'B.E. ECE', tenth: 92, twelfth: 90, assignedTo: 'Unassigned', status: 'Pending' },
-  { id: 'AP-1004', name: 'Kavya M', college: 'ABC Engineering College', course: 'B.E. AI & DS', tenth: 88, twelfth: 91, assignedTo: 'Unassigned', status: 'Pending' },
-  { id: 'AP-1005', name: 'Dinesh K', college: 'PQR Polytechnic', course: 'Diploma (ME)', tenth: 80, twelfth: 84, assignedTo: 'Unassigned', status: 'Pending' },
-  { id: 'AP-1006', name: 'Divya S', college: 'XYZ Arts & Science College', course: 'B.Sc. CS', tenth: 86, twelfth: 89, assignedTo: 'Manikandan', status: 'Assigned' },
-  { id: 'AP-1007', name: 'Suresh R', college: 'LMN Engineering College', course: 'B.E. EEE', tenth: 74, twelfth: 80, assignedTo: 'Unassigned', status: 'Pending' },
-  { id: 'AP-1008', name: 'Hari Prasath', college: 'ABC Engineering College', course: 'B.Tech IT', tenth: 90, twelfth: 93, assignedTo: 'Unassigned', status: 'Pending' },
+  { id: 'AP-1001', name: 'Arun Kumar', college: 'ABC Engineering College', course: 'B.E. CSE', tenth: 85, twelfth: 88, assignedTo: 'Unassigned', collegeAdmin: 'Unassigned', consultationAdmin: 'Unassigned', status: 'Pending' },
+  { id: 'AP-1002', name: 'Priya S', college: 'XYZ Arts & Science College', course: 'B.Sc. CS', tenth: 78, twelfth: 82, assignedTo: 'Keerthana', collegeAdmin: 'Unassigned', consultationAdmin: 'Unassigned', status: 'Assigned' },
+  { id: 'AP-1003', name: 'Vignesh R', college: 'LMN Engineering College', course: 'B.E. ECE', tenth: 92, twelfth: 90, assignedTo: 'Unassigned', collegeAdmin: 'Unassigned', consultationAdmin: 'Unassigned', status: 'Pending' },
+  { id: 'AP-1004', name: 'Kavya M', college: 'ABC Engineering College', course: 'B.E. AI & DS', tenth: 88, twelfth: 91, assignedTo: 'Unassigned', collegeAdmin: 'Unassigned', consultationAdmin: 'Unassigned', status: 'Pending' },
+  { id: 'AP-1005', name: 'Dinesh K', college: 'PQR Polytechnic', course: 'Diploma (ME)', tenth: 80, twelfth: 84, assignedTo: 'Unassigned', collegeAdmin: 'Unassigned', consultationAdmin: 'Unassigned', status: 'Pending' },
+  { id: 'AP-1006', name: 'Divya S', college: 'XYZ Arts & Science College', course: 'B.Sc. CS', tenth: 86, twelfth: 89, assignedTo: 'Manikandan', collegeAdmin: 'Unassigned', consultationAdmin: 'Unassigned', status: 'Assigned' },
+  { id: 'AP-1007', name: 'Suresh R', college: 'LMN Engineering College', course: 'B.E. EEE', tenth: 74, twelfth: 80, assignedTo: 'Unassigned', collegeAdmin: 'Unassigned', consultationAdmin: 'Unassigned', status: 'Pending' },
+  { id: 'AP-1008', name: 'Hari Prasath', college: 'ABC Engineering College', course: 'B.Tech IT', tenth: 90, twelfth: 93, assignedTo: 'Unassigned', collegeAdmin: 'Unassigned', consultationAdmin: 'Unassigned', status: 'Pending' },
 ];
 
 const TELECALLER_OPTIONS = [
@@ -21,10 +21,24 @@ const TELECALLER_OPTIONS = [
   { id: 'TC-05', name: 'Priya (priya06)', activeLeads: 40 },
 ];
 
+const COLLEGE_ADMIN_OPTIONS = [
+  { id: 'CA-01', name: 'Dr. Ramesh Babu (ABC Engineering College)', activeLeads: 18 },
+  { id: 'CA-02', name: 'Prof. Kavitha N (XYZ Arts & Science College)', activeLeads: 14 },
+  { id: 'CA-03', name: 'Dr. Senthil Kumar (LMN Engineering College)', activeLeads: 12 },
+  { id: 'CA-04', name: 'Mr. Prabhu D (PQR Polytechnic)', activeLeads: 9 },
+];
+
+const CONSULTATION_ADMIN_OPTIONS = [
+  { id: 'CN-01', name: 'Meenakshi Sundaram (Engineering Counselling)', activeLeads: 22 },
+  { id: 'CN-02', name: 'Karthik Raja (Arts & Science Guidance)', activeLeads: 16 },
+  { id: 'CN-03', name: 'Ananya Nair (Career & Polytechnic)', activeLeads: 11 },
+];
+
 export default function AssignLeadsPage() {
   const [leads, setLeads] = useState(INITIAL_LEADS);
   const [selectedLeadIds, setSelectedLeadIds] = useState([]);
-  const [selectedTelecaller, setSelectedTelecaller] = useState('');
+  const [assignTargetType, setAssignTargetType] = useState('telecaller');
+  const [selectedAssignee, setSelectedAssignee] = useState('');
   const [searchTerm, setSearchTerm] = useState('');
   const [assignmentFilter, setAssignmentFilter] = useState('All');
   const [collegeFilter, setCollegeFilter] = useState('All Colleges');
@@ -43,6 +57,20 @@ export default function AssignLeadsPage() {
     };
     fetchUnassignedLeads();
   }, []);
+
+  const currentOptions =
+    assignTargetType === 'collegeAdmin'
+      ? COLLEGE_ADMIN_OPTIONS
+      : assignTargetType === 'consultationAdmin'
+      ? CONSULTATION_ADMIN_OPTIONS
+      : TELECALLER_OPTIONS;
+
+  const targetLabel =
+    assignTargetType === 'collegeAdmin'
+      ? 'College Admin'
+      : assignTargetType === 'consultationAdmin'
+      ? 'Consultation Admin'
+      : 'Telecaller';
 
   const filteredLeads = leads.filter((lead) => {
     const matchesSearch =
@@ -84,29 +112,44 @@ export default function AssignLeadsPage() {
       alert('Please select at least one lead to assign!');
       return;
     }
-    if (!selectedTelecaller) {
-      alert('Please select a telecaller from the dropdown!');
+    if (!selectedAssignee) {
+      alert(`Please select a ${targetLabel.toLowerCase()} from the dropdown!`);
       return;
     }
 
-    const telecallerName = selectedTelecaller.split(' (')[0];
+    const assigneeName = selectedAssignee.split(' (')[0];
 
     setLeads((prevLeads) =>
       prevLeads.map((lead) => {
-        if (selectedLeadIds.includes(lead.id)) {
+        if (!selectedLeadIds.includes(lead.id)) return lead;
+
+        if (assignTargetType === 'collegeAdmin') {
           return {
             ...lead,
-            assignedTo: telecallerName,
+            collegeAdmin: assigneeName,
             status: 'Assigned',
           };
         }
-        return lead;
+
+        if (assignTargetType === 'consultationAdmin') {
+          return {
+            ...lead,
+            consultationAdmin: assigneeName,
+            status: 'Assigned',
+          };
+        }
+
+        return {
+          ...lead,
+          assignedTo: assigneeName,
+          status: 'Assigned',
+        };
       })
     );
 
-    alert(`Successfully assigned ${selectedLeadIds.length} lead(s) to ${telecallerName}!`);
+    alert(`Successfully assigned ${selectedLeadIds.length} lead(s) to ${assigneeName} (${targetLabel})!`);
     setSelectedLeadIds([]);
-    setSelectedTelecaller('');
+    setSelectedAssignee('');
   };
 
   const unassignedCount = leads.filter((l) => l.assignedTo === 'Unassigned').length;
@@ -165,7 +208,7 @@ export default function AssignLeadsPage() {
         </div>
       </div>
 
-      {/* Bulk Action & Telecaller Selection Bar */}
+      {/* Bulk Action & Selection Bar */}
       <div className="asl-assign-bar">
         <div className="asl-assign-info">
           <div className="asl-assign-icon-circle">
@@ -179,21 +222,34 @@ export default function AssignLeadsPage() {
               Selected Leads: <span className="asl-selected-count">{selectedLeadIds.length}</span>
             </h4>
             <p className="asl-selected-sub">
-              Choose a telecaller to allocate the checked students.
+              Choose a {targetLabel.toLowerCase()} to allocate the checked students.
             </p>
           </div>
         </div>
 
         <div className="asl-assign-controls">
           <select
-            value={selectedTelecaller}
-            onChange={(e) => setSelectedTelecaller(e.target.value)}
+            value={assignTargetType}
+            onChange={(e) => {
+              setAssignTargetType(e.target.value);
+              setSelectedAssignee('');
+            }}
+            className="asl-select"
+          >
+            <option value="telecaller">Telecaller</option>
+            <option value="collegeAdmin">College Admin</option>
+            <option value="consultationAdmin">Consultation Admin</option>
+          </select>
+
+          <select
+            value={selectedAssignee}
+            onChange={(e) => setSelectedAssignee(e.target.value)}
             className="asl-select-telecaller"
           >
-            <option value="">-- Choose Telecaller --</option>
-            {TELECALLER_OPTIONS.map((tc) => (
-              <option key={tc.id} value={tc.name}>
-                {tc.name} ({tc.activeLeads} leads active)
+            <option value="">-- Choose {targetLabel} --</option>
+            {currentOptions.map((item) => (
+              <option key={item.id} value={item.name}>
+                {item.name} ({item.activeLeads} leads active)
               </option>
             ))}
           </select>
@@ -201,7 +257,7 @@ export default function AssignLeadsPage() {
           <button
             type="button"
             onClick={handleAssignSubmit}
-            disabled={selectedLeadIds.length === 0 || !selectedTelecaller}
+            disabled={selectedLeadIds.length === 0 || !selectedAssignee}
             className="asl-btn-submit"
           >
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
@@ -284,6 +340,8 @@ export default function AssignLeadsPage() {
                 <th>Course</th>
                 <th>10th / 12th (%)</th>
                 <th>Assigned Telecaller</th>
+                <th>College Admin</th>
+                <th>Consultation Admin</th>
                 <th>Status</th>
               </tr>
             </thead>
@@ -292,6 +350,8 @@ export default function AssignLeadsPage() {
                 filteredLeads.map((lead) => {
                   const isSelected = selectedLeadIds.includes(lead.id);
                   const isUnassigned = lead.assignedTo === 'Unassigned';
+                  const collegeAdminName = lead.collegeAdmin || 'Unassigned';
+                  const consultationAdminName = lead.consultationAdmin || 'Unassigned';
                   return (
                     <tr
                       key={lead.id}
@@ -316,7 +376,17 @@ export default function AssignLeadsPage() {
                         </span>
                       </td>
                       <td>
-                        <span className={`asl-badge ${isUnassigned ? 'unassigned' : 'assigned'}`}>
+                        <span className={`asl-tc-text ${collegeAdminName === 'Unassigned' ? 'unassigned' : 'assigned'}`}>
+                          {collegeAdminName}
+                        </span>
+                      </td>
+                      <td>
+                        <span className={`asl-tc-text ${consultationAdminName === 'Unassigned' ? 'unassigned' : 'assigned'}`}>
+                          {consultationAdminName}
+                        </span>
+                      </td>
+                      <td>
+                        <span className={`asl-badge ${isUnassigned && collegeAdminName === 'Unassigned' && consultationAdminName === 'Unassigned' ? 'unassigned' : 'assigned'}`}>
                           {lead.status}
                         </span>
                       </td>
@@ -325,7 +395,7 @@ export default function AssignLeadsPage() {
                 })
               ) : (
                 <tr>
-                  <td colSpan="8" className="asl-empty-cell">
+                  <td colSpan="10" className="asl-empty-cell">
                     No leads found matching your criteria.
                   </td>
                 </tr>

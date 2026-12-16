@@ -1,28 +1,52 @@
-const BASE_URL =
+const RAW_BASE_URL =
   import.meta.env.VITE_API_BASE_URL || "http://localhost:8000/api";
 
+const TOKEN_STORAGE_KEYS = [
+  "auth_token",
+  "token",
+  "accessToken",
+  "admin_token",
+];
+
 function getStoredAuthToken() {
-  try {
-    return (
-      localStorage.getItem("auth_token") ||
-      localStorage.getItem("token") ||
-      sessionStorage.getItem("auth_token") ||
-      sessionStorage.getItem("token") ||
-      ""
-    );
-  } catch {
-    return "";
+  for (const key of TOKEN_STORAGE_KEYS) {
+    try {
+      const val =
+        localStorage.getItem(key) || sessionStorage.getItem(key) || "";
+      if (val) return val;
+    } catch {
+      // Ignore storage access errors
+    }
   }
+  return "";
+}
+
+export function clearStoredAuthToken() {
+  for (const key of TOKEN_STORAGE_KEYS) {
+    try {
+      localStorage.removeItem(key);
+      sessionStorage.removeItem(key);
+    } catch {
+      // Ignore storage access errors
+    }
+  }
+}
+
+function buildApiUrl(endpoint) {
+  const base = RAW_BASE_URL.replace(/\/+$/, "");
+  let cleanEndpoint = endpoint.startsWith("/") ? endpoint : `/${endpoint}`;
+
+  if (/\/api$/i.test(base) && /^\/api(\/|$)/i.test(cleanEndpoint)) {
+    cleanEndpoint = cleanEndpoint.replace(/^\/api/i, "") || "/";
+  }
+
+  return `${base}${cleanEndpoint}`;
 }
 
 export async function request(endpoint, options = {}) {
   const method = (options.method || "GET").toUpperCase();
   const isStateChanging = ["POST", "PUT", "PATCH", "DELETE"].includes(method);
-
-  const normalizedEndpoint = endpoint.startsWith("/")
-    ? endpoint
-    : `/${endpoint}`;
-  const url = `${BASE_URL.replace(/\/+$/, "")}${normalizedEndpoint}`;
+  const url = buildApiUrl(endpoint);
 
   const isFormData =
     typeof FormData !== "undefined" && options.body instanceof FormData;
@@ -47,13 +71,17 @@ export async function request(endpoint, options = {}) {
     body,
   });
 
-  const data = await response.json().catch(() => null);
+  const contentType = response.headers.get("content-type") || "";
+  const data = contentType.includes("application/json")
+    ? await response.json().catch(() => null)
+    : null;
 
   if (!response.ok) {
     const error = new Error(
       data?.message || `Request failed with status ${response.status}`
     );
     error.status = response.status;
+    error.isUnauthorized = response.status === 401 || response.status === 403;
     error.data = data;
     throw error;
   }
@@ -80,9 +108,13 @@ export async function loginAdmin({
 }
 
 export async function logoutAdmin() {
-  return request("/auth/logout", {
-    method: "POST",
-  });
+  try {
+    return await request("/auth/logout", {
+      method: "POST",
+    });
+  } finally {
+    clearStoredAuthToken();
+  }
 }
 
 export const apiClient = {

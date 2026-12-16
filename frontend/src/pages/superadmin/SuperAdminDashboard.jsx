@@ -1,9 +1,14 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import './SuperAdmin.css';
 import AllLeadsPage from './AllLeadsPage';
 import AdminAccountsPage, { DUMMY_ADMIN_ACCOUNTS } from './AdminAccountsPage';
 import CreateAdminAccountPage from './CreateAdminAccountPage';
 import AdminAccountDetailsPage from './AdminAccountDetailsPage';
+import StudentLeadDetailsPage from './StudentLeadDetailsPage';
+import RegistrationLeadsPage, {
+  getRegistrationLeads,
+  subscribeRegistrationLeads,
+} from './RegistrationLeadsPage';
 import TelecallerActivityPage from './TelecallerActivityPage';
 import FollowUpResultsPage from './FollowUpResultsPage';
 
@@ -44,10 +49,20 @@ export default function SuperAdminDashboard({ onLogout }) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [adminAccountsList, setAdminAccountsList] = useState(DUMMY_ADMIN_ACCOUNTS);
   const [selectedAccount, setSelectedAccount] = useState(DUMMY_ADMIN_ACCOUNTS[0]);
+  const [selectedStudentLead, setSelectedStudentLead] = useState(null);
+  const [registrationLeadsList, setRegistrationLeadsList] = useState(() =>
+    getRegistrationLeads()
+  );
+
+  useEffect(() => {
+    setRegistrationLeadsList(getRegistrationLeads());
+    return subscribeRegistrationLeads(setRegistrationLeadsList);
+  }, []);
 
   const menuItems = [
     { id: 'dashboard', label: 'Dashboard' },
     { id: 'all-leads', label: 'All Leads' },
+    { id: 'registration-leads', label: 'Registration Leads' },
     { id: 'admin-accounts', label: 'Admin Accounts' },
     { id: 'telecaller-activity', label: 'Telecaller Activity' },
     { id: 'follow-up-results', label: 'Follow-up Results' },
@@ -65,6 +80,13 @@ export default function SuperAdminDashboard({ onLogout }) {
         return 'pending';
     }
   };
+
+  const handleOpenStudentDetails = (student) => {
+    setSelectedStudentLead(student);
+    setActiveMenu('student-lead-details');
+  };
+
+  const dashboardRegistrationLeads = registrationLeadsList.slice(0, 5);
 
   return (
     <div className="sa-container">
@@ -108,6 +130,7 @@ export default function SuperAdminDashboard({ onLogout }) {
             {menuItems.map((item) => {
               const isSelected =
                 activeMenu === item.id ||
+                (item.id === 'all-leads' && activeMenu === 'student-lead-details') ||
                 (item.id === 'admin-accounts' &&
                   (activeMenu === 'create-account' || activeMenu === 'account-details'));
               return (
@@ -183,7 +206,7 @@ export default function SuperAdminDashboard({ onLogout }) {
         <main className="sa-body">
           {activeMenu === 'dashboard' && (
             <>
-              <div>
+              <div className='dashboard-header-box'>
                 <h1 className="sa-page-title">Dashboard</h1>
                 <p className="sa-page-sub">Admizan Panel / Super Admin / Dashboard</p>
               </div>
@@ -300,7 +323,61 @@ export default function SuperAdminDashboard({ onLogout }) {
                   </div>
                 </div>
 
-                {/* 2. Telecaller Activity */}
+                {/* 2. Registration Leads (Student + Parent Details) */}
+                <div className="sa-card sa-section-card">
+                  <div className="sa-section-header">
+                    <h2 className="sa-section-heading">Registration Leads</h2>
+                    <button
+                      type="button"
+                      onClick={() => setActiveMenu('registration-leads')}
+                      className="sa-view-all-btn"
+                    >
+                      View All &gt;
+                    </button>
+                  </div>
+                  <div className="sa-table-scroll">
+                    <table className="sa-dash-table">
+                      <thead>
+                        <tr>
+                          <th>Student ID</th>
+                          <th>Student Name</th>
+                          <th>Father Name</th>
+                          <th>Mother Name</th>
+                          <th>Parent Mobile</th>
+                          <th className="sa-th-right">Action</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {dashboardRegistrationLeads.map((item) => {
+                          const father = item.family?.father || {};
+                          const mother = item.family?.mother || {};
+                          return (
+                            <tr key={item.studentId || item.id}>
+                              <td className="sa-td-bold">{item.studentId || item.id}</td>
+                              <td className="sa-td-semi">{item.fullName || '—'}</td>
+                              <td className="sa-td-sub">{father.fullName || '—'}</td>
+                              <td>{mother.fullName || '—'}</td>
+                              <td className="sa-td-sub">
+                                {father.mobileNumber || mother.mobileNumber || item.mobileNumber || '—'}
+                              </td>
+                              <td className="sa-td-right">
+                                <button
+                                  type="button"
+                                  onClick={() => handleOpenStudentDetails(item)}
+                                  className="sa-table-view-btn"
+                                >
+                                  View
+                                </button>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+
+                {/* 3. Telecaller Activity */}
                 <div className="sa-card sa-section-card">
                   <div className="sa-section-header">
                     <h2 className="sa-section-heading">Telecaller Activity</h2>
@@ -336,7 +413,7 @@ export default function SuperAdminDashboard({ onLogout }) {
                   </div>
                 </div>
 
-                {/* 3. Admin Accounts Preview */}
+                {/* 4. Admin Accounts Preview */}
                 <div className="sa-card sa-section-card">
                   <div className="sa-section-header">
                     <h2 className="sa-section-heading">Admin Accounts</h2>
@@ -397,7 +474,7 @@ export default function SuperAdminDashboard({ onLogout }) {
                   </div>
                 </div>
 
-                {/* 4. Follow-up Summary */}
+                {/* 5. Follow-up Summary */}
                 <div className="sa-card sa-section-card">
                   <div className="sa-section-header">
                     <h2 className="sa-section-heading">Follow-up Summary</h2>
@@ -417,7 +494,24 @@ export default function SuperAdminDashboard({ onLogout }) {
             </>
           )}
 
-          {activeMenu === 'all-leads' && <AllLeadsPage />}
+          {activeMenu === 'all-leads' && (
+            <AllLeadsPage
+              onViewStudentDetails={handleOpenStudentDetails}
+              currentUserRole="Super Admin"
+            />
+          )}
+
+          {activeMenu === 'registration-leads' && (
+            <RegistrationLeadsPage currentUserRole="Super Admin" />
+          )}
+
+          {activeMenu === 'student-lead-details' && (
+            <StudentLeadDetailsPage
+              student={selectedStudentLead}
+              currentUserRole="Super Admin"
+              onBack={() => setActiveMenu('registration-leads')}
+            />
+          )}
 
           {activeMenu === 'admin-accounts' && (
             <AdminAccountsPage
