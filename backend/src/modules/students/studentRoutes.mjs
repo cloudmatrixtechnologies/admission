@@ -11,6 +11,7 @@ import { requireAuth } from "../auth/authMiddleware.mjs";
 import { allowRoles } from "../auth/roleMiddleware.mjs";
 
 import { requireStudentProfileAccess } from "./studentAccessMiddleware.mjs";
+import { requireStudentProfileAccess } from "./studentAccessMiddleware.mjs";
 import { addStudentController } from "./addStudentController.mjs";
 
 import { receiveAndValidateStudentPhoto } from "./studentPhotoValidation.mjs";
@@ -216,7 +217,30 @@ router.post(
     requireStudentProfileAccess,
     addEducationController
 );
+// College Admin and authorized College Staff can view accepted student details.
+router.get(
+    "/:studentId/college-view",
+    requireAuth,
+    requireCollegeStudentProfileAccess,
+    (req, res) => {
+        const student = req.studentProfile;
 
+        return res.status(200).json({
+            success: true,
+            message: "Accepted student details retrieved successfully.",
+            student: {
+                id: student._id.toString(),
+                studentId: student.studentId,
+                fullName: student.fullName,
+                email: student.email,
+                dateOfBirth: student.dateOfBirth,
+                gender: student.gender,
+                academic: student.academic,
+                status: student.status,
+            },
+        });
+    }
+);
 // Update one education qualification.
 router.patch(
     "/:studentId/education/:educationId",

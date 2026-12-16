@@ -13,6 +13,7 @@ import studentRoutes from "./modules/students/studentRoutes.mjs";
 import reportRoutes from "./modules/reports/reportRoutes.mjs";
 import managerAdminRoutes from "./modules/managerAdmin/managerAdminRoutes.mjs";
 import telecallerRoutes from "./modules/telecaller/telecallerRoutes.mjs";
+import collegeRoutes from "./modules/colleges/collegeRoutes.mjs";
 
 import {
   startTelecallerSchedulers,
@@ -105,6 +106,7 @@ app.use("/api/managerAdmin", managerAdminRoutes);
 app.use("/api/students", studentRoutes);
 app.use("/api/reports", reportRoutes);
 app.use("/api/telecaller", telecallerRoutes);
+app.use("/api/colleges", collegeRoutes);
 
 // Handle unknown routes.
 app.use((req, res) => {

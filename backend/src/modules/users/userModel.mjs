@@ -17,7 +17,6 @@ const userSchema = new mongoose.Schema(
       required: true,
       unique: true,
       trim: true,
-    
     },
 
     // Always assigned and validated by the backend.
@@ -31,9 +30,56 @@ const userSchema = new mongoose.Schema(
         "managerAdmin",
         "telecaller",
         "collegeAdmin",
+        "collegeStaff",
         "consultationAdmin",
       ],
       immutable: true,
+    },
+
+    // College associated with the staff account.
+    college: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "College",
+      default: null,
+      required: function () {
+        return this.role === "collegeStaff";
+      },
+      immutable: true,
+    },
+
+    // College Admin who created the staff account.
+    createdBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "User",
+      default: null,
+      required: function () {
+        return this.role === "collegeStaff";
+      },
+      immutable: true,
+    },
+
+    // Permissions assigned to college staff by the college admin.
+    permissions: {
+      viewLeads: {
+        type: Boolean,
+        default: false,
+      },
+      updateLeads: {
+        type: Boolean,
+        default: false,
+      },
+      viewStudents: {
+        type: Boolean,
+        default: false,
+      },
+      viewCertificates: {
+        type: Boolean,
+        default: false,
+      },
+      manageFollowUps: {
+        type: Boolean,
+        default: false,
+      },
     },
 
     // Never store plaintext passwords.
@@ -64,6 +110,9 @@ const userSchema = new mongoose.Schema(
     strict: "throw",
   }
 );
+
+// College staff lookup index.
+userSchema.index({ college: 1, role: 1, status: 1 });
 
 const User = mongoose.model("User", userSchema);
 
