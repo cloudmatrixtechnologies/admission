@@ -25,13 +25,13 @@ export default function WishlistAuthModal({
   const [step, setStep] = useState(1);
 
   // Memory-only sensitive auth states (NEVER saved to localStorage/sessionStorage or logged)
-  const [mobileCountry, setMobileCountry] = useState('IN');
+  const [mobileCountry, setMobileCountry] = useState('+91');
   const [mobileNumber, setMobileNumber] = useState('');
   const [studentOtp, setStudentOtp] = useState('');
   const [studentOtpSent, setStudentOtpSent] = useState(false);
   const [mobileVerificationToken, setMobileVerificationToken] = useState('');
 
-  const [guardianCountry, setGuardianCountry] = useState('IN');
+  const [guardianCountry, setGuardianCountry] = useState('+91');
   const [guardianMobile, setGuardianMobile] = useState('');
   const [parentRelationship, setParentRelationship] = useState('father');
   const [guardianOtp, setGuardianOtp] = useState('');
@@ -408,13 +408,19 @@ export default function WishlistAuthModal({
           {infoMsg && <div className="wl-alert wl-alert-info">{infoMsg}</div>}
 
           <div className="wl-brand-header">
-  <img
-    src="/brand_icon.png"
-    alt="ADMIZAN - Your Future Your Choice"
-    className="wl-brand-logo"
-  />
-  <h2>Registration</h2>
-</div>
+            <div className="wl-brand-logo-wrap">
+              <img
+                src="/brand_logo.png"
+                alt="ADMIZAN"
+                className="wl-brand-logo"
+              />
+            </div>
+            <h2 className="wl-brand-heading">
+              <span className="wl-brand-name">ADMIZAN</span>
+              <br />
+              Registration
+            </h2>
+          </div>
 
           {step === 1 ? (
             /* ==================== STEP 1: STUDENT MOBILE & OTP ==================== */

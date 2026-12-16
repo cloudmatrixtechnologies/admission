@@ -13,7 +13,9 @@ import { allowRoles } from "../auth/roleMiddleware.mjs";
 import {
   requireStudentProfileAccess,
   requireStudentProfileViewAccess,
+  requireCollegeStudentProfileAccess,
 } from "./studentAccessMiddleware.mjs";
+
 import { addStudentController } from "./addStudentController.mjs";
 
 import { receiveAndValidateStudentPhoto } from "./studentPhotoValidation.mjs";
@@ -93,7 +95,6 @@ router.post(
 );
 
 // List student documents.
-// Parent, student and authorized staff can access.
 router.get(
   "/:studentId/documents",
   requireAuth,
@@ -102,7 +103,6 @@ router.get(
 );
 
 // View a student document.
-// Owners receive a temporary URL; authorized staff receive a backend stream.
 router.get(
   "/:studentId/documents/:documentId/view",
   requireAuth,
@@ -120,64 +120,6 @@ router.get(
   downloadStudentDocumentController
 );
 
-// // Retrieve all student profiles belonging to the logged-in user.
-// router.get("/", requireAuth, async (req, res, next) => {
-//   try {
-//     const userId = req.user.id;
-//     const role = req.user.role;
-
-//     let ownershipFilter;
-
-//     if (role === "parent") {
-//       ownershipFilter = { parentUser: userId };
-//     } else if (role === "student") {
-//       ownershipFilter = { studentUser: userId };
-//     } else {
-//       return res.status(403).json({
-//         success: false,
-//         message: "You are not authorized to access student profiles.",
-//       });
-//     }
-
-//     const students = await Student.find({
-//       ...ownershipFilter,
-//       status: "active",
-//     })
-//       .select(
-//         "studentId fullName email dateOfBirth gender religion caste community motherTongue bloodGroup parentRelationship academic educationHistory status createdAt"
-//       )
-//       .sort({ createdAt: -1 })
-//       .lean();
-
-//     return res.status(200).json({
-//       success: true,
-//       message: "Student profiles retrieved successfully.",
-//       count: students.length,
-//       students: students.map((student) => ({
-//         id: student._id.toString(),
-//         studentId: student.studentId,
-//         parentRelationship: student.parentRelationship,
-//         fullName: student.fullName,
-//         email: student.email,
-//         dateOfBirth: student.dateOfBirth,
-//         gender: student.gender,
-//         religion: student.religion,
-//         caste: student.caste,
-//         community: student.community,
-//         motherTongue: student.motherTongue,
-//         bloodGroup: student.bloodGroup,
-//         academic: student.academic,
-//         educationHistory: student.educationHistory,
-//         status: student.status,
-//         createdAt: student.createdAt,
-//       })),
-//     });
-//   } catch (error) {
-//     return next(error);
-//   }
-// });
-
-
 // Retrieve student profiles.
 // Parent and Student can view their own profiles.
 // Super Admin and Manager Admin can view all active profiles.
@@ -193,7 +135,6 @@ router.get("/", requireAuth, async (req, res, next) => {
     } else if (role === "student") {
       ownershipFilter = { studentUser: userId };
     } else if (role === "superAdmin" || role === "managerAdmin") {
-      // These roles can view all active registered students.
       ownershipFilter = {};
     } else {
       return res.status(403).json({
@@ -240,8 +181,6 @@ router.get("/", requireAuth, async (req, res, next) => {
   }
 });
 
-
-
 // Update an existing student profile.
 router.patch(
   "/:studentId",
@@ -279,12 +218,10 @@ router.get(
         createdAt: student.createdAt,
       };
 
-      // Owners and authorized users with full visibility can see email.
       if (visibility === "owner" || visibility === "full") {
         response.email = student.email;
       }
 
-      // Only full visibility includes student and parent account details.
       if (visibility === "full") {
         const [studentAccount, parentAccount] = await Promise.all([
           User.findById(student.studentUser)
@@ -312,6 +249,30 @@ router.get(
   }
 );
 
+// College Admin and authorized College Staff can view accepted student details.
+router.get(
+  "/:studentId/college-view",
+  requireAuth,
+  requireCollegeStudentProfileAccess,
+  (req, res) => {
+    const student = req.studentProfile;
+
+    return res.status(200).json({
+      success: true,
+      message: "Accepted student details retrieved successfully.",
+      student: {
+        id: student._id.toString(),
+        studentId: student.studentId,
+        fullName: student.fullName,
+        email: student.email,
+        dateOfBirth: student.dateOfBirth,
+        gender: student.gender,
+        academic: student.academic,
+        status: student.status,
+      },
+    });
+  }
+);
 
 // Add one education qualification.
 router.post(

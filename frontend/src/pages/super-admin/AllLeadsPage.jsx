@@ -1,164 +1,103 @@
-import React, { useState, useRef, useEffect, useMemo } from "react";
-import "./AllLeads.css";
+import React, { useState, useRef, useEffect } from 'react';
+import './AllLeads.css';
 
 // Backend API connect aanadhum indha toggle-ai false-aaga maathavum
 const USE_DUMMY_API = true;
 
-// Backend Lead schema structure-kku yetha dummy data
+// Dummy data (Backend API connect pannum pothu idhai remove / replace seiyalaam)
 const DUMMY_ALL_LEADS = [
   {
-    _id: "67501a000000000000000001",
-    id: "AP-1001",
-    student: { name: "Arun Kumar", tenth: 85, twelfth: 88 },
-    interestedCollege: { name: "AVS Engineering College" },
-    interestedCourses: [{ name: "B.E. CSE" }],
-    status: "new",
-    createdAt: "2026-11-24T10:00:00.000Z",
+    id: 'AP-1001',
+    name: 'Arun Kumar',
+    college: 'AVS Engineering College',
+    course: 'B.E. CSE',
+    tenth: '85%',
+    twelfth: '88%',
+    status: 'Pending',
+    createdAt: '2026-11-24',
   },
   {
-    _id: "67501a000000000000000002",
-    id: "AP-1002",
-    student: { name: "Priya S", tenth: 78, twelfth: 82 },
-    interestedCollege: { name: "KSR Engineering College" },
-    interestedCourses: [{ name: "B.Sc. CS" }],
-    status: "accepted",
-    createdAt: "2026-11-22T10:00:00.000Z",
+    id: 'AP-1002',
+    name: 'Priya S',
+    college: 'KSR Engineering College',
+    course: 'B.Sc. CS',
+    tenth: '78%',
+    twelfth: '82%',
+    status: 'Accepted',
+    createdAt: '2026-11-22',
   },
   {
-    _id: "67501a000000000000000003",
-    id: "AP-1003",
-    student: { name: "Vignesh R", tenth: 92, twelfth: 90 },
-    interestedCollege: { name: "AVS Engineering College" },
-    interestedCourses: [{ name: "B.E. AI & DS" }],
-    status: "rejected",
-    createdAt: "2026-11-20T10:00:00.000Z",
+    id: 'AP-1003',
+    name: 'Vignesh R',
+    college: 'AVS Engineering College',
+    course: 'B.E. AI & DS',
+    tenth: '92%',
+    twelfth: '90%',
+    status: 'Rejected',
+    createdAt: '2026-11-20',
   },
   {
-    _id: "67501a000000000000000004",
-    id: "AP-1004",
-    student: { name: "Kavya M", tenth: 88, twelfth: 91 },
-    interestedCollege: { name: "KSR Engineering College" },
-    interestedCourses: [{ name: "B.E. CSE" }],
-    status: "under_review",
-    createdAt: "2026-11-25T10:00:00.000Z",
+    id: 'AP-1004',
+    name: 'Kavya M',
+    college: 'KSR Engineering College',
+    course: 'B.E. CSE',
+    tenth: '88%',
+    twelfth: '91%',
+    status: 'In Progress',
+    createdAt: '2026-11-25',
   },
   {
-    _id: "67501a000000000000000005",
-    id: "AP-1005",
-    student: { name: "Dinesh K", tenth: 80, twelfth: 84 },
-    interestedCollege: { name: "AVS Engineering College" },
-    interestedCourses: [{ name: "B.Sc. CS" }],
-    status: "follow_up",
-    createdAt: "2026-11-19T10:00:00.000Z",
+    id: 'AP-1005',
+    name: 'Dinesh K',
+    college: 'AVS Engineering College',
+    course: 'B.Sc. CS',
+    tenth: '80%',
+    twelfth: '84%',
+    status: 'Pending',
+    createdAt: '2026-11-19',
   },
   {
-    _id: "67501a000000000000000006",
-    id: "AP-1006",
-    student: { name: "Divya S", tenth: 86, twelfth: 89 },
-    interestedCollege: { name: "KSR Engineering College" },
-    interestedCourses: [{ name: "B.E. AI & DS" }],
-    status: "converted",
-    createdAt: "2026-11-26T10:00:00.000Z",
+    id: 'AP-1006',
+    name: 'Divya S',
+    college: 'KSR Engineering College',
+    course: 'B.E. AI & DS',
+    tenth: '86%',
+    twelfth: '89%',
+    status: 'Accepted',
+    createdAt: '2026-11-26',
   },
 ];
 
-// Normalize backend Lead document into UI-friendly row
-function normalizeLead(lead) {
-  const student = typeof lead.student === "object" && lead.student !== null ? lead.student : {};
-  const college =
-    typeof lead.interestedCollege === "object" && lead.interestedCollege !== null
-      ? lead.interestedCollege
-      : {};
-  const courses = Array.isArray(lead.interestedCourses) ? lead.interestedCourses : [];
-
-  const tenthRaw = student.tenth ?? student.tenthPercentage ?? lead.tenth;
-  const twelfthRaw = student.twelfth ?? student.twelfthPercentage ?? lead.twelfth;
-
-  const formatPct = (val) => {
-    if (val === undefined || val === null || val === "") return "N/A";
-    const str = String(val);
-    return str.endsWith("%") ? str : `${str}%`;
-  };
-
-  return {
-    _id: lead._id || lead.id,
-    displayId: lead.id || student.personalId || lead._id || "N/A",
-    name: student.name || lead.name || "N/A",
-    college: college.name || college.collegeName || lead.college || "N/A",
-    course:
-      courses
-        .map((c) => (typeof c === "object" ? c.name || c.courseName : c))
-        .filter(Boolean)
-        .join(", ") ||
-      lead.course ||
-      "N/A",
-    tenth: formatPct(tenthRaw),
-    twelfth: formatPct(twelfthRaw),
-    status: lead.status || "new",
-    createdAt: lead.createdAt,
-    original: lead,
-  };
-}
-
-const STATUS_LABELS = {
-  new: "New",
-  assigned: "Assigned",
-  contacted: "Contacted",
-  interested: "Interested",
-  not_interested: "Not Interested",
-  follow_up: "Follow Up",
-  shared: "Shared",
-  under_review: "Under Review",
-  accepted: "Accepted",
-  rejected: "Rejected",
-  re_requested: "Re-Requested",
-  converted: "Converted",
-  closed: "Closed",
-};
-
-const IN_PROGRESS_STATUSES = new Set([
-  "assigned",
-  "contacted",
-  "interested",
-  "follow_up",
-  "shared",
-  "under_review",
-  "re_requested",
-]);
-
-const CONVERTED_STATUSES = new Set(["accepted", "converted"]);
-
+// Backend API ready aana udane indha function-la unga real API call-ai podavum
 async function fetchLeadsFromApi() {
-  const response = await fetch("/api/super-admin/leads");
+  const response = await fetch('/api/super-admin/leads');
   if (!response.ok) {
-    throw new Error("Failed to fetch leads");
+    throw new Error('Failed to fetch leads');
   }
   const result = await response.json();
-  const list = Array.isArray(result) ? result : result.data || [];
-  return list.map(normalizeLead);
+  return Array.isArray(result) ? result : result.data || [];
 }
 
 export default function AllLeadsPage() {
-  const [leads, setLeads] = useState(() =>
-    USE_DUMMY_API ? DUMMY_ALL_LEADS.map(normalizeLead) : []
-  );
+  const [leads, setLeads] = useState(USE_DUMMY_API ? DUMMY_ALL_LEADS : []);
   const [loading, setLoading] = useState(!USE_DUMMY_API);
-  const [searchTerm, setSearchTerm] = useState("");
-  const [collegeFilter, setCollegeFilter] = useState("All Colleges");
-  const [courseFilter, setCourseFilter] = useState("All Courses");
-  const [statusFilter, setStatusFilter] = useState("All Status");
+  const [searchTerm, setSearchTerm] = useState('');
+  const [collegeFilter, setCollegeFilter] = useState('All Colleges');
+  const [courseFilter, setCourseFilter] = useState('All Courses');
+  const [statusFilter, setStatusFilter] = useState('All Status');
   const [selectedLead, setSelectedLead] = useState(null);
 
+  // Date Range Picker States
   const [showDatePicker, setShowDatePicker] = useState(false);
-  const [startDate, setStartDate] = useState("");
-  const [endDate, setEndDate] = useState("");
-  const [appliedRange, setAppliedRange] = useState({ start: "", end: "" });
+  const [startDate, setStartDate] = useState('');
+  const [endDate, setEndDate] = useState('');
+  const [appliedRange, setAppliedRange] = useState({ start: '', end: '' });
 
   const datePickerRef = useRef(null);
 
   useEffect(() => {
     if (USE_DUMMY_API) {
-      setLeads(DUMMY_ALL_LEADS.map(normalizeLead));
+      setLeads(DUMMY_ALL_LEADS);
       setLoading(false);
       return;
     }
@@ -181,55 +120,42 @@ export default function AllLeadsPage() {
     };
   }, []);
 
+  // Outside click panna calendar popup close aaga
   useEffect(() => {
     const handleClickOutside = (event) => {
       if (datePickerRef.current && !datePickerRef.current.contains(event.target)) {
         setShowDatePicker(false);
       }
     };
-    document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
-  const collegeOptions = useMemo(() => {
-    const set = new Set(leads.map((l) => l.college).filter((c) => c && c !== "N/A"));
-    return ["All Colleges", ...Array.from(set)];
-  }, [leads]);
-
-  const courseOptions = useMemo(() => {
-    const set = new Set();
-    leads.forEach((l) => {
-      l.course
-        .split(",")
-        .map((item) => item.trim())
-        .filter((item) => item && item !== "N/A")
-        .forEach((item) => set.add(item));
-    });
-    return ["All Courses", ...Array.from(set)];
-  }, [leads]);
-
   const getStatusClass = (status) => {
-    if (CONVERTED_STATUSES.has(status)) return "accepted";
-    if (status === "rejected" || status === "not_interested" || status === "closed") {
-      return "rejected";
+    switch (status) {
+      case 'Accepted':
+        return 'accepted';
+      case 'Rejected':
+        return 'rejected';
+      case 'In Progress':
+        return 'in-progress';
+      default:
+        return 'pending';
     }
-    if (IN_PROGRESS_STATUSES.has(status)) return "in-progress";
-    return "pending";
   };
 
-  const formatStatusLabel = (status) =>
-    STATUS_LABELS[status] || status.replaceAll("_", " ");
-
+  // YYYY-MM-DD format-ai readable format-kku maatra (e.g., 19 Nov 2026)
   const formatDisplayDate = (dateStr) => {
-    if (!dateStr) return "";
+    if (!dateStr) return '';
     const date = new Date(dateStr);
-    return date.toLocaleDateString("en-GB", {
-      day: "2-digit",
-      month: "short",
-      year: "numeric",
+    return date.toLocaleDateString('en-GB', {
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
     });
   };
 
+  // Button label text
   const getDateButtonLabel = () => {
     if (appliedRange.start && appliedRange.end) {
       return `${formatDisplayDate(appliedRange.start)} - ${formatDisplayDate(appliedRange.end)}`;
@@ -240,7 +166,7 @@ export default function AllLeadsPage() {
     if (appliedRange.end) {
       return `Until ${formatDisplayDate(appliedRange.end)}`;
     }
-    return "Select Date Range";
+    return 'Select Date Range';
   };
 
   const handleApplyDate = () => {
@@ -249,29 +175,24 @@ export default function AllLeadsPage() {
   };
 
   const handleClearDate = () => {
-    setStartDate("");
-    setEndDate("");
-    setAppliedRange({ start: "", end: "" });
+    setStartDate('');
+    setEndDate('');
+    setAppliedRange({ start: '', end: '' });
     setShowDatePicker(false);
   };
 
+  // Combined Filter Logic (Search + Dropdowns + Manual Date Range)
   const filteredLeads = leads.filter((lead) => {
     const matchesSearch =
-      lead.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      String(lead.displayId).toLowerCase().includes(searchTerm.toLowerCase());
+      lead.name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      lead.id?.toLowerCase().includes(searchTerm.toLowerCase());
 
     const matchesCollege =
-      collegeFilter === "All Colleges" || lead.college === collegeFilter;
-
+      collegeFilter === 'All Colleges' || lead.college === collegeFilter;
     const matchesCourse =
-      courseFilter === "All Courses" ||
-      lead.course
-        .split(",")
-        .map((c) => c.trim())
-        .includes(courseFilter);
-
+      courseFilter === 'All Courses' || lead.course === courseFilter;
     const matchesStatus =
-      statusFilter === "All Status" || lead.status === statusFilter;
+      statusFilter === 'All Status' || lead.status === statusFilter;
 
     let matchesDate = true;
     if (lead.createdAt && (appliedRange.start || appliedRange.end)) {
@@ -292,17 +213,19 @@ export default function AllLeadsPage() {
   const hasActiveDate = Boolean(appliedRange.start || appliedRange.end);
 
   const totalLeadsCount = leads.length;
-  const newLeadsCount = leads.filter((l) => l.status === "new").length;
-  const inProgressCount = leads.filter((l) => IN_PROGRESS_STATUSES.has(l.status)).length;
-  const convertedCount = leads.filter((l) => CONVERTED_STATUSES.has(l.status)).length;
+  const newLeadsCount = leads.filter((l) => l.status === 'Pending').length;
+  const inProgressCount = leads.filter((l) => l.status === 'In Progress').length;
+  const convertedCount = leads.filter((l) => l.status === 'Accepted').length;
 
   return (
     <div className="al-container">
+      {/* Page Title */}
       <div>
         <h1 className="al-header-title">All Leads</h1>
         <p className="al-header-sub">Admizan Panel / Super Admin / All Leads</p>
       </div>
 
+      {/* 4 Metrics Cards */}
       <div className="al-metrics-grid">
         <div className="al-metric-card">
           <div>
@@ -360,6 +283,7 @@ export default function AllLeadsPage() {
         </div>
       </div>
 
+      {/* Filter Bar */}
       <div className="al-filter-bar">
         <div className="al-search-box">
           <svg className="al-search-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -380,11 +304,9 @@ export default function AllLeadsPage() {
           onChange={(e) => setCollegeFilter(e.target.value)}
           className="al-select"
         >
-          {collegeOptions.map((college) => (
-            <option key={college} value={college}>
-              {college}
-            </option>
-          ))}
+          <option value="All Colleges">All Colleges</option>
+          <option value="AVS Engineering College">AVS Engineering College</option>
+          <option value="KSR Engineering College">KSR Engineering College</option>
         </select>
 
         <select
@@ -392,11 +314,10 @@ export default function AllLeadsPage() {
           onChange={(e) => setCourseFilter(e.target.value)}
           className="al-select"
         >
-          {courseOptions.map((course) => (
-            <option key={course} value={course}>
-              {course}
-            </option>
-          ))}
+          <option value="All Courses">All Courses</option>
+          <option value="B.E. CSE">B.E. CSE</option>
+          <option value="B.E. AI & DS">B.E. AI &amp; DS</option>
+          <option value="B.Sc. CS">B.Sc. CS</option>
         </select>
 
         <select
@@ -405,18 +326,18 @@ export default function AllLeadsPage() {
           className="al-select"
         >
           <option value="All Status">All Status</option>
-          {Object.entries(STATUS_LABELS).map(([value, label]) => (
-            <option key={value} value={value}>
-              {label}
-            </option>
-          ))}
+          <option value="Pending">Pending</option>
+          <option value="In Progress">In Progress</option>
+          <option value="Accepted">Accepted</option>
+          <option value="Rejected">Rejected</option>
         </select>
 
+        {/* Manual Date Range Picker Wrapper */}
         <div className="al-date-wrapper" ref={datePickerRef}>
           <button
             type="button"
             onClick={() => setShowDatePicker((prev) => !prev)}
-            className={`al-date-btn ${hasActiveDate ? "active" : ""}`}
+            className={`al-date-btn ${hasActiveDate ? 'active' : ''}`}
           >
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#0066ff" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
               <rect width="18" height="18" x="3" y="4" rx="2" ry="2" />
@@ -427,6 +348,7 @@ export default function AllLeadsPage() {
             <span>{getDateButtonLabel()}</span>
           </button>
 
+          {/* Calendar Dropdown Popover */}
           {showDatePicker && (
             <div className="al-date-popover">
               <div className="al-date-popover-header">
@@ -485,6 +407,7 @@ export default function AllLeadsPage() {
         </div>
       </div>
 
+      {/* Leads Table Card (Horizontal Scroll Enabled) */}
       <div className="al-table-card">
         <div className="al-table-scroll">
           <table className="al-table">
@@ -510,8 +433,8 @@ export default function AllLeadsPage() {
               ) : (
                 filteredLeads.length > 0 &&
                 filteredLeads.map((lead) => (
-                  <tr key={lead._id}>
-                    <td className="al-td-bold">{lead.displayId}</td>
+                  <tr key={lead.id}>
+                    <td className="al-td-bold">{lead.id}</td>
                     <td className="al-td-semi">{lead.name}</td>
                     <td>{lead.college}</td>
                     <td>{lead.course}</td>
@@ -519,7 +442,7 @@ export default function AllLeadsPage() {
                     <td>{lead.twelfth}</td>
                     <td>
                       <span className={`al-status-badge ${getStatusClass(lead.status)}`}>
-                        {formatStatusLabel(lead.status)}
+                        {lead.status}
                       </span>
                     </td>
                     <td>
@@ -555,11 +478,12 @@ export default function AllLeadsPage() {
         )}
       </div>
 
+      {/* Lead Details Modal on View Click */}
       {selectedLead && (
         <div className="al-modal-backdrop" onClick={() => setSelectedLead(null)}>
           <div className="al-modal-card" onClick={(e) => e.stopPropagation()}>
             <div className="al-modal-header">
-              <h3 className="al-modal-title">Lead Details — {selectedLead.displayId}</h3>
+              <h3 className="al-modal-title">Lead Details — {selectedLead.id}</h3>
               <button
                 type="button"
                 className="al-modal-close-x"
@@ -590,15 +514,9 @@ export default function AllLeadsPage() {
             <div className="al-modal-row">
               <span>Status</span>
               <span className={`al-status-badge ${getStatusClass(selectedLead.status)}`}>
-                {formatStatusLabel(selectedLead.status)}
+                {selectedLead.status}
               </span>
             </div>
-            {selectedLead.original?.reviewRemarks && (
-              <div className="al-modal-row">
-                <span>Review Remarks</span>
-                <strong>{selectedLead.original.reviewRemarks}</strong>
-              </div>
-            )}
 
             <button
               type="button"

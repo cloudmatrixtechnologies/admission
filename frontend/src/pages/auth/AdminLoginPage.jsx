@@ -4,18 +4,16 @@ import './AdminLogin.css';
 
 // 5 Admin Roles Dummy Credentials
 const MOCK_CREDENTIALS = [
-  { mobile: '9876543210', password: '1234', role: 'SUPER_ADMIN' },
-  { mobile: '9876543211', password: '1234', role: 'MANAGER_ADMIN' },
-  { mobile: '9876543212', password: '1234', role: 'TELECALLER' },
-  { mobile: '9876543213', password: '1234', role: 'COLLEGE_ADMIN' },
-  { mobile: '9876543214', password: '1234', role: 'CONSULTATION_ADMIN' },
+  { username: 'sa', email: 'superadmin@admission.com', password: '1234', role: 'SUPER_ADMIN' },
+  { username: 'ma', email: 'manager@admission.com', password: '1234', role: 'MANAGER_ADMIN' },
+  { username: 'tc', email: 'telecaller01@admission.com', password: '1234', role: 'TELECALLER' },
+  { username: 'college', email: 'collegeadmin@abc.edu', password: '1234', role: 'COLLEGE_ADMIN' },
+  { username: 'con', email: 'consultant@career.com', password: '1234', role: 'CONSULTATION_ADMIN' },
 ];
-
-const normalizePhone = (value) => value.replace(/[\s\-()]/g, '').replace(/^\+91/, '');
 
 export default function AdminLoginPage({ onLoginSuccess }) {
   const navigate = useNavigate();
-  const [mobile, setMobile] = useState('');
+  const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
@@ -24,20 +22,19 @@ export default function AdminLoginPage({ onLoginSuccess }) {
     e.preventDefault();
     setErrorMsg('');
 
-    const trimmedMobile = mobile.trim();
+    const trimmedUser = username.trim();
     const trimmedPass = password.trim();
 
-    if (!trimmedMobile || !trimmedPass) {
-      setErrorMsg('Mobile Number matrum Password enter pannavum');
+    if (!trimmedUser || !trimmedPass) {
+      setErrorMsg('Username matrum Password enter pannavum');
       return;
     }
 
-    const normalizedInputPhone = normalizePhone(trimmedMobile);
-
-    // Check credentials (mobile number match)
+    // Check credentials (case-insensitive username/email match)
     const foundUser = MOCK_CREDENTIALS.find(
       (acc) =>
-        normalizePhone(acc.mobile) === normalizedInputPhone &&
+        (acc.username.toLowerCase() === trimmedUser.toLowerCase() ||
+          acc.email.toLowerCase() === trimmedUser.toLowerCase()) &&
         acc.password === trimmedPass
     );
 
@@ -55,13 +52,13 @@ export default function AdminLoginPage({ onLoginSuccess }) {
         navigate('/telecaller/dashboard');
       } else if (foundUser.role === 'COLLEGE_ADMIN') {
         navigate('/college-admin/dashboard');
-      } else if (foundUser.role === 'CONSULTATION_ADMIN') {
-        navigate('/consultation/dashboard');
+      }else if (foundUser.role === 'CONSULTATION_ADMIN') {
+          navigate('/consultation/dashboard');
       } else {
         alert(`Logged in as ${foundUser.role}`);
       }
     } else {
-      setErrorMsg('Invalid Mobile Number or Password!');
+      setErrorMsg('Invalid Username / Email or Password!');
     }
   };
 
@@ -77,14 +74,8 @@ export default function AdminLoginPage({ onLoginSuccess }) {
           />
         </div>
 
-        {/* Title Image (replaces "Admizan Panel" text) */}
-        <div className="login-title">
-          <img
-            src="/brand name.png"
-            alt="ADMIZAN Your Future Your Choice"
-            className="login-title-image"
-          />
-        </div>
+        {/* Title */}
+        <h1 className="login-title">Admizan Panel</h1>
 
         {/* Error message */}
         {errorMsg && (
@@ -96,7 +87,7 @@ export default function AdminLoginPage({ onLoginSuccess }) {
         {/* Form Fields */}
         <form onSubmit={handleSubmit} className="login-form">
           <div className="login-field">
-            <label className="login-label">Mobile Number</label>
+            <label className="login-label">Username / Email</label>
             <div className="login-input-wrapper">
               <span className="login-input-icon">
                 <svg
@@ -114,10 +105,10 @@ export default function AdminLoginPage({ onLoginSuccess }) {
                 </svg>
               </span>
               <input
-                type="tel"
-                value={mobile}
-                onChange={(e) => setMobile(e.target.value)}
-                placeholder="Enter mobile number"
+                type="text"
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
+                placeholder="Enter username or email"
                 className="login-input"
                 required
               />

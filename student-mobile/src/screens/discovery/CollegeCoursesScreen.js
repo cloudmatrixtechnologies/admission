@@ -13,7 +13,6 @@ import { Ionicons } from '@expo/vector-icons';
 import MobileTopHeader from '../../components/MobileTopHeader';
 import * as collegeService from '../../services/collegeService';
 import { useMobileAuth } from '../../context/MobileAuthContext';
-import { useMobileWishlist } from '../../context/MobileWishlistContext';
 
 const FALLBACK_COURSES = [
   {
@@ -94,7 +93,6 @@ const LEVELS = ['All', 'UG', 'PG', 'Diploma', 'ITI'];
 
 export default function CollegeCoursesScreen({ route, navigation }) {
   const { isAuthenticated } = useMobileAuth();
-  const { isWishlisted, handleHeartPress } = useMobileWishlist();
   const filterCollegeId = route?.params?.collegeId || null;
   const filterCollegeName = route?.params?.collegeName || null;
 
@@ -146,20 +144,9 @@ export default function CollegeCoursesScreen({ route, navigation }) {
     });
   }, [courses, selectedLevel, search]);
 
-  const handleCourseHeartPress = async (course) => {
-    const res = await handleHeartPress(course, 'course');
-    if (res?.requiresAuth) {
-      navigation.navigate('Register', {
-        pendingWishlist: { itemType: 'course', item: course },
-      });
-    }
-  };
-
   const handleApplyPress = (course) => {
     if (!isAuthenticated) {
-      navigation.navigate('Register', {
-        pendingWishlist: { itemType: 'course', item: course },
-      });
+      navigation.navigate('Register');
       return;
     }
     Alert.alert(
@@ -250,62 +237,45 @@ export default function CollegeCoursesScreen({ route, navigation }) {
             </Text>
           </View>
         ) : (
-          displayedCourses.map((course) => {
-            const saved = isWishlisted(course.courseId, 'course');
-            return (
-              <View key={course.courseId} style={styles.courseCard}>
-                <View style={styles.cardTop}>
-                  <View style={styles.badgesRow}>
-                    <View style={styles.levelBadge}>
-                      <Text style={styles.levelBadgeText}>{course.courseLevel}</Text>
-                    </View>
-                    <View style={styles.streamBadge}>
-                      <Text style={styles.streamBadgeText}>{course.stream}</Text>
-                    </View>
+          displayedCourses.map((course) => (
+            <View key={course.courseId} style={styles.courseCard}>
+              <View style={styles.cardTop}>
+                <View style={styles.badgesRow}>
+                  <View style={styles.levelBadge}>
+                    <Text style={styles.levelBadgeText}>{course.courseLevel}</Text>
                   </View>
-
-                  <View style={styles.cardTopRight}>
-                    <Text style={styles.durationText}>{course.duration}</Text>
-                    <TouchableOpacity
-                      style={styles.courseHeartBtn}
-                      activeOpacity={0.8}
-                      onPress={() => handleCourseHeartPress(course)}
-                    >
-                      <Ionicons
-                        name={saved ? 'heart' : 'heart-outline'}
-                        size={17}
-                        color={saved ? '#EF4444' : '#0F172A'}
-                      />
-                    </TouchableOpacity>
+                  <View style={styles.streamBadge}>
+                    <Text style={styles.streamBadgeText}>{course.stream}</Text>
                   </View>
                 </View>
-
-                <Text style={styles.courseTitle}>{course.courseName}</Text>
-                <Text style={styles.collegeSub}>{course.collegeName}</Text>
-
-                <View style={styles.infoBox}>
-                  <Text style={styles.infoLabel}>Eligibility:</Text>
-                  <Text style={styles.infoValue}>{course.eligibility}</Text>
-                </View>
-
-                <View style={styles.cardFooter}>
-                  <View>
-                    <Text style={styles.feeLabel}>Annual Fee</Text>
-                    <Text style={styles.feeAmount}>
-                      ₹{Number(course.annualFee || 0).toLocaleString('en-IN')}
-                    </Text>
-                  </View>
-
-                  <TouchableOpacity
-                    style={styles.applyBtn}
-                    onPress={() => handleApplyPress(course)}
-                  >
-                    <Text style={styles.applyBtnText}>Apply Now →</Text>
-                  </TouchableOpacity>
-                </View>
+                <Text style={styles.durationText}>{course.duration}</Text>
               </View>
-            );
-          })
+
+              <Text style={styles.courseTitle}>{course.courseName}</Text>
+              <Text style={styles.collegeSub}>{course.collegeName}</Text>
+
+              <View style={styles.infoBox}>
+                <Text style={styles.infoLabel}>Eligibility:</Text>
+                <Text style={styles.infoValue}>{course.eligibility}</Text>
+              </View>
+
+              <View style={styles.cardFooter}>
+                <View>
+                  <Text style={styles.feeLabel}>Annual Fee</Text>
+                  <Text style={styles.feeAmount}>
+                    ₹{Number(course.annualFee || 0).toLocaleString('en-IN')}
+                  </Text>
+                </View>
+
+                <TouchableOpacity
+                  style={styles.applyBtn}
+                  onPress={() => handleApplyPress(course)}
+                >
+                  <Text style={styles.applyBtnText}>Apply Now →</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          ))
         )}
       </ScrollView>
     </SafeAreaView>
@@ -395,17 +365,6 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
     marginBottom: 6,
-  },
-  cardTopRight: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  courseHeartBtn: {
-    width: 30,
-    height: 30,
-    borderRadius: 15,
-    backgroundColor: '#F8FAFC',
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-    alignItems: 'center',
-    justifyContent: 'center',
   },
   badgesRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   levelBadge: {

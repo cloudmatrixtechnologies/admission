@@ -2,6 +2,8 @@
 import mongoose from "mongoose";
 import Student from "./studentModel.mjs";
 import Lead from "../leads/leadModel.mjs";
+import User from "../users/userModel.mjs";
+import College from "../colleges/collegeModel.mjs";
 
 // Parent/student-only operations.
 // Keep this middleware on routes that modify student data.
@@ -45,6 +47,111 @@ export async function requireStudentProfileAccess(req, res, next) {
     });
 
     if (!student || student.status !== "active") {
+      return res.status(404).json({
+        success: false,
+        message: "Student profile not found.",
+      });
+    }
+
+    req.studentProfile = student;
+
+    return next();
+  } catch (error) {
+    return next(error);
+  }
+}
+
+// College Admin and College Staff access.
+// Only accepted leads belonging to their college are accessible.
+export async function requireCollegeStudentProfileAccess(req, res, next) {
+  try {
+    const studentId = req.params.studentId;
+    const userId = req.user?.id;
+    const role = req.user?.role;
+
+    if (!mongoose.isObjectIdOrHexString(studentId)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid student profile ID.",
+      });
+    }
+
+    if (!userId) {
+      return res.status(401).json({
+        success: false,
+        message: "Authentication required.",
+      });
+    }
+
+    let college;
+    let permissions = {};
+
+    if (role === "collegeAdmin") {
+      college = await College.findOne({
+        collegeAdmin: userId,
+      }).select("_id");
+    } else if (role === "collegeStaff") {
+      const staff = await User.findOne({
+        _id: userId,
+        role: "collegeStaff",
+        status: "active",
+      }).select("college permissions");
+
+      if (!staff?.college) {
+        return res.status(403).json({
+          success: false,
+          message: "College Staff account not found.",
+        });
+      }
+
+      permissions = staff.permissions || {};
+
+      if (permissions.viewStudents !== true) {
+        return res.status(403).json({
+          success: false,
+          message: "You do not have permission to view students.",
+        });
+      }
+
+      college = await College.findById(staff.college)
+        .select("_id collegeAdmin");
+    } else {
+      return res.status(403).json({
+        success: false,
+        message: "Access denied.",
+      });
+    }
+
+    if (!college) {
+      return res.status(404).json({
+        success: false,
+        message: "College not found.",
+      });
+    }
+
+    const acceptedLead = await Lead.findOne({
+      student: studentId,
+      assignedAdmin:
+        role === "collegeAdmin" ? userId : college.collegeAdmin,
+      assignedAdminRole: "collegeAdmin",
+      interestedColleges: college._id,
+      status: "accepted",
+      isActive: true,
+    }).select("_id");
+
+    if (!acceptedLead) {
+      return res.status(403).json({
+        success: false,
+        message: "Accepted student lead not found for your college.",
+      });
+    }
+
+    const student = await Student.findOne({
+      _id: studentId,
+      status: "active",
+    });
+
+    if (!student) {
       return res.status(404).json({
         success: false,
         message: "Student profile not found.",
@@ -122,35 +229,66 @@ export async function requireStudentProfileViewAccess(req, res, next) {
       return next();
     }
 
-    // College Admin can view only students assigned to them.
-    if (role === "collegeAdmin") {
-      const assignedLeads = await Lead.find({
+    if (role === "collegeAdmin" || role === "collegeStaff") {
+      let college;
+      let assignedAdmin = userId;
+
+      if (role === "collegeAdmin") {
+        college = await College.findOne({
+          collegeAdmin: userId,
+        }).select("_id");
+      } else {
+        const staff = await User.findOne({
+          _id: userId,
+          role: "collegeStaff",
+          status: "active",
+        }).select("college permissions");
+
+        if (!staff?.college) {
+          return res.status(403).json({
+            success: false,
+            message: "College Staff account not found.",
+          });
+        }
+
+        if (staff.permissions?.viewStudents !== true) {
+          return res.status(403).json({
+            success: false,
+            message: "You do not have permission to view students.",
+          });
+        }
+
+        college = await College.findById(staff.college)
+          .select("_id collegeAdmin");
+
+        assignedAdmin = college?.collegeAdmin;
+      }
+
+      if (!college) {
+        return res.status(404).json({
+          success: false,
+          message: "College not found.",
+        });
+      }
+
+      const acceptedLead = await Lead.exists({
         student: student._id,
         isActive: true,
-        assignedAdmin: userId,
+        assignedAdmin,
         assignedAdminRole: "collegeAdmin",
-      })
-        .select("status")
-        .lean();
+        interestedColleges: college._id,
+        status: "accepted",
+      });
 
-      if (assignedLeads.length === 0) {
+      if (!acceptedLead) {
         return res.status(404).json({
           success: false,
           message: "Student profile not found.",
         });
       }
 
-      const hasFullAccess = assignedLeads.some(
-        (lead) =>
-          lead.status === "accepted" ||
-          lead.status === "re_requested"
-      );
-
       req.studentProfile = student;
-      req.studentProfileVisibility = hasFullAccess
-        ? "full"
-        : "academic";
-
+      req.studentProfileVisibility = "full";
       return next();
     }
 

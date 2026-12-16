@@ -1,20 +1,13 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { getAuthToken, removeAuthToken } from '../services/mobileApiClient';
 import {
   loginStudentAccount,
   registerStudentAccount,
   logoutStudentAccount,
 } from '../services/authService';
+import { getAuthToken } from '../services/mobileApiClient';
 
 const USER_STORAGE_KEY = 'admizan_mobile_user';
-const STUDENT_DATA_STORAGE_KEYS = [
-  'admizan_mobile_education_history',
-  'admizan_mobile_academic_results',
-  'admizan_mobile_documents',
-];
-const ALL_STORAGE_KEYS = [USER_STORAGE_KEY, ...STUDENT_DATA_STORAGE_KEYS];
-
 const MobileAuthContext = createContext(null);
 
 export function MobileAuthProvider({ children }) {
@@ -40,94 +33,64 @@ export function MobileAuthProvider({ children }) {
     restoreSession();
   }, []);
 
-  const signIn = async ({ mobileNumber, mobileCountry = 'IN', password }) => {
-    const result = await loginStudentAccount({
-      mobileNumber,
-      mobileCountry,
-      password,
-    });
-
-    // Clear any previous student's cached section data before saving the new session
-    await AsyncStorage.multiRemove(STUDENT_DATA_STORAGE_KEYS);
-
-    const serverUser =
-      result?.user || result?.data?.user || result?.data?.student || {};
-    const cleanPassword = String(password || '').trim();
-
-    const profile = {
-      mobileNumber: String(mobileNumber || '').trim(),
-      mobileCountry: mobileCountry || 'IN',
-      ...serverUser,
-      ...(cleanPassword
-        ? {
-            password: cleanPassword,
-            studentIdPassword: cleanPassword,
-          }
-        : {}),
-    };
-
-    await AsyncStorage.setItem(USER_STORAGE_KEY, JSON.stringify(profile));
-    setUser(profile);
-    return result;
+const signIn = async ({ mobileNumber, mobileCountry = 'IN', password }) => {
+  const result = await loginStudentAccount({
+    mobileNumber,
+    mobileCountry,
+    password,
+  });
+  const profile = result?.user || result?.data?.user || {
+    fullName: 'Student',
+    mobileNumber,
+    mobileCountry,
   };
+  await AsyncStorage.setItem(USER_STORAGE_KEY, JSON.stringify(profile));
+  setUser(profile);
+  return result;
+};
 
   const completeRegistration = async (formData) => {
     const result = await registerStudentAccount(formData);
-
-    // Ensure a newly registered student starts with clean local storage
-    await AsyncStorage.multiRemove(STUDENT_DATA_STORAGE_KEYS);
-
-    const serverUser =
-      result?.user || result?.data?.user || result?.data?.student || {};
-    const cleanPassword = String(
-      formData?.password ||
-        serverUser?.password ||
-        serverUser?.studentIdPassword ||
-        ''
-    ).trim();
-
-    const profile = {
-      ...formData,
-      ...serverUser,
-      fullName: serverUser?.fullName || formData.fullName,
-      email: serverUser?.email || formData.email,
-      dateOfBirth:
-        serverUser?.dateOfBirth || serverUser?.dob || formData.dateOfBirth,
-      parentRelationship:
-        serverUser?.parentRelationship || formData.parentRelationship,
-      gender: serverUser?.gender || formData.gender,
-      community:
-        serverUser?.community ||
-        serverUser?.casteCommunity ||
-        formData.community,
-      bloodGroup: serverUser?.bloodGroup || formData.bloodGroup,
-      motherTongue: serverUser?.motherTongue || formData.motherTongue,
-      religion: serverUser?.religion || formData.religion,
-      caste: serverUser?.caste || formData.caste,
-      currentAddress: serverUser?.currentAddress || formData.currentAddress,
-      permanentAddress:
-        serverUser?.permanentAddress || formData.permanentAddress,
-      ...(cleanPassword
-        ? {
-            password: cleanPassword,
-            studentIdPassword: cleanPassword,
-          }
-        : {}),
-    };
-
+   const profile = {
+  ...formData,
+  ...(result?.user || result?.data?.user || {}),
+  fullName:
+    (result?.user || result?.data?.user)?.fullName || formData.fullName,
+  email: (result?.user || result?.data?.user)?.email || formData.email,
+  dateOfBirth:
+    (result?.user || result?.data?.user)?.dateOfBirth ||
+    (result?.user || result?.data?.user)?.dob ||
+    formData.dateOfBirth,
+  parentRelationship:
+    (result?.user || result?.data?.user)?.parentRelationship ||
+    formData.parentRelationship,
+  gender: (result?.user || result?.data?.user)?.gender || formData.gender,
+  community:
+    (result?.user || result?.data?.user)?.community ||
+    (result?.user || result?.data?.user)?.casteCommunity ||
+    formData.community,
+  bloodGroup:
+    (result?.user || result?.data?.user)?.bloodGroup || formData.bloodGroup,
+  motherTongue:
+    (result?.user || result?.data?.user)?.motherTongue || formData.motherTongue,
+  religion:
+    (result?.user || result?.data?.user)?.religion || formData.religion,
+  caste: (result?.user || result?.data?.user)?.caste || formData.caste,
+  currentAddress:
+    (result?.user || result?.data?.user)?.currentAddress ||
+    formData.currentAddress,
+  permanentAddress:
+    (result?.user || result?.data?.user)?.permanentAddress ||
+    formData.permanentAddress,
+};
     await AsyncStorage.setItem(USER_STORAGE_KEY, JSON.stringify(profile));
     setUser(profile);
     return result;
   };
 
   const signOut = async () => {
-    try {
-      await logoutStudentAccount();
-    } catch {
-      // Proceed with local cleanup even if network logout fails
-    }
-    await removeAuthToken();
-    await AsyncStorage.multiRemove(ALL_STORAGE_KEYS);
+    await logoutStudentAccount();
+    await AsyncStorage.removeItem(USER_STORAGE_KEY);
     setUser(null);
   };
 
@@ -135,14 +98,12 @@ export function MobileAuthProvider({ children }) {
     <MobileAuthContext.Provider
       value={{
         user,
-        setUser,
         isAuthenticated: Boolean(user),
         isLoading,
         signIn,
         signInWithMobile: signIn,
         completeRegistration,
         signOut,
-        logout: signOut,
       }}
     >
       {children}

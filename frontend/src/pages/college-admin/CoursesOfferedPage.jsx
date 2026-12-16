@@ -1,275 +1,7 @@
 import React, { useState, useRef } from 'react';
 import './CoursesOfferedPage.css';
 
-const DEFAULT_COURSE_DESCRIPTION =
-  'Core syllabus covering fundamentals, laboratory practicals, hands-on projects, and industry-oriented curriculum.';
-
-const DEPARTMENT_PRESETS = {
-  'B.E': {
-    degree: 'B.E',
-    courseName: 'Computer Science and Engineering',
-    duration: '4 Years',
-    seats: '60',
-    courseDescription:
-      'Core computer science, algorithms, software engineering, system design, operating systems, and modern lab curriculum.',
-    groupDetails:
-      'B.E Computer Science & Engineering (CSE) — Core software systems, algorithms & full-stack labs.',
-    groupBenefits:
-      'Broadest software engineering, product development, SDE, and full-stack career opportunities.',
-    eligibilityCriteria:
-      '10+2 with Physics, Chemistry & Mathematics (minimum 50% marks).',
-    totalCourseFee: '56500',
-    feeFrequency: 'Per Year',
-    placement: {
-      groupName: 'B.E — Computer Science and Engineering',
-      placedCount: '58',
-      totalBatch: '60',
-      placementNote: 'Placed in Zoho, TCS, Infosys & Product/IT roles (Previous batch: 58/60)',
-    },
-  },
-  'B.Tech': {
-    degree: 'B.Tech',
-    courseName: 'Information Technology',
-    duration: '4 Years',
-    seats: '60',
-    courseDescription:
-      'Focuses on cloud computing, networks, full-stack systems, enterprise IT, and hands-on laboratory training.',
-    groupDetails:
-      'B.Tech Information Technology (IT) — Cloud infrastructure, DevOps & enterprise software.',
-    groupBenefits:
-      'Strong placement support in IT services, cloud operations, and software development.',
-    eligibilityCriteria:
-      '10+2 with Mathematics & Science (minimum 50% aggregate).',
-    totalCourseFee: '55000',
-    feeFrequency: 'Per Year',
-    placement: {
-      groupName: 'B.Tech — Information Technology',
-      placedCount: '55',
-      totalBatch: '60',
-      placementNote: 'Placed in Accenture, Wipro, Cognizant & Cloud teams (Previous batch: 55/60)',
-    },
-  },
-  'M.E': {
-    degree: 'M.E',
-    courseName: 'Computer Science and Engineering (PG)',
-    duration: '2 Years',
-    seats: '30',
-    courseDescription:
-      'Advanced postgraduate program covering distributed systems, machine learning, research methodology, and cloud architecture.',
-    groupDetails:
-      'M.E CSE — Advanced research labs, thesis work & specialized computing electives.',
-    groupBenefits:
-      'Opens R&D engineer, senior developer, and academic/teaching career opportunities.',
-    eligibilityCriteria:
-      'B.E / B.Tech in relevant branch with valid GATE / TANCET score.',
-    totalCourseFee: '75000',
-    feeFrequency: 'Per Year',
-    placement: {
-      groupName: 'M.E — Computer Science and Engineering (PG)',
-      placedCount: '27',
-      totalBatch: '30',
-      placementNote: 'Placed in R&D, software engineering & teaching roles (Previous batch: 27/30)',
-    },
-  },
-  'M.Tech': {
-    degree: 'M.Tech',
-    courseName: 'Artificial Intelligence and Data Science',
-    duration: '2 Years',
-    seats: '30',
-    courseDescription:
-      'Postgraduate specialization in deep learning, NLP, big data engineering, and applied AI research.',
-    groupDetails:
-      'M.Tech AI & DS — GPU computing labs, data pipelines & industry capstone projects.',
-    groupBenefits:
-      'High-demand AI Architect, ML Engineer, and Data Scientist roles.',
-    eligibilityCriteria:
-      'B.E / B.Tech in CSE, IT, ECE, or equivalent with valid entrance score.',
-    totalCourseFee: '80000',
-    feeFrequency: 'Per Year',
-    placement: {
-      groupName: 'M.Tech — Artificial Intelligence and Data Science',
-      placedCount: '28',
-      totalBatch: '30',
-      placementNote: 'Placed in Data Science, ML & Analytics teams (Previous batch: 28/30)',
-    },
-  },
-  MBA: {
-    degree: 'MBA',
-    courseName: 'Master of Business Administration',
-    duration: '2 Years',
-    seats: '120',
-    courseDescription:
-      'Management program covering finance, marketing, operations, HR, and business analytics with case-study workshops.',
-    groupDetails:
-      'MBA — Finance, Marketing, HR, Operations & Business Analytics specialization.',
-    groupBenefits:
-      'Opens management trainee, business analyst, marketing, and corporate operations roles.',
-    eligibilityCriteria:
-      'Any UG degree (3-year or 4-year) with valid entrance/merit score.',
-    totalCourseFee: '120000',
-    feeFrequency: 'Per Year',
-    placement: {
-      groupName: 'MBA — Master of Business Administration',
-      placedCount: '108',
-      totalBatch: '120',
-      placementNote: 'Placed in Banking, Finance, Sales & Operations (Previous batch: 108/120)',
-    },
-  },
-  MCA: {
-    degree: 'MCA',
-    courseName: 'Master of Computer Applications',
-    duration: '2 Years',
-    seats: '60',
-    courseDescription:
-      'Postgraduate software application program covering Java, Python, full-stack web, cloud, and mobile app development.',
-    groupDetails:
-      'MCA — Software engineering labs, database systems & enterprise app development.',
-    groupBenefits:
-      'Strong placement scope in software development, QA, and IT consulting.',
-    eligibilityCriteria:
-      'BCA / B.Sc (CS/IT) or any degree with Mathematics at 10+2 or UG level.',
-    totalCourseFee: '70000',
-    feeFrequency: 'Per Year',
-    placement: {
-      groupName: 'MCA — Master of Computer Applications',
-      placedCount: '54',
-      totalBatch: '60',
-      placementNote: 'Placed in Software Developer, QA & IT roles (Previous batch: 54/60)',
-    },
-  },
-  'B.Sc': {
-    degree: 'B.Sc',
-    courseName: 'Computer Science',
-    duration: '3 Years',
-    seats: '60',
-    courseDescription:
-      'Undergraduate science degree covering programming fundamentals, data structures, web tech, and database management.',
-    groupDetails:
-      'B.Sc CS — Core programming labs, software basics & analytical problem solving.',
-    groupBenefits:
-      'Prepares students for IT support, junior developer roles, and MCA/M.Sc higher studies.',
-    eligibilityCriteria:
-      '10+2 pass with Mathematics / Computer Science.',
-    totalCourseFee: '35000',
-    feeFrequency: 'Per Year',
-    placement: {
-      groupName: 'B.Sc — Computer Science',
-      placedCount: '48',
-      totalBatch: '60',
-      placementNote: 'Placed in IT support, trainee & junior dev roles (Previous batch: 48/60)',
-    },
-  },
-  'M.Sc': {
-    degree: 'M.Sc',
-    courseName: 'Data Analytics & Computer Science',
-    duration: '2 Years',
-    seats: '30',
-    courseDescription:
-      'Postgraduate science curriculum focused on statistical modeling, Python analytics, and software systems.',
-    groupDetails:
-      'M.Sc — Research projects, data visualization & advanced computing labs.',
-    groupBenefits:
-      'Great pathway for data analyst, research assistant, and IT specialist roles.',
-    eligibilityCriteria:
-      'B.Sc in Computer Science, IT, Mathematics, or related discipline.',
-    totalCourseFee: '45000',
-    feeFrequency: 'Per Year',
-    placement: {
-      groupName: 'M.Sc — Data Analytics & Computer Science',
-      placedCount: '26',
-      totalBatch: '30',
-      placementNote: 'Placed in Data Analytics & IT roles (Previous batch: 26/30)',
-    },
-  },
-  BCA: {
-    degree: 'BCA',
-    courseName: 'Bachelor of Computer Applications',
-    duration: '3 Years',
-    seats: '60',
-    courseDescription:
-      'Application-oriented degree covering C, C++, Java, Web Development, DBMS, and software project labs.',
-    groupDetails:
-      'BCA — Practical coding labs, mini-projects & IT industry readiness.',
-    groupBenefits:
-      'Direct entry into software testing, web development, and IT services.',
-    eligibilityCriteria:
-      '10+2 pass in any stream (Mathematics preferred).',
-    totalCourseFee: '40000',
-    feeFrequency: 'Per Year',
-    placement: {
-      groupName: 'BCA — Bachelor of Computer Applications',
-      placedCount: '50',
-      totalBatch: '60',
-      placementNote: 'Placed in Web Dev, Testing & IT drives (Previous batch: 50/60)',
-    },
-  },
-  BBA: {
-    degree: 'BBA',
-    courseName: 'Bachelor of Business Administration',
-    duration: '3 Years',
-    seats: '60',
-    courseDescription:
-      'Undergraduate management program covering accounting, business law, marketing, and organizational behavior.',
-    groupDetails:
-      'BBA — Management case studies, communication workshops & corporate exposure.',
-    groupBenefits:
-      'Ideal foundation for MBA and entry-level business/sales executive roles.',
-    eligibilityCriteria:
-      '10+2 pass in Commerce, Arts, or Science stream.',
-    totalCourseFee: '38000',
-    feeFrequency: 'Per Year',
-    placement: {
-      groupName: 'BBA — Bachelor of Business Administration',
-      placedCount: '46',
-      totalBatch: '60',
-      placementNote: 'Placed in Business Ops, Sales & Admin roles (Previous batch: 46/60)',
-    },
-  },
-  'B.Com': {
-    degree: 'B.Com',
-    courseName: 'Commerce & Computer Applications',
-    duration: '3 Years',
-    seats: '120',
-    courseDescription:
-      'Covers financial accounting, corporate taxation, banking, tally, and business computing.',
-    groupDetails:
-      'B.Com — Accounting labs, GST/taxation modules & financial analysis.',
-    groupBenefits:
-      'Opportunities in banking, auditing, finance, and corporate accounts.',
-    eligibilityCriteria:
-      '10+2 pass with Commerce / Accountancy.',
-    totalCourseFee: '32000',
-    feeFrequency: 'Per Year',
-    placement: {
-      groupName: 'B.Com — Commerce & Computer Applications',
-      placedCount: '96',
-      totalBatch: '120',
-      placementNote: 'Placed in Banking, Accounts & Finance roles (Previous batch: 96/120)',
-    },
-  },
-  'B.A': {
-    degree: 'B.A',
-    courseName: 'English Literature',
-    duration: '3 Years',
-    seats: '60',
-    courseDescription:
-      'Undergraduate humanities program covering British, Indian, and world literature, linguistics, and communication.',
-    groupDetails:
-      'B.A English — Language lab, creative writing & media communication.',
-    groupBenefits:
-      'Careers in teaching, content writing, journalism, and civil service preparation.',
-    eligibilityCriteria:
-      '10+2 pass in any stream.',
-    totalCourseFee: '25000',
-    feeFrequency: 'Per Year',
-    placement: {
-      groupName: 'B.A — English Literature',
-      placedCount: '42',
-      totalBatch: '60',
-      placementNote: 'Placed in Content, Media & Communication roles (Previous batch: 42/60)',
-    },
-  },
-};
+const MIN_VIDEO_SECONDS = 30;
 
 const INITIAL_COURSES = [
   {
@@ -287,6 +19,7 @@ const INITIAL_COURSES = [
     eligibilityCriteria: '10+2 with Physics, Chemistry & Mathematics (minimum 50% marks).',
     totalCourseFee: '56500',
     feeFrequency: 'Per Year',
+    videoClip: null,
   },
   {
     id: 2,
@@ -303,6 +36,7 @@ const INITIAL_COURSES = [
     eligibilityCriteria: '10+2 with Mathematics & Science (minimum 50% aggregate).',
     totalCourseFee: '55000',
     feeFrequency: 'Per Year',
+    videoClip: null,
   },
   {
     id: 3,
@@ -319,6 +53,7 @@ const INITIAL_COURSES = [
     eligibilityCriteria: 'Any UG degree (3-year or 4-year) with valid entrance/merit score.',
     totalCourseFee: '120000',
     feeFrequency: 'Per Year',
+    videoClip: null,
   },
 ];
 
@@ -389,12 +124,11 @@ export default function CoursesOfferedPage({
   const [duration, setDuration] = useState('');
   const [seats, setSeats] = useState('');
 
-  // Sub-tabs: 'description' | 'benefits' | 'placements' | 'eligibility' | 'fees'
+  // Sub-tabs: 'description' | 'benefits' | 'placements' | 'eligibility' | 'fees' | 'video'
   const [activeSubTab, setActiveSubTab] = useState('description');
 
-  // Course Description tab state (with default details + click-to-edit)
-  const [courseDescription, setCourseDescription] = useState(DEFAULT_COURSE_DESCRIPTION);
-  const [isEditingDescription, setIsEditingDescription] = useState(false);
+  // Course Description tab state
+  const [courseDescription, setCourseDescription] = useState('');
 
   // Separate Course Benefits box state + list
   const [benefitGroupName, setBenefitGroupName] = useState('');
@@ -409,7 +143,6 @@ export default function CoursesOfferedPage({
   const [placedStudentsCount, setPlacedStudentsCount] = useState('');
   const [totalStudentsCount, setTotalStudentsCount] = useState('');
   const [placementRemarks, setPlacementRemarks] = useState('');
-  const [selectedDeptPlacementSummary, setSelectedDeptPlacementSummary] = useState(null);
   const [overallPlacements, setOverallPlacements] = useState(
     INITIAL_OVERALL_PLACEMENTS
   );
@@ -419,13 +152,29 @@ export default function CoursesOfferedPage({
   const [totalCourseFee, setTotalCourseFee] = useState('');
   const [feeFrequency, setFeeFrequency] = useState('Per Year');
 
+  // Video Clip state (Minimum 30 seconds required)
+  const [videoTitle, setVideoTitle] = useState('');
+  const [videoUrlInput, setVideoUrlInput] = useState('');
+  const [videoSrc, setVideoSrc] = useState('');
+  const [videoDurationSec, setVideoDurationSec] = useState(0);
+  const [watchedSeconds, setWatchedSeconds] = useState(0);
+  const [isMin30Completed, setIsMin30Completed] = useState(false);
+  const [videoError, setVideoError] = useState('');
+  const videoFileRef = useRef(null);
+  const videoPlayerRef = useRef(null);
+
   const [editingId, setEditingId] = useState(null);
   const [viewingCourse, setViewingCourse] = useState(null);
   const [statusBanner, setStatusBanner] = useState('');
 
   const addNewCourseBoxRef = useRef(null);
   const degreeInputRef = useRef(null);
-  const descriptionInputRef = useRef(null);
+
+  const resetVideoTracker = () => {
+    setWatchedSeconds(0);
+    setIsMin30Completed(false);
+    setVideoError('');
+  };
 
   const focusAddNewCourseBox = () => {
     setEditingId(null);
@@ -441,44 +190,6 @@ export default function CoursesOfferedPage({
     }, 140);
   };
 
-  const handleClickDescriptionBox = () => {
-    setIsEditingDescription(true);
-    setTimeout(() => {
-      descriptionInputRef.current?.focus();
-    }, 0);
-  };
-
-  // Auto-fills course details & previous placement stats as soon as a department/degree is clicked
-  const handleDegreeChange = (selectedDegree) => {
-    setDegree(selectedDegree);
-    const preset = DEPARTMENT_PRESETS[selectedDegree];
-    if (!preset) {
-      setSelectedDeptPlacementSummary(null);
-      return;
-    }
-
-    setCourseName(preset.courseName);
-    setDuration(preset.duration);
-    setSeats(preset.seats);
-    setCourseDescription(preset.courseDescription);
-    setBenefitGroupName(preset.courseName);
-    setGroupDetailsText(preset.groupDetails);
-    setGroupBenefitsText(preset.groupBenefits);
-    setEligibilityCriteria(preset.eligibilityCriteria);
-    setTotalCourseFee(preset.totalCourseFee);
-    setFeeFrequency(preset.feeFrequency);
-
-    setPlacedGroupName(preset.placement.groupName);
-    setPlacedStudentsCount(preset.placement.placedCount);
-    setTotalStudentsCount(preset.placement.totalBatch);
-    setPlacementRemarks(preset.placement.placementNote);
-    setSelectedDeptPlacementSummary(preset.placement);
-
-    setStatusBanner(
-      `Auto-filled ${selectedDegree} (${preset.courseName}) • ${preset.placement.placedCount}/${preset.placement.totalBatch} placed`
-    );
-  };
-
   const handleClearForm = (e) => {
     if (e) {
       e.preventDefault();
@@ -488,8 +199,7 @@ export default function CoursesOfferedPage({
     setCourseName('');
     setDuration('');
     setSeats('');
-    setCourseDescription(DEFAULT_COURSE_DESCRIPTION);
-    setIsEditingDescription(false);
+    setCourseDescription('');
     setBenefitGroupName('');
     setGroupDetailsText('');
     setGroupBenefitsText('');
@@ -497,10 +207,14 @@ export default function CoursesOfferedPage({
     setPlacedStudentsCount('');
     setTotalStudentsCount('');
     setPlacementRemarks('');
-    setSelectedDeptPlacementSummary(null);
     setEligibilityCriteria('');
     setTotalCourseFee('');
     setFeeFrequency('Per Year');
+    setVideoTitle('');
+    setVideoUrlInput('');
+    setVideoSrc('');
+    setVideoDurationSec(0);
+    resetVideoTracker();
     setEditingId(null);
     setActiveSubTab('description');
   };
@@ -517,6 +231,12 @@ export default function CoursesOfferedPage({
       return;
     }
 
+    if (videoSrc && videoDurationSec < MIN_VIDEO_SECONDS) {
+      setStatusBanner(`Video clip must be at least ${MIN_VIDEO_SECONDS} seconds long.`);
+      setActiveSubTab('video');
+      return;
+    }
+
     const cleanCourseTitle = courseName.trim();
     const feeVal = totalCourseFee
       ? String(totalCourseFee).replace(/[^\d]/g, '')
@@ -526,26 +246,14 @@ export default function CoursesOfferedPage({
       (b) => b.groupName.toLowerCase() === cleanCourseTitle.toLowerCase()
     );
 
-    if (placedStudentsCount.trim()) {
-      const placementLabel = `${degree} — ${cleanCourseTitle}`;
-      setOverallPlacements((prev) => {
-        const existsIndex = prev.findIndex(
-          (row) => row.groupName.toLowerCase() === placementLabel.toLowerCase()
-        );
-        const updatedRow = {
-          id: existsIndex >= 0 ? prev[existsIndex].id : `op-${Date.now()}`,
-          groupName: placementLabel,
-          placedCount: placedStudentsCount.trim(),
-          totalBatch: totalStudentsCount.trim() || seats,
-          placementNote:
-            placementRemarks.trim() || 'Placed in campus recruitment drive',
-        };
-        if (existsIndex >= 0) {
-          return prev.map((r, i) => (i === existsIndex ? updatedRow : r));
+    const clipPayload = videoSrc
+      ? {
+          title: videoTitle.trim() || `${cleanCourseTitle} Clip`,
+          url: videoSrc,
+          durationSec: videoDurationSec,
+          minSeconds: MIN_VIDEO_SECONDS,
         }
-        return [updatedRow, ...prev];
-      });
-    }
+      : null;
 
     if (editingId !== null) {
       const updated = coursesList.map((item) =>
@@ -566,6 +274,7 @@ export default function CoursesOfferedPage({
                 eligibilityCriteria.trim() || item.eligibilityCriteria,
               totalCourseFee: feeVal,
               feeFrequency,
+              videoClip: clipPayload ?? item.videoClip ?? null,
             }
           : item
       );
@@ -579,7 +288,8 @@ export default function CoursesOfferedPage({
         duration,
         seats: Number(seats),
         courseDescription:
-          courseDescription.trim() || DEFAULT_COURSE_DESCRIPTION,
+          courseDescription.trim() ||
+          `${cleanCourseTitle} program offered by the college.`,
         groupDetails:
           groupDetailsText.trim() || `${cleanCourseTitle} curriculum & labs.`,
         courseBenefits:
@@ -590,6 +300,7 @@ export default function CoursesOfferedPage({
           eligibilityCriteria.trim() || 'As per university & admission norms.',
         totalCourseFee: feeVal,
         feeFrequency,
+        videoClip: clipPayload,
       };
 
       updateCourses([...coursesList, newCourse]);
@@ -601,8 +312,7 @@ export default function CoursesOfferedPage({
     setCourseName('');
     setDuration('');
     setSeats('');
-    setCourseDescription(DEFAULT_COURSE_DESCRIPTION);
-    setIsEditingDescription(false);
+    setCourseDescription('');
     setBenefitGroupName('');
     setGroupDetailsText('');
     setGroupBenefitsText('');
@@ -610,11 +320,104 @@ export default function CoursesOfferedPage({
     setPlacedStudentsCount('');
     setTotalStudentsCount('');
     setPlacementRemarks('');
-    setSelectedDeptPlacementSummary(null);
     setEligibilityCriteria('');
     setTotalCourseFee('');
     setFeeFrequency('Per Year');
+    setVideoTitle('');
+    setVideoUrlInput('');
+    setVideoSrc('');
+    setVideoDurationSec(0);
+    resetVideoTracker();
     focusAddNewCourseBox();
+  };
+
+  const handleVideoFileSelect = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    const tempUrl = URL.createObjectURL(file);
+    const probe = document.createElement('video');
+    probe.preload = 'metadata';
+    probe.src = tempUrl;
+
+    probe.onloadedmetadata = () => {
+      const sec = Math.floor(probe.duration || 0);
+      if (sec < MIN_VIDEO_SECONDS) {
+        URL.revokeObjectURL(tempUrl);
+        setVideoSrc('');
+        setVideoDurationSec(sec);
+        setVideoError(
+          `Video length is ${sec}s. Minimum ${MIN_VIDEO_SECONDS} seconds video clip is required to play.`
+        );
+      } else {
+        setVideoSrc(tempUrl);
+        setVideoTitle(file.name);
+        setVideoUrlInput('');
+        setVideoDurationSec(sec);
+        resetVideoTracker();
+      }
+    };
+
+    e.target.value = '';
+  };
+
+  const handleLoadVideoUrl = () => {
+    const cleanUrl = videoUrlInput.trim();
+    if (!cleanUrl) {
+      setVideoError('Please enter a valid video clip URL or upload a video file.');
+      return;
+    }
+
+    const probe = document.createElement('video');
+    probe.preload = 'metadata';
+    probe.src = cleanUrl;
+
+    probe.onloadedmetadata = () => {
+      const sec = Math.floor(probe.duration || 0);
+      if (sec < MIN_VIDEO_SECONDS) {
+        setVideoSrc('');
+        setVideoDurationSec(sec);
+        setVideoError(
+          `Video length is ${sec}s. Minimum ${MIN_VIDEO_SECONDS} seconds video clip is required to play.`
+        );
+      } else {
+        setVideoSrc(cleanUrl);
+        setVideoTitle(videoTitle.trim() || 'Course Video Clip');
+        setVideoDurationSec(sec);
+        resetVideoTracker();
+      }
+    };
+
+    probe.onerror = () => {
+      setVideoSrc('');
+      setVideoError(
+        'Unable to load video clip. Please check the URL or upload MP4/WebM.'
+      );
+    };
+  };
+
+  const handleVideoTimeUpdate = () => {
+    const player = videoPlayerRef.current;
+    if (!player) return;
+
+    const current = Math.floor(player.currentTime || 0);
+    setWatchedSeconds((prev) => {
+      const nextMax = Math.max(prev, current);
+      if (nextMax >= MIN_VIDEO_SECONDS) {
+        setIsMin30Completed(true);
+      }
+      return nextMax;
+    });
+  };
+
+  const handleVideoPlayAttempt = (e) => {
+    if (videoDurationSec > 0 && videoDurationSec < MIN_VIDEO_SECONDS) {
+      e.preventDefault();
+      e.currentTarget.pause();
+      setVideoError(
+        `This clip is ${videoDurationSec}s. Only clips of at least ${MIN_VIDEO_SECONDS} seconds can play.`
+      );
+    }
   };
 
   const handleAddGroupBenefit = (e) => {
@@ -690,13 +493,19 @@ export default function CoursesOfferedPage({
     setCourseName(item.courseName || '');
     setDuration(item.duration || '');
     setSeats(String(item.seats ?? ''));
-    setCourseDescription(item.courseDescription || DEFAULT_COURSE_DESCRIPTION);
+    setCourseDescription(item.courseDescription || '');
     setBenefitGroupName(item.courseName || '');
     setGroupDetailsText(item.groupDetails || '');
     setGroupBenefitsText(item.courseBenefits || '');
     setEligibilityCriteria(item.eligibilityCriteria || '');
     setTotalCourseFee(item.totalCourseFee || '');
     setFeeFrequency(item.feeFrequency || 'Per Year');
+    if (item.videoClip) {
+      setVideoTitle(item.videoClip.title || '');
+      setVideoSrc(item.videoClip.url || '');
+      setVideoDurationSec(item.videoClip.durationSec || 0);
+      resetVideoTracker();
+    }
     setActiveSubTab('description');
     addNewCourseBoxRef.current?.scrollIntoView({
       behavior: 'smooth',
@@ -726,6 +535,11 @@ export default function CoursesOfferedPage({
     return `${formatted} / ${freqLabel}`;
   };
 
+  const progressPct = Math.min(
+    100,
+    Math.round((watchedSeconds / MIN_VIDEO_SECONDS) * 100)
+  );
+
   return (
     <div className="co-container">
       {/* Section Header */}
@@ -739,7 +553,7 @@ export default function CoursesOfferedPage({
         </div>
       </div>
 
-      {/* Add New Course Box */}
+      {/* Add New Course Box (div instead of nested form so parent form never triggers dashboard) */}
       <div ref={addNewCourseBoxRef} className="co-add-card">
         <div className="co-add-card-head-row">
           <div className="co-add-card-head">
@@ -763,22 +577,15 @@ export default function CoursesOfferedPage({
             <select
               ref={degreeInputRef}
               value={degree}
-              onChange={(e) => handleDegreeChange(e.target.value)}
+              onChange={(e) => setDegree(e.target.value)}
               className="co-select"
             >
               <option value="">Select Degree</option>
               <option value="B.E">B.E</option>
               <option value="B.Tech">B.Tech</option>
-              <option value="M.E">M.E</option>
-              <option value="M.Tech">M.Tech</option>
               <option value="MBA">MBA</option>
               <option value="MCA">MCA</option>
               <option value="B.Sc">B.Sc</option>
-              <option value="M.Sc">M.Sc</option>
-              <option value="BCA">BCA</option>
-              <option value="BBA">BBA</option>
-              <option value="B.Com">B.Com</option>
-              <option value="B.A">B.A</option>
             </select>
           </div>
 
@@ -875,6 +682,15 @@ export default function CoursesOfferedPage({
             <span>💰</span>
             <span>Fees Structure</span>
           </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveSubTab('video')}
+            className={`co-subtab-btn ${activeSubTab === 'video' ? 'active' : ''}`}
+          >
+            <span>🎬</span>
+            <span>Video Clip</span>
+          </button>
         </div>
 
         {/* 1. COURSE DESCRIPTION */}
@@ -890,23 +706,16 @@ export default function CoursesOfferedPage({
               </div>
             </div>
 
-            <div className="co-field" onClick={handleClickDescriptionBox}>
+            <div className="co-field">
               <label className="co-label">
                 Course Description <span className="co-req">*</span>
               </label>
               <textarea
-                ref={descriptionInputRef}
                 rows={3}
                 value={courseDescription}
-                onClick={handleClickDescriptionBox}
-                onFocus={() => setIsEditingDescription(true)}
-                onBlur={() => setIsEditingDescription(false)}
-                onChange={(e) => {
-                  setIsEditingDescription(true);
-                  setCourseDescription(e.target.value);
-                }}
+                onChange={(e) => setCourseDescription(e.target.value)}
                 placeholder="Enter course overview, lab facilities, and curriculum details..."
-                className={`co-textarea ${isEditingDescription ? 'editing' : ''}`}
+                className="co-textarea"
               />
             </div>
 
@@ -1040,28 +849,10 @@ export default function CoursesOfferedPage({
                   Overall College — Group Wise Placed Students
                 </h4>
                 <p className="co-subpanel-sub">
-                  Previous placement records and placed student counts for the selected department.
+                  Add which groups got placed in the college and how many students were placed.
                 </p>
               </div>
             </div>
-
-            {selectedDeptPlacementSummary && (
-              <div className="co-benefit-card" style={{ marginBottom: '12px' }}>
-                <div className="co-benefit-card-top">
-                  <strong className="co-benefit-group-title">
-                    {selectedDeptPlacementSummary.groupName}
-                  </strong>
-                  <span className="co-placed-badge">
-                    {selectedDeptPlacementSummary.placedCount} /{' '}
-                    {selectedDeptPlacementSummary.totalBatch} Placed
-                  </span>
-                </div>
-                <p className="co-benefit-details-txt">
-                  <strong>Previous Placement Record:</strong>{' '}
-                  {selectedDeptPlacementSummary.placementNote}
-                </p>
-              </div>
-            )}
 
             <div className="co-placement-form-grid">
               <div className="co-field">
@@ -1290,6 +1081,148 @@ export default function CoursesOfferedPage({
             </div>
           </div>
         )}
+
+        {/* 6. VIDEO CLIP BOX (Minimum 30 Seconds Playback Rule) */}
+        {activeSubTab === 'video' && (
+          <div className="co-subpanel">
+            <div className="co-subpanel-head">
+              <span className="co-subpanel-icon">🎬</span>
+              <div>
+                <h4 className="co-subpanel-title">Course Video Clip (Min 30s)</h4>
+                <p className="co-subpanel-sub">
+                  Upload or link a video clip. Clip must be at least 30 seconds to play.
+                </p>
+              </div>
+            </div>
+
+            <div className="co-video-form-grid">
+              <div className="co-field">
+                <label className="co-label">Video Clip Title</label>
+                <input
+                  type="text"
+                  value={videoTitle}
+                  onChange={(e) => setVideoTitle(e.target.value)}
+                  placeholder="e.g. Lab Tour & Student Experience"
+                  className="co-input"
+                />
+              </div>
+
+              <div className="co-field">
+                <label className="co-label">Video Clip URL (MP4 / WebM)</label>
+                <div className="co-video-url-row">
+                  <input
+                    type="text"
+                    value={videoUrlInput}
+                    onChange={(e) => setVideoUrlInput(e.target.value)}
+                    placeholder="https://example.com/course-clip.mp4"
+                    className="co-input"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleLoadVideoUrl}
+                    className="co-video-load-btn"
+                  >
+                    Load Clip
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <div className="co-video-upload-box">
+              <p className="co-video-upload-title">
+                Upload Video File (MP4, WebM, MOV • Minimum 30 seconds required)
+              </p>
+              <button
+                type="button"
+                onClick={() => videoFileRef.current?.click()}
+                className="co-video-browse-btn"
+              >
+                ↑ Choose Video Clip
+              </button>
+              <input
+                ref={videoFileRef}
+                type="file"
+                accept="video/mp4,video/webm,video/quicktime"
+                onChange={handleVideoFileSelect}
+                hidden
+              />
+            </div>
+
+            {videoError && (
+              <div className="co-video-error-box">
+                <span>⚠️</span>
+                <span>{videoError}</span>
+              </div>
+            )}
+
+            {videoSrc && videoDurationSec >= MIN_VIDEO_SECONDS && (
+              <div className="co-video-player-card">
+                <div className="co-video-player-top">
+                  <strong>{videoTitle || 'Course Video Clip'}</strong>
+                  <span className="co-video-dur-badge">
+                    Duration: {videoDurationSec}s (Min {MIN_VIDEO_SECONDS}s)
+                  </span>
+                </div>
+
+                <video
+                  ref={videoPlayerRef}
+                  src={videoSrc}
+                  controls
+                  onPlay={handleVideoPlayAttempt}
+                  onTimeUpdate={handleVideoTimeUpdate}
+                  className="co-video-element"
+                />
+
+                <div className="co-video-tracker-bar">
+                  <div className="co-video-tracker-labels">
+                    <span>
+                      Minimum 30s Play Progress:{' '}
+                      <strong>
+                        {Math.min(watchedSeconds, MIN_VIDEO_SECONDS)}s /{' '}
+                        {MIN_VIDEO_SECONDS}s
+                      </strong>
+                    </span>
+                    <span
+                      className={`co-min30-status ${
+                        isMin30Completed ? 'done' : 'pending'
+                      }`}
+                    >
+                      {isMin30Completed
+                        ? '✓ 30s Minimum Played'
+                        : `Play ${Math.max(
+                            0,
+                            MIN_VIDEO_SECONDS - watchedSeconds
+                          )}s more for 30s mark`}
+                    </span>
+                  </div>
+                  <div className="co-progress-track">
+                    <div
+                      className="co-progress-fill"
+                      style={{ width: `${progressPct}%` }}
+                    />
+                  </div>
+                </div>
+              </div>
+            )}
+
+            <div className="co-subpanel-actions">
+              <button
+                type="button"
+                onClick={handleClearForm}
+                className="co-clear-btn"
+              >
+                Clear
+              </button>
+              <button
+                type="button"
+                onClick={handleAddCourseClick}
+                className="co-submit-course-btn"
+              >
+                <span>{editingId !== null ? '✓ Update Course' : '+ Add Course'}</span>
+              </button>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Added Courses Table Card */}
@@ -1477,6 +1410,12 @@ export default function CoursesOfferedPage({
                 <strong>Course Description:</strong>{' '}
                 {viewingCourse.courseDescription || 'Core academic curriculum.'}
               </p>
+              {viewingCourse.videoClip && (
+                <p className="co-modal-line">
+                  <strong>Video Clip:</strong> {viewingCourse.videoClip.title} (
+                  {viewingCourse.videoClip.durationSec}s)
+                </p>
+              )}
             </div>
 
             <div className="co-modal-footer">

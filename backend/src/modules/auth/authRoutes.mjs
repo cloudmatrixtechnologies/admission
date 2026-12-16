@@ -11,6 +11,10 @@ import { resetPasswordController } from "./resetPasswordController.mjs";
 import { registerController } from "./registrationController.mjs";
 import { loginController } from "./loginController.mjs";
 import { superAdminLoginController } from "./superAdminLoginController.mjs";
+import { managerAdminLoginController } from "./adminLoginController.mjs";
+import { telecallerLoginController } from "./adminLoginController.mjs";
+import { collegeAdminLoginController } from "./adminLoginController.mjs";
+import { consultationAdminLoginController } from "./adminLoginController.mjs";
 import { refreshController } from "./refreshController.mjs";
 import { requireAuth } from "./authMiddleware.mjs";
 import { changePasswordController } from "./changePasswordController.mjs";
@@ -174,6 +178,33 @@ router.post(
   "/superAdmin/login",
   superAdminLoginLimiter,
   superAdminLoginController
+);
+// Manager Admin Login
+router.post(
+    "/managerAdmin/login",
+    loginLimiter,
+    managerAdminLoginController
+);
+
+// Telecaller Login
+router.post(
+    "/telecaller/login",
+    loginLimiter,
+    telecallerLoginController
+);
+
+// College Admin Login
+router.post(
+    "/collegeAdmin/login",
+    loginLimiter,
+    collegeAdminLoginController
+);
+
+// Consultation Admin Login
+router.post(
+    "/consultationAdmin/login",
+    loginLimiter,
+    consultationAdminLoginController
 );
 
 // Session refresh

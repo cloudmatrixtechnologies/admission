@@ -11,91 +11,18 @@ import {
   sendSessionActivity,
   logoutSession,
   setSessionExpiredHandler,
-  hasSessionMarker,
-  markSessionActive,
 } from "../services/authService";
 
-const WARNING_AFTER_MS = 13 * 60 * 1000; // ~13 minutes of inactivity (Students)
-const LOGOUT_AFTER_MS = 15 * 60 * 1000; // 15 minutes of inactivity (Students)
+const WARNING_AFTER_MS = 13 * 60 * 1000; // 13 minutes: show warning modal
+const AUTO_LOGOUT_AFTER_MS = 15 * 60 * 1000; // 15 minutes: auto-logout if still inactive
 const ACTIVITY_THROTTLE_MS = 30 * 1000; // Avoid spamming /api/auth/activity
 const ACTIVITY_SYNC_KEY = "admizan_last_activity_at";
-const DUMMY_USER_KEY = "admizan_dummy_user";
-
-const ADMIN_ROLES = [
-  "superAdmin",
-  "managerAdmin",
-  "telecaller",
-  "collegeAdmin",
-  "consultationAdmin",
-];
-
-function isAdminRole(role) {
-  if (!role || typeof role !== "string") return false;
-  const normalized = role.replace(/[\s_-]+/g, "").toLowerCase();
-  return ADMIN_ROLES.some(
-    (r) => r.replace(/[\s_-]+/g, "").toLowerCase() === normalized
-  );
-}
-
-// Calculate the next 3:00 AM IST logout timestamp for Admin portals
-function getNextThreeAmIst(now = new Date()) {
-  const istOffsetMs = 5.5 * 60 * 60 * 1000;
-  const istTime = new Date(now.getTime() + istOffsetMs);
-
-  istTime.setUTCHours(3, 0, 0, 0);
-
-  if (istTime.getTime() <= now.getTime() + istOffsetMs) {
-    istTime.setUTCDate(istTime.getUTCDate() + 1);
-  }
-
-  return istTime.getTime() - istOffsetMs;
-}
-
-
-
-
-const STUDENT_STORAGE_KEYS = [
-
-  "admizan_student_profile",
-  "admizan_student_session",
-  "admizan_student_applications",
-  "admizan_admin_session",
-  DUMMY_USER_KEY,
-  "auth_token",
-  "token",
-  "user_role",
-  "studentIdDisplay",
-  "admizan_user",
-  ACTIVITY_SYNC_KEY,
-];
-
-function getStoredDummyUser() {
-  try {
-    const raw = localStorage.getItem(DUMMY_USER_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw);
-    return parsed && parsed.isDummy ? parsed : null;
-  } catch {
-    return null;
-  }
-}
-
-function clearAllSessionData() {
-  try {
-    SESSION_STORAGE_KEYS.forEach((key) => localStorage.removeItem(key));
-    sessionStorage.removeItem("pendingWishlistCollege");
-    window.dispatchEvent(new Event("admizan-session-updated"));
-    window.dispatchEvent(new Event("admizan-applications-updated"));
-  } catch {
-    // Ignore storage errors
-  }
-}
 
 const AuthContext = createContext(null);
 
 export function AuthProvider({ children }) {
-  const [user, setUserState] = useState(() => getStoredDummyUser());
-  const [loadingAuth, setLoadingAuth] = useState(() => !getStoredDummyUser());
+  const [user, setUser] = useState(null);
+  const [loadingAuth, setLoadingAuth] = useState(true);
   const [showSessionWarning, setShowSessionWarning] = useState(false);
   const [isContinuingSession, setIsContinuingSession] = useState(false);
   const [sessionExpiredMessage, setSessionExpiredMessage] = useState("");
@@ -103,49 +30,26 @@ export function AuthProvider({ children }) {
   const lastActivityRef = useRef(Date.now());
   const lastServerSyncRef = useRef(0);
 
-  const setUser = useCallback((nextUser) => {
-    setUserState((prev) => {
-      const resolved = typeof nextUser === "function" ? nextUser(prev) : nextUser;
-      try {
-        if (resolved?.isDummy) {
-          localStorage.setItem(DUMMY_USER_KEY, JSON.stringify(resolved));
-        } else {
-          localStorage.removeItem(DUMMY_USER_KEY);
-        }
-      } catch {
-        // Ignore storage errors
-      }
-      return resolved;
-    });
-  }, []);
-
   const isAuthenticated = Boolean(user);
 
-  const clearSessionState = useCallback(
-    (expiredMsg = "") => {
-      markSessionActive(false);
-      setUser(null);
-      setShowSessionWarning(false);
-      if (expiredMsg) {
-        setSessionExpiredMessage(expiredMsg);
-      }
-    },
-    [setUser]
-  );
+  const clearSessionState = useCallback((expiredMsg = "") => {
+    setUser(null);
+    setShowSessionWarning(false);
+    if (expiredMsg) {
+      setSessionExpiredMessage(expiredMsg);
+    }
+  }, []);
 
   const handleLogout = useCallback(async () => {
     try {
-      if (!user?.isDummy) {
-        await logoutSession();
-      }
+      await logoutSession();
     } catch {
-      // Clear local auth state even if backend request fails
+      // Clear local auth state even if network request fails
     } finally {
-      clearAllSessionData();
       setSessionExpiredMessage("");
       clearSessionState("");
     }
-  }, [user, clearSessionState]);
+  }, [clearSessionState]);
 
   useEffect(() => {
     setSessionExpiredHandler(() => {
@@ -153,37 +57,18 @@ export function AuthProvider({ children }) {
     });
   }, [clearSessionState]);
 
-  // Hydrate authenticated user from HttpOnly cookie session (or dummy session) on startup
+  // Hydrate authenticated user from HttpOnly cookie session on startup
   useEffect(() => {
     let active = true;
-
-    const dummyUser = getStoredDummyUser();
-    if (dummyUser) {
-      setUserState(dummyUser);
-      setLoadingAuth(false);
-      return;
-    }
-
     (async () => {
-      if (!hasSessionMarker()) {
-        if (active) {
-          setUser(null);
-          setLoadingAuth(false);
-        }
-        return;
-      }
-
       try {
         const res = await fetchCurrentUser();
         if (active) {
-          const resolvedUser =
-            res?.data?.user || res?.user || res?.data || null;
-          lastActivityRef.current = Date.now();
-          setUser(resolvedUser);
+          const resolvedUser = res?.data?.user || res?.user || res?.data || null;
+          setUser(resolvedUser && resolvedUser.id ? resolvedUser : resolvedUser);
         }
       } catch {
         if (active) {
-          markSessionActive(false);
           setUser(null);
         }
       } finally {
@@ -196,11 +81,11 @@ export function AuthProvider({ children }) {
     return () => {
       active = false;
     };
-  }, [setUser]);
+  }, []);
 
   const syncServerActivity = useCallback(
     async ({ force = false } = {}) => {
-      if (!isAuthenticated || user?.isDummy) return;
+      if (!isAuthenticated) return;
       const now = Date.now();
       if (!force && now - lastServerSyncRef.current < ACTIVITY_THROTTLE_MS) {
         return;
@@ -210,15 +95,12 @@ export function AuthProvider({ children }) {
       try {
         await sendSessionActivity();
       } catch (err) {
-
-        // Only expire session on explicit 401; ignore temporary network/backend disconnects
-
-        if (err?.status === 401) {
+        if (err?.status !== 401) {
           clearSessionState("Your session has expired. Please log in again.");
         }
       }
     },
-    [isAuthenticated, user, clearSessionState]
+    [isAuthenticated, clearSessionState]
   );
 
   const recordMeaningfulActivity = useCallback(
@@ -252,20 +134,14 @@ export function AuthProvider({ children }) {
       } catch {
         // Ignore storage errors
       }
-      if (!user?.isDummy) {
-        await sendSessionActivity();
-      }
+      await sendSessionActivity();
       setShowSessionWarning(false);
-    } catch (err) {
-      if (err?.status === 401) {
-        clearSessionState("Your session has expired. Please log in again.");
-      } else {
-        setShowSessionWarning(false);
-      }
+    } catch {
+      clearSessionState("Your session has expired. Please log in again.");
     } finally {
       setIsContinuingSession(false);
     }
-  }, [user, clearSessionState]);
+  }, [clearSessionState]);
 
   // Sync activity across multiple open browser tabs
   useEffect(() => {
@@ -288,55 +164,33 @@ export function AuthProvider({ children }) {
     return () => window.removeEventListener("storage", onStorage);
   }, [isAuthenticated]);
 
-  // 1. Students: 13-minute inactivity warning + 15-minute automatic logout
+  // Trigger 13-minute warning and 15-minute automatic logout
   useEffect(() => {
-    if (!isAuthenticated || !user || isAdminRole(user.role)) {
-      return;
-    }
+    if (!isAuthenticated) return;
 
-    const timer = setInterval(async () => {
-      const inactiveMs = Date.now() - lastActivityRef.current;
+    const timer = setInterval(() => {
+      const idleMs = Date.now() - lastActivityRef.current;
 
-      if (inactiveMs >= LOGOUT_AFTER_MS) {
-        clearInterval(timer);
-        await handleLogout();
-        setSessionExpiredMessage(
-          "Your session expired due to 15 minutes of inactivity. Please log in again."
-        );
+      if (idleMs >= AUTO_LOGOUT_AFTER_MS) {
+        try {
+          localStorage.removeItem('user_role');
+          localStorage.removeItem('studentIdDisplay');
+          localStorage.removeItem('admizan_student_session');
+        } catch {
+          // Ignore storage errors
+        }
+        logoutSession().catch(() => {});
+        clearSessionState('Your session has expired. Please log in again.');
         return;
       }
 
-      if (inactiveMs >= WARNING_AFTER_MS) {
+      if (idleMs >= WARNING_AFTER_MS) {
         setShowSessionWarning(true);
       }
-    }, 10 * 1000);
+    }, 5 * 1000);
 
     return () => clearInterval(timer);
-  }, [isAuthenticated, user, handleLogout]);
-
-  // 2. Admin Portals: Automatic daily logout at 3:00 AM IST
-  useEffect(() => {
-    if (!isAuthenticated || !user || !isAdminRole(user.role)) {
-      return;
-    }
-
-    const logoutTime = getNextThreeAmIst();
-    const remainingTime = Math.max(0, logoutTime - Date.now());
-
-    const timer = setTimeout(async () => {
-      await handleLogout();
-
-      setSessionExpiredMessage(
-        "Daily session expired at 3:00 AM IST. Please log in again."
-      );
-
-      window.location.replace("/login");
-
-    }, remainingTime);
-
-    return () => clearTimeout(timer);
-  }, [isAuthenticated, user, handleLogout]);
-
+  }, [isAuthenticated, clearSessionState]);
   return (
     <AuthContext.Provider
       value={{

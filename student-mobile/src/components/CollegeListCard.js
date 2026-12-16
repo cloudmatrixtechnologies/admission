@@ -1,8 +1,8 @@
 import React, { useState } from 'react';
 import { View, Text, Image, TouchableOpacity, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { useNavigation } from '@react-navigation/native';
 import { useMobileWishlist } from '../context/MobileWishlistContext';
+
 
 function getBadgeStyle(badge) {
   if (!badge) return null;
@@ -16,35 +16,18 @@ export default function CollegeListCard({
   college = {},
   onPressDetails,
   onPressCourses,
-  onRequireAuth,
   showFeeMeta = false,
 }) {
-  const navigation = useNavigation();
-  const { isWishlisted, handleHeartPress } = useMobileWishlist();
+  const { isWishlisted, toggleWishlistItem } = useMobileWishlist();
   const [imgFailed, setImgFailed] = useState(false);
 
-  const saved = isWishlisted(college.collegeId, 'college');
+  const saved = isWishlisted(college.collegeId);
   const badgeInfo = getBadgeStyle(college.featuredBadge);
   const hasLiveImage = Boolean(college.thumbnailImage) && !imgFailed;
 
-  const onHeartClick = async () => {
-    const pendingPayload = { itemType: 'college', item: college };
-    const res = await handleHeartPress(college, 'college');
-    if (res?.requiresAuth) {
-      if (typeof onRequireAuth === 'function') {
-        onRequireAuth(pendingPayload);
-      } else {
-        navigation.navigate('Login', {
-          pendingWishlist: pendingPayload,
-          redirectTo: 'Register',
-        });
-      }
-    }
-  };
-
   return (
     <View style={styles.card}>
-      {/* Left Campus Image Slot */}
+      {/* Left Campus Image Slot (Empty Slot in Dummy Mode -> Live Photo when Backend Connects) */}
       <View style={styles.imageWrap}>
         {hasLiveImage ? (
           <Image
@@ -70,7 +53,7 @@ export default function CollegeListCard({
         <TouchableOpacity
           style={styles.heartBtn}
           activeOpacity={0.8}
-          onPress={onHeartClick}
+          onPress={() => toggleWishlistItem(college)}
         >
           <Ionicons
             name={saved ? 'heart' : 'heart-outline'}
@@ -213,8 +196,6 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(255,255,255,0.94)',
     alignItems: 'center',
     justifyContent: 'center',
-    zIndex: 10,
-    elevation: 4,
   },
   body: {
     flex: 1,

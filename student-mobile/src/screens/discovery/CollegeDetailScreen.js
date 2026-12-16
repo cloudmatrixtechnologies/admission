@@ -13,21 +13,10 @@ import { useMobileWishlist } from '../../context/MobileWishlistContext';
 
 export default function CollegeDetailScreen({ route, navigation }) {
   const college = route?.params?.college;
-  const { isWishlisted, handleHeartPress } = useMobileWishlist();
+  const { isWishlisted, toggleWishlistItem } = useMobileWishlist();
 
   if (!college) return null;
-  const saved = isWishlisted(college.collegeId, 'college');
-
-  const onDetailHeartPress = async () => {
-    const pendingPayload = { itemType: 'college', item: college };
-    const res = await handleHeartPress(college, 'college');
-    if (res?.requiresAuth) {
-      navigation.navigate('Login', {
-        pendingWishlist: pendingPayload,
-        redirectTo: 'Register',
-      });
-    }
-  };
+  const saved = isWishlisted(college.collegeId);
 
   return (
     <SafeAreaView style={styles.safeArea}>
@@ -44,7 +33,7 @@ export default function CollegeDetailScreen({ route, navigation }) {
         </Text>
         <TouchableOpacity
           style={styles.backBtn}
-          onPress={onDetailHeartPress}
+          onPress={() => toggleWishlistItem(college)}
         >
           <Ionicons
             name={saved ? 'heart' : 'heart-outline'}
@@ -192,4 +181,3 @@ const styles = StyleSheet.create({
   },
   ctaBtnText: { color: '#FFFFFF', fontSize: 15, fontWeight: '800' },
 });
-
