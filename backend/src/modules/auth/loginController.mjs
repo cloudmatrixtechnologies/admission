@@ -25,6 +25,12 @@ const JWT_EXPIRES_IN = "10m";
 const ACCESS_COOKIE_MAX_AGE = 10 * 60 * 1000;
 const ABSOLUTE_SESSION_MAX_AGE = 8 * 60 * 60 * 1000;
 
+const LOGIN_COOLDOWNS = {
+  fiveAttempts: 30 * 1000,
+  tenAttempts: 2 * 60 * 1000,
+  fifteenAttempts: 10 * 60 * 1000,
+};
+
 function getAccessCookieOptions() {
   const isProduction = process.env.NODE_ENV === "production";
 
@@ -47,6 +53,103 @@ function getRefreshCookieOptions(maxAge) {
     path: "/api/auth/refresh",
     maxAge,
   };
+}
+
+function invalidCredentialsResponse(res) {
+  return res.status(401).json({
+    success: false,
+    message: "Invalid mobile number or password.",
+  });
+}
+
+
+async function recordFailedLogin(userId) {
+  const now = new Date();
+
+  const nextAttemptCount = {
+    $add: [
+      { $ifNull: ["$failedLoginAttempts", 0] },
+      1,
+    ],
+  };
+
+  const nextLockExpiration = {
+    $let: {
+      vars: {
+        nextAttempts: nextAttemptCount,
+      },
+      in: {
+        $switch: {
+          branches: [
+            {
+              case: { $eq: ["$$nextAttempts", 5] },
+              then: new Date(
+                now.getTime() + LOGIN_COOLDOWNS.fiveAttempts
+              ),
+            },
+            {
+              case: { $eq: ["$$nextAttempts", 10] },
+              then: new Date(
+                now.getTime() + LOGIN_COOLDOWNS.tenAttempts
+              ),
+            },
+            {
+              case: { $gte: ["$$nextAttempts", 15] },
+              then: new Date(
+                now.getTime() + LOGIN_COOLDOWNS.fifteenAttempts
+              ),
+            },
+          ],
+          default: null,
+        },
+      },
+    },
+  };
+
+  return User.findOneAndUpdate(
+    {
+      _id: userId,
+      $or: [
+        { loginLockedUntil: null },
+        { loginLockedUntil: { $exists: false } },
+        { loginLockedUntil: { $lte: now } },
+      ],
+    },
+    [
+      {
+        $set: {
+          failedLoginAttempts: nextAttemptCount,
+          loginLockedUntil: nextLockExpiration,
+        },
+      },
+    ],
+    {
+      new: true,
+      updatePipeline: true,
+    }
+  );
+}
+
+
+async function resetFailedLoginAttempts(userId) {
+  const now = new Date();
+
+  return User.updateOne(
+    {
+      _id: userId,
+      $or: [
+        { loginLockedUntil: null },
+        { loginLockedUntil: { $exists: false } },
+        { loginLockedUntil: { $lte: now } },
+      ],
+    },
+    {
+      $set: {
+        failedLoginAttempts: 0,
+        loginLockedUntil: null,
+      },
+    }
+  );
 }
 
 export async function loginController(req, res) {
@@ -91,32 +194,40 @@ export async function loginController(req, res) {
       });
     }
 
-    // 4. Find the user.
+    // 4. Find the user and load internal login-security fields.
     const user = await User.findOne({
       mobileNumber: normalizedMobile,
-    }).select("+passwordHash");
+    }).select(
+      "+passwordHash +failedLoginAttempts +loginLockedUntil"
+    );
 
     if (!user) {
-      return res.status(401).json({
-        success: false,
-        message: "Invalid mobile number or password.",
-      });
+      return invalidCredentialsResponse(res);
     }
 
-    // 5. Verify the password.
+    // 5. Check whether the temporary login cooldown is active.
+    const now = new Date();
+
+    if (
+      user.loginLockedUntil &&
+      user.loginLockedUntil.getTime() > now.getTime()
+    ) {
+      return invalidCredentialsResponse(res);
+    }
+
+    // 6. Verify the password.
     const passwordMatches = await bcrypt.compare(
       password,
       user.passwordHash
     );
 
     if (!passwordMatches) {
-      return res.status(401).json({
-        success: false,
-        message: "Invalid mobile number or password.",
-      });
+      await recordFailedLogin(user._id);
+
+      return invalidCredentialsResponse(res);
     }
 
-    // 6. Check the account status.
+    // 7. Check the account status.
     if (user.status !== "active") {
       return res.status(403).json({
         success: false,
@@ -131,21 +242,32 @@ export async function loginController(req, res) {
       });
     }
 
-    // 7. Generate a new refresh token.
+    // 8. Atomically reset failed attempts.
+    // If another request has activated a cooldown,
+    // this update will not match and login will be rejected.
+    const resetResult = await resetFailedLoginAttempts(user._id);
+
+    if (resetResult.matchedCount !== 1) {
+      return invalidCredentialsResponse(res);
+    }
+
+    // 9. Generate a new refresh token.
     // The raw token will only be sent in the HttpOnly cookie.
     const refreshToken = generateRefreshToken();
 
-    // 8. Store only the SHA-256 hash in MongoDB.
+    // 10. Store only the SHA-256 hash in MongoDB.
     const refreshTokenHash = hashRefreshToken(refreshToken);
-const session = await createSession(
-  user._id,
-  refreshTokenHash,
-  user.role
-);
-    
+
+    // 11. Create a separate server-side session for this login/device.
+    const session = await createSession(
+      user._id,
+      refreshTokenHash,
+      user.role
+    );
+
     createdSessionId = session._id;
 
-    // 10. Create an access JWT linked to this session.
+    // 12. Create an access JWT linked to this session.
     const accessToken = jwt.sign(
       {
         sub: user._id.toString(),
@@ -161,13 +283,13 @@ const session = await createSession(
       }
     );
 
-    // 11. Calculate the remaining absolute session lifetime.
+    // 13. Calculate the remaining absolute session lifetime.
     const refreshCookieMaxAge = Math.min(
       ABSOLUTE_SESSION_MAX_AGE,
       new Date(session.absoluteExpiresAt).getTime() - Date.now()
     );
 
-    // 12. Set the access and refresh cookies.
+    // 14. Set the access and refresh cookies.
     res.cookie(
       "token",
       accessToken,
@@ -180,7 +302,7 @@ const session = await createSession(
       getRefreshCookieOptions(refreshCookieMaxAge)
     );
 
-    // 13. Return the normal login response.
+    // 15. Return the normal login response.
     return res.status(200).json({
       success: true,
       message: "Login successful.",

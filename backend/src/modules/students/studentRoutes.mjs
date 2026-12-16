@@ -2,16 +2,20 @@
 import { Router } from "express";
 
 import {
-    addEducationController,
-    updateEducationController,
-    deleteEducationController,
+  addEducationController,
+  updateEducationController,
+  deleteEducationController,
 } from "./educationController.mjs";
 
 import { requireAuth } from "../auth/authMiddleware.mjs";
 import { allowRoles } from "../auth/roleMiddleware.mjs";
 
-import { requireStudentProfileAccess } from "./studentAccessMiddleware.mjs";
-import { requireStudentProfileAccess } from "./studentAccessMiddleware.mjs";
+import {
+  requireStudentProfileAccess,
+  requireStudentProfileViewAccess,
+  requireCollegeStudentProfileAccess,
+} from "./studentAccessMiddleware.mjs";
+
 import { addStudentController } from "./addStudentController.mjs";
 
 import { receiveAndValidateStudentPhoto } from "./studentPhotoValidation.mjs";
@@ -23,26 +27,28 @@ import { updateStudentController } from "./updateStudentController.mjs";
 import familyRoutes from "../family/familyRoutes.mjs";
 
 import {
-    uploadStudentDocumentController,
-    getStudentDocumentsController,
-    viewStudentDocumentController,
-    downloadStudentDocumentController,
+  uploadStudentDocumentController,
+  getStudentDocumentsController,
+  viewStudentDocumentController,
+  downloadStudentDocumentController,
 } from "../studentDocuments/studentDocumentController.mjs";
 
 import {
-    requireStudentDocumentAccess,
+  requireStudentDocumentAccess,
+  requireStudentDocumentOwner,
 } from "../studentDocuments/studentDocumentAccessMiddleware.mjs";
 
 import {
-    receiveStudentDocument,
+  receiveStudentDocument,
 } from "../studentDocuments/studentDocumentUpload.mjs";
 
 import {
-    validateStudentDocument,
-    handleStudentDocumentUploadError,
+  validateStudentDocument,
+  handleStudentDocumentUploadError,
 } from "../studentDocuments/studentDocumentValidation.mjs";
 
 import Student from "./studentModel.mjs";
+import User from "../users/userModel.mjs";
 
 const router = Router();
 
@@ -54,207 +60,242 @@ router.use("/:studentId/family", familyRoutes);
 
 // Add a new student profile.
 router.post(
-    "/",
-    requireAuth,
-    allowRoles("parent"),
-    addStudentController
+  "/",
+  requireAuth,
+  allowRoles("parent"),
+  addStudentController
 );
 
 // Upload or replace a student photo.
 router.put(
-    "/:studentId/photo",
-    requireAuth,
-    requireStudentProfileAccess,
-    receiveAndValidateStudentPhoto,
-    uploadStudentPhotoController
+  "/:studentId/photo",
+  requireAuth,
+  requireStudentProfileAccess,
+  receiveAndValidateStudentPhoto,
+  uploadStudentPhotoController
 );
 
 // View a student photo securely.
 router.get(
-    "/:studentId/photo",
-    requireAuth,
-    requireStudentProfileAccess,
-    getStudentPhotoController
+  "/:studentId/photo",
+  requireAuth,
+  requireStudentProfileAccess,
+  getStudentPhotoController
 );
 
 // Upload a student document.
 router.post(
-    "/:studentId/documents",
-    requireAuth,
-    requireStudentProfileAccess,
-    receiveStudentDocument,
-    validateStudentDocument,
-    uploadStudentDocumentController,
-    handleStudentDocumentUploadError
+  "/:studentId/documents",
+  requireAuth,
+  requireStudentProfileAccess,
+  receiveStudentDocument,
+  validateStudentDocument,
+  uploadStudentDocumentController,
+  handleStudentDocumentUploadError
 );
 
 // List student documents.
-// Parent, student and authorized staff can access.
 router.get(
-    "/:studentId/documents",
-    requireAuth,
-    requireStudentDocumentAccess,
-    getStudentDocumentsController
+  "/:studentId/documents",
+  requireAuth,
+  requireStudentDocumentAccess,
+  getStudentDocumentsController
 );
 
 // View a student document.
-// Owners receive a temporary URL; authorized staff receive a backend stream.
 router.get(
-    "/:studentId/documents/:documentId/view",
-    requireAuth,
-    requireStudentDocumentAccess,
-    viewStudentDocumentController
+  "/:studentId/documents/:documentId/view",
+  requireAuth,
+  requireStudentDocumentAccess,
+  viewStudentDocumentController
 );
 
 // Download a student document.
 // Only the parent or student who owns the profile can download.
 router.get(
-    "/:studentId/documents/:documentId/download",
-    requireAuth,
-    requireStudentDocumentAccess,
-    downloadStudentDocumentController
+  "/:studentId/documents/:documentId/download",
+  requireAuth,
+  requireStudentDocumentAccess,
+  requireStudentDocumentOwner,
+  downloadStudentDocumentController
 );
 
-// Retrieve all student profiles belonging to the logged-in user.
+// Retrieve student profiles.
+// Parent and Student can view their own profiles.
+// Super Admin and Manager Admin can view all active profiles.
 router.get("/", requireAuth, async (req, res, next) => {
-    try {
-        const userId = req.user.id;
-        const role = req.user.role;
+  try {
+    const userId = req.user.id;
+    const role = req.user.role;
 
-        let ownershipFilter;
+    let ownershipFilter = {};
 
-        if (role === "parent") {
-            ownershipFilter = { parentUser: userId };
-        } else if (role === "student") {
-            ownershipFilter = { studentUser: userId };
-        } else {
-            return res.status(403).json({
-                success: false,
-                message: "You are not authorized to access student profiles.",
-            });
-        }
-
-        const students = await Student.find({
-            ...ownershipFilter,
-            status: "active",
-        })
-            .select(
-                "studentId fullName email dateOfBirth gender religion caste community motherTongue bloodGroup parentRelationship academic status createdAt"
-            )
-            .sort({ createdAt: -1 })
-            .lean();
-
-        return res.status(200).json({
-            success: true,
-            message: "Student profiles retrieved successfully.",
-            count: students.length,
-            students: students.map((student) => ({
-                id: student._id.toString(),
-                studentId: student.studentId,
-                parentRelationship: student.parentRelationship,
-                fullName: student.fullName,
-                email: student.email,
-                dateOfBirth: student.dateOfBirth,
-                gender: student.gender,
-                religion: student.religion,
-                caste: student.caste,
-                community: student.community,
-                motherTongue: student.motherTongue,
-                bloodGroup: student.bloodGroup,
-                academic: student.academic,
-                status: student.status,
-                createdAt: student.createdAt,
-            })),
-        });
-    } catch (error) {
-        return next(error);
+    if (role === "parent") {
+      ownershipFilter = { parentUser: userId };
+    } else if (role === "student") {
+      ownershipFilter = { studentUser: userId };
+    } else if (role === "superAdmin" || role === "managerAdmin") {
+      ownershipFilter = {};
+    } else {
+      return res.status(403).json({
+        success: false,
+        message: "You are not authorized to access student profiles.",
+      });
     }
+
+    const students = await Student.find({
+      ...ownershipFilter,
+      status: "active",
+    })
+      .select(
+        "studentId fullName email dateOfBirth gender religion caste community motherTongue bloodGroup parentRelationship academic educationHistory status createdAt"
+      )
+      .sort({ createdAt: -1 })
+      .lean();
+
+    return res.status(200).json({
+      success: true,
+      message: "Student profiles retrieved successfully.",
+      count: students.length,
+      students: students.map((student) => ({
+        id: student._id.toString(),
+        studentId: student.studentId,
+        parentRelationship: student.parentRelationship,
+        fullName: student.fullName,
+        email: student.email,
+        dateOfBirth: student.dateOfBirth,
+        gender: student.gender,
+        religion: student.religion,
+        caste: student.caste,
+        community: student.community,
+        motherTongue: student.motherTongue,
+        bloodGroup: student.bloodGroup,
+        academic: student.academic,
+        educationHistory: student.educationHistory,
+        status: student.status,
+        createdAt: student.createdAt,
+      })),
+    });
+  } catch (error) {
+    return next(error);
+  }
 });
-
-// Retrieve one student profile.
-router.get(
-    "/:studentId",
-    requireAuth,
-    requireStudentProfileAccess,
-    (req, res) => {
-        const student = req.studentProfile;
-
-        return res.status(200).json({
-            success: true,
-            message: "Student profile retrieved successfully.",
-            student: {
-                id: student._id.toString(),
-                studentId: student.studentId,
-                parentRelationship: student.parentRelationship,
-                fullName: student.fullName,
-                email: student.email,
-                dateOfBirth: student.dateOfBirth,
-                gender: student.gender,
-                religion: student.religion,
-                caste: student.caste,
-                community: student.community,
-                motherTongue: student.motherTongue,
-                bloodGroup: student.bloodGroup,
-                academic: student.academic,
-                status: student.status,
-            },
-        });
-    }
-);
 
 // Update an existing student profile.
 router.patch(
-    "/:studentId",
-    requireAuth,
-    requireStudentProfileAccess,
-    updateStudentController
+  "/:studentId",
+  requireAuth,
+  requireStudentProfileAccess,
+  updateStudentController
+);
+
+// Retrieve one student profile.
+// Access and visibility are controlled by requireStudentProfileViewAccess.
+router.get(
+  "/:studentId",
+  requireAuth,
+  requireStudentProfileViewAccess,
+  async (req, res, next) => {
+    try {
+      const student = req.studentProfile;
+      const visibility = req.studentProfileVisibility;
+
+      const response = {
+        id: student._id.toString(),
+        studentId: student.studentId,
+        parentRelationship: student.parentRelationship,
+        fullName: student.fullName,
+        dateOfBirth: student.dateOfBirth,
+        gender: student.gender,
+        religion: student.religion,
+        caste: student.caste,
+        community: student.community,
+        motherTongue: student.motherTongue,
+        bloodGroup: student.bloodGroup,
+        academic: student.academic,
+        educationHistory: student.educationHistory,
+        status: student.status,
+        createdAt: student.createdAt,
+      };
+
+      if (visibility === "owner" || visibility === "full") {
+        response.email = student.email;
+      }
+
+      if (visibility === "full") {
+        const [studentAccount, parentAccount] = await Promise.all([
+          User.findById(student.studentUser)
+            .select("fullName mobileNumber role mobileVerifiedAt status")
+            .lean(),
+
+          User.findById(student.parentUser)
+            .select("fullName mobileNumber role mobileVerifiedAt status")
+            .lean(),
+        ]);
+
+        response.studentMobile = studentAccount?.mobileNumber ?? null;
+        response.studentAccount = studentAccount ?? null;
+        response.parentAccount = parentAccount ?? null;
+      }
+
+      return res.status(200).json({
+        success: true,
+        message: "Student profile retrieved successfully.",
+        student: response,
+      });
+    } catch (error) {
+      return next(error);
+    }
+  }
+);
+
+// College Admin and authorized College Staff can view accepted student details.
+router.get(
+  "/:studentId/college-view",
+  requireAuth,
+  requireCollegeStudentProfileAccess,
+  (req, res) => {
+    const student = req.studentProfile;
+
+    return res.status(200).json({
+      success: true,
+      message: "Accepted student details retrieved successfully.",
+      student: {
+        id: student._id.toString(),
+        studentId: student.studentId,
+        fullName: student.fullName,
+        email: student.email,
+        dateOfBirth: student.dateOfBirth,
+        gender: student.gender,
+        academic: student.academic,
+        status: student.status,
+      },
+    });
+  }
 );
 
 // Add one education qualification.
 router.post(
-    "/:studentId/education",
-    requireAuth,
-    requireStudentProfileAccess,
-    addEducationController
+  "/:studentId/education",
+  requireAuth,
+  requireStudentProfileAccess,
+  addEducationController
 );
-// College Admin and authorized College Staff can view accepted student details.
-router.get(
-    "/:studentId/college-view",
-    requireAuth,
-    requireCollegeStudentProfileAccess,
-    (req, res) => {
-        const student = req.studentProfile;
 
-        return res.status(200).json({
-            success: true,
-            message: "Accepted student details retrieved successfully.",
-            student: {
-                id: student._id.toString(),
-                studentId: student.studentId,
-                fullName: student.fullName,
-                email: student.email,
-                dateOfBirth: student.dateOfBirth,
-                gender: student.gender,
-                academic: student.academic,
-                status: student.status,
-            },
-        });
-    }
-);
 // Update one education qualification.
 router.patch(
-    "/:studentId/education/:educationId",
-    requireAuth,
-    requireStudentProfileAccess,
-    updateEducationController
+  "/:studentId/education/:educationId",
+  requireAuth,
+  requireStudentProfileAccess,
+  updateEducationController
 );
 
 // Delete one education qualification.
 router.delete(
-    "/:studentId/education/:educationId",
-    requireAuth,
-    requireStudentProfileAccess,
-    deleteEducationController
+  "/:studentId/education/:educationId",
+  requireAuth,
+  requireStudentProfileAccess,
+  deleteEducationController
 );
 
 export default router;

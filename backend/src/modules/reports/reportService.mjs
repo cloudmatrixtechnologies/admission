@@ -1,203 +1,211 @@
+import Lead from "../leads/leadModel.mjs";
 
-export const getTelecallerPerformanceReport = async (
-  filters = {}
-) => {
+const buildMatchFilter = (filters = {}) => {
+  const match = {};
+
+  if (filters.assignedTelecaller) {
+    match.assignedTelecaller = filters.assignedTelecaller;
+  }
+
+  if (filters.assignedAdmin) {
+    match.assignedAdmin = filters.assignedAdmin;
+  }
+
+  if (filters.assignedAdminRole) {
+    match.assignedAdminRole = filters.assignedAdminRole;
+  }
+
+  if (filters.startDate || filters.endDate) {
+    match.createdAt = {};
+
+    if (filters.startDate) {
+      match.createdAt.$gte = new Date(filters.startDate);
+    }
+
+    if (filters.endDate) {
+      match.createdAt.$lte = new Date(filters.endDate);
+    }
+  }
+
+  return match;
+};
+
+export const getLeadSummaryReport = async (filters = {}) => {
+  return Lead.aggregate([
+    { $match: buildMatchFilter(filters) },
+    {
+      $group: {
+        _id: "$status",
+        total: { $sum: 1 },
+      },
+    },
+  ]);
+};
+
+export const getTelecallerPerformanceReport = async (filters = {}) => {
   const match = buildMatchFilter(filters);
 
   if (!filters.assignedTelecaller) {
     match.assignedTelecaller = { $ne: null };
   }
 
-  const [leadReports, callReports] = await Promise.all([
-    Lead.aggregate([
-      { $match: match },
-      {
-        $group: {
-          _id: "$assignedTelecaller",
-
-          totalLeads: { $sum: 1 },
-
-          interestedLeads: {
-            $sum: {
-              $cond: [
-                { $eq: ["$status", "interested"] },
-                1,
-                0,
-              ],
-            },
-          },
-
-          followUpLeads: {
-            $sum: {
-              $cond: [
-                { $eq: ["$status", "follow_up"] },
-                1,
-                0,
-              ],
-            },
-          },
-
-          acceptedLeads: {
-            $sum: {
-              $cond: [
-                { $eq: ["$status", "accepted"] },
-                1,
-                0,
-              ],
-            },
-          },
-
-          rejectedLeads: {
-            $sum: {
-              $cond: [
-                { $eq: ["$status", "rejected"] },
-                1,
-                0,
-              ],
-            },
-          },
-
-          convertedLeads: {
-            $sum: {
-              $cond: [
-                { $eq: ["$status", "converted"] },
-                1,
-                0,
-              ],
-            },
-          },
-
-          totalFollowUps: {
-            $sum: {
-              $size: {
-                $ifNull: ["$followUps", []],
-              },
-            },
-          },
+  return Lead.aggregate([
+    { $match: match },
+    {
+      $group: {
+        _id: "$assignedTelecaller",
+        totalLeads: { $sum: 1 },
+        interestedLeads: {
+          $sum: { $cond: [{ $eq: ["$status", "interested"] }, 1, 0] },
+        },
+        followUpLeads: {
+          $sum: { $cond: [{ $eq: ["$status", "follow_up"] }, 1, 0] },
+        },
+        acceptedLeads: {
+          $sum: { $cond: [{ $eq: ["$status", "accepted"] }, 1, 0] },
+        },
+        rejectedLeads: {
+          $sum: { $cond: [{ $eq: ["$status", "rejected"] }, 1, 0] },
+        },
+        convertedLeads: {
+          $sum: { $cond: [{ $eq: ["$status", "converted"] }, 1, 0] },
+        },
+        totalFollowUps: {
+          $sum: { $size: { $ifNull: ["$followUps", []] } },
         },
       },
-      {
-        $lookup: {
-          from: "users",
-          localField: "_id",
-          foreignField: "_id",
-          as: "telecaller",
-        },
+    },
+    {
+      $lookup: {
+        from: "users",
+        localField: "_id",
+        foreignField: "_id",
+        as: "telecaller",
       },
-      {
-        $unwind: {
-          path: "$telecaller",
-          preserveNullAndEmptyArrays: true,
-        },
+    },
+    { $unwind: { path: "$telecaller", preserveNullAndEmptyArrays: true } },
+    {
+      $project: {
+        _id: 0,
+        telecallerId: "$_id",
+        telecallerName: "$telecaller.fullName",
+        telecallerMobile: "$telecaller.mobileNumber",
+        totalLeads: 1,
+        totalFollowUps: 1,
+        interestedLeads: 1,
+        followUpLeads: 1,
+        acceptedLeads: 1,
+        rejectedLeads: 1,
+        convertedLeads: 1,
       },
-      {
-        $project: {
-          _id: 0,
-          telecallerId: "$_id",
-          telecallerName: "$telecaller.fullName",
-          telecallerMobile: "$telecaller.mobileNumber",
-          totalLeads: 1,
-          totalFollowUps: 1,
-          interestedLeads: 1,
-          followUpLeads: 1,
-          acceptedLeads: 1,
-          rejectedLeads: 1,
-          convertedLeads: 1,
-        },
-      },
-    ]),
-
-    Lead.aggregate([
-      { $match: match },
-      { $unwind: "$callLogs" },
-      {
-        $group: {
-          _id: "$assignedTelecaller",
-
-          totalCalls: {
-            $sum: 1,
-          },
-
-          connectedCalls: {
-            $sum: {
-              $cond: [
-                { $eq: ["$callLogs.outcome", "connected"] },
-                1,
-                0,
-              ],
-            },
-          },
-
-          followUpCalls: {
-            $sum: {
-              $cond: [
-                { $eq: ["$callLogs.outcome", "follow_up"] },
-                1,
-                0,
-              ],
-            },
-          },
-
-          notInterestedCalls: {
-            $sum: {
-              $cond: [
-                { $eq: ["$callLogs.outcome", "not_interested"] },
-                1,
-                0,
-              ],
-            },
-          },
-
-          busyCalls: {
-            $sum: {
-              $cond: [
-                { $eq: ["$callLogs.outcome", "busy"] },
-                1,
-                0,
-              ],
-            },
-          },
-
-          noAnswerCalls: {
-            $sum: {
-              $cond: [
-                { $eq: ["$callLogs.outcome", "no_answer"] },
-                1,
-                0,
-              ],
-            },
-          },
-        },
-      },
-    ]),
+    },
+    { $sort: { totalLeads: -1 } },
   ]);
+};
 
-  const callReportMap = new Map(
-    callReports.map((callReport) => [
-      String(callReport._id),
-      callReport,
-    ])
-  );
+export const getCollegeLeadReport = async (filters = {}) => {
+  return Lead.aggregate([
+    { $match: buildMatchFilter(filters) },
+    { $unwind: "$interestedColleges" },
+    {
+      $group: {
+        _id: "$interestedColleges",
+        totalLeads: { $sum: 1 },
+      },
+    },
+    {
+      $lookup: {
+        from: "colleges",
+        localField: "_id",
+        foreignField: "_id",
+        as: "college",
+      },
+    },
+    { $unwind: { path: "$college", preserveNullAndEmptyArrays: true } },
+    {
+      $project: {
+        _id: 0,
+        collegeId: "$_id",
+        collegeName: "$college.collegeName",
+        totalLeads: 1,
+      },
+    },
+    { $sort: { totalLeads: -1 } },
+  ]);
+};
 
-  return leadReports.map((leadReport) => {
-    const callReport = callReportMap.get(
-      String(leadReport.telecallerId)
-    );
+export const getConsultationLeadReport = async (filters = {}) => {
+  const match = {
+    ...buildMatchFilter(filters),
+    assignedAdminRole: "consultationAdmin",
+  };
 
-    return {
-      ...leadReport,
-      totalCalls: callReport?.totalCalls || 0,
-      connectedCalls: callReport?.connectedCalls || 0,
-      notConnectedCalls:
-        (callReport?.busyCalls || 0) +
-        (callReport?.noAnswerCalls || 0),
-      followUpCalls: callReport?.followUpCalls || 0,
-      notInterestedCalls:
-        callReport?.notInterestedCalls || 0,
-      busyCalls: callReport?.busyCalls || 0,
-      noAnswerCalls: callReport?.noAnswerCalls || 0,
-    };
-  }).sort((firstReport, secondReport) =>
-    secondReport.totalLeads - firstReport.totalLeads
-  );
+  return Lead.aggregate([
+    { $match: match },
+    {
+      $group: {
+        _id: "$assignedAdmin",
+        totalLeads: { $sum: 1 },
+        convertedLeads: {
+          $sum: { $cond: [{ $eq: ["$status", "converted"] }, 1, 0] },
+        },
+      },
+    },
+    {
+      $lookup: {
+        from: "users",
+        localField: "_id",
+        foreignField: "_id",
+        as: "admin",
+      },
+    },
+    { $unwind: { path: "$admin", preserveNullAndEmptyArrays: true } },
+    {
+      $project: {
+        _id: 0,
+        adminId: "$_id",
+        adminName: "$admin.fullName",
+        totalLeads: 1,
+        convertedLeads: 1,
+      },
+    },
+    { $sort: { totalLeads: -1 } },
+  ]);
+};
+
+export const getLeadConversionReport = async (filters = {}) => {
+  return Lead.aggregate([
+    { $match: buildMatchFilter(filters) },
+    {
+      $group: {
+        _id: null,
+        totalLeads: { $sum: 1 },
+        convertedLeads: {
+          $sum: { $cond: [{ $eq: ["$status", "converted"] }, 1, 0] },
+        },
+      },
+    },
+    {
+      $project: {
+        _id: 0,
+        totalLeads: 1,
+        convertedLeads: 1,
+        nonConvertedLeads: {
+          $subtract: ["$totalLeads", "$convertedLeads"],
+        },
+        conversionPercentage: {
+          $cond: [
+            { $gt: ["$totalLeads", 0] },
+            {
+              $multiply: [
+                { $divide: ["$convertedLeads", "$totalLeads"] },
+                100,
+              ],
+            },
+            0,
+          ],
+        },
+      },
+    },
+  ]);
 };

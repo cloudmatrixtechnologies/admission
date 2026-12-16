@@ -23,8 +23,10 @@ export function receiveAndValidateStudentPhoto(req, res, next) {
                 );
             }
 
-            if (error.code === "LIMIT_UNEXPECTED_FILE" ||
-                error.code === "LIMIT_FILE_COUNT") {
+            if (
+                error.code === "LIMIT_UNEXPECTED_FILE" ||
+                error.code === "LIMIT_FILE_COUNT"
+            ) {
                 return next(
                     createUploadError("Upload one image using the photo field.", 400)
                 );
@@ -54,9 +56,11 @@ export function receiveAndValidateStudentPhoto(req, res, next) {
             // Inspect actual file contents, not just the filename or MIME type.
             const detectedType = await fileTypeFromBuffer(req.file.buffer);
 
-            if (!detectedType ||
+            if (
+                !detectedType ||
                 !allowedImageTypes.has(detectedType.mime) ||
-                detectedType.mime !== req.file.mimetype) {
+                detectedType.mime !== req.file.mimetype
+            ) {
                 return next(
                     createUploadError(
                         "Invalid image file. Upload a genuine JPEG, PNG, or WebP image.",
@@ -73,4 +77,3 @@ export function receiveAndValidateStudentPhoto(req, res, next) {
         }
     });
 }
-

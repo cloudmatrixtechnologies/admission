@@ -63,84 +63,89 @@ export async function requireStudentDocumentAccess(
             "collegeAdmin",
             "consultationAdmin",
         ];
-        // College Admin and College Staff must have an accepted lead.
-if (role === "collegeAdmin" || role === "collegeStaff") {
-    let college;
-    let collegeAdminId = userId;
 
-    if (role === "collegeAdmin") {
-        college = await College.findOne({
-            collegeAdmin: userId,
-        }).select("_id");
-    } else {
-        const staff = await User.findOne({
-            _id: userId,
-            role: "collegeStaff",
-            status: "active",
-        }).select("college permissions");
+        // College Admin and College Staff access.
+        if (
+            role === "collegeAdmin" ||
+            role === "collegeStaff"
+        ) {
+            let college;
+            let collegeAdminId = userId;
 
-        if (!staff?.college) {
-            return res.status(403).json({
-                success: false,
-                message: "College Staff account not found.",
+            if (role === "collegeAdmin") {
+                college = await College.findOne({
+                    collegeAdmin: userId,
+                }).select("_id");
+            } else {
+                const staff = await User.findOne({
+                    _id: userId,
+                    role: "collegeStaff",
+                    status: "active",
+                }).select("college permissions");
+
+                if (!staff?.college) {
+                    return res.status(403).json({
+                        success: false,
+                        message: "College Staff account not found.",
+                    });
+                }
+
+                if (staff.permissions?.viewCertificates !== true) {
+                    return res.status(403).json({
+                        success: false,
+                        message: "You do not have permission to view certificates.",
+                    });
+                }
+
+                college = await College.findById(
+                    staff.college
+                ).select("_id collegeAdmin");
+
+                if (college) {
+                    collegeAdminId = college.collegeAdmin;
+                }
+            }
+
+            if (!college) {
+                return res.status(404).json({
+                    success: false,
+                    message: "College not found.",
+                });
+            }
+
+            const student = await Student.findOne({
+                _id: studentId,
+                status: "active",
             });
-        }
 
-        if (staff.permissions?.viewCertificates !== true) {
-            return res.status(403).json({
-                success: false,
-                message: "You do not have permission to view certificates.",
+            if (!student) {
+                return res.status(404).json({
+                    success: false,
+                    message: "Student profile not found.",
+                });
+            }
+
+            const acceptedLead = await Lead.exists({
+                student: studentId,
+                assignedAdmin: collegeAdminId,
+                assignedAdminRole: "collegeAdmin",
+                interestedColleges: college._id,
+                status: "accepted",
+                isActive: true,
             });
+
+            if (!acceptedLead) {
+                return res.status(403).json({
+                    success: false,
+                    message: "Documents are available only for accepted leads belonging to your college.",
+                });
+            }
+
+            req.studentProfile = student;
+            req.studentDocumentAccess = "staff";
+
+            return next();
         }
-
-        college = await College.findById(staff.college)
-            .select("_id collegeAdmin");
-
-        if (college) {
-            collegeAdminId = college.collegeAdmin;
-        }
-    }
-
-    if (!college) {
-        return res.status(404).json({
-            success: false,
-            message: "College not found.",
-        });
-    }
-
-    const student = await Student.findOne({
-        _id: studentId,
-        status: "active",
-    });
-
-    if (!student) {
-        return res.status(404).json({
-            success: false,
-            message: "Student profile not found.",
-        });
-    }
-
-    const acceptedLead = await Lead.exists({
-        student: studentId,
-        assignedAdmin: collegeAdminId,
-        assignedAdminRole: "collegeAdmin",
-        interestedColleges: college._id,
-        status: "accepted",
-        isActive: true,
-    });
-
-    if (!acceptedLead) {
-        return res.status(403).json({
-            success: false,
-            message: "Certificates are available only for accepted leads belonging to your college.",
-        });
-    }
-
-    req.studentProfile = student;
-    req.studentDocumentAccess = "staff";
-
-    return next();
-}
 
         if (!staffRoles.includes(role)) {
             return res.status(403).json({
@@ -162,7 +167,6 @@ if (role === "collegeAdmin" || role === "collegeStaff") {
         }
 
         // Super Admin and Manager Admin have global staff access.
-        // They do not need an assigned Lead.
         if (
             role === "superAdmin" ||
             role === "managerAdmin"
@@ -173,7 +177,6 @@ if (role === "collegeAdmin" || role === "collegeStaff") {
             return next();
         }
 
-        // Other staff members must have an active assigned Lead.
         const leadFilter = {
             student: student._id,
             isActive: true,
@@ -181,12 +184,12 @@ if (role === "collegeAdmin" || role === "collegeStaff") {
 
         if (role === "telecaller") {
             leadFilter.assignedTelecaller = userId;
-        } else if (role === "collegeAdmin") {
-            leadFilter.assignedAdmin = userId;
-          leadFilter.assignedAdminRole = "collegeAdmin";
         } else if (role === "consultationAdmin") {
             leadFilter.assignedAdmin = userId;
-           leadFilter.assignedAdminRole = "consultationAdmin";
+            leadFilter.assignedAdminRole = "consultationAdmin";
+            leadFilter.status = {
+                $in: ["accepted", "re_requested"],
+            };
         }
 
         const authorizedLead = await Lead.exists(leadFilter);
@@ -205,4 +208,19 @@ if (role === "collegeAdmin" || role === "collegeStaff") {
     } catch (error) {
         return next(error);
     }
+}
+
+export function requireStudentDocumentOwner(
+    req,
+    res,
+    next
+) {
+    if (req.studentDocumentAccess !== "owner") {
+        return res.status(403).json({
+            success: false,
+            message: "Only the parent or student can download this document.",
+        });
+    }
+
+    return next();
 }

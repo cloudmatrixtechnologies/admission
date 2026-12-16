@@ -104,6 +104,21 @@ const userSchema = new mongoose.Schema(
       type: Date,
       default: null,
     },
+
+    // Consecutive incorrect login password attempts.
+    failedLoginAttempts: {
+      type: Number,
+      default: 0,
+      min: 0,
+      select: false,
+    },
+
+    // Temporary login cooldown expiration time.
+    loginLockedUntil: {
+      type: Date,
+      default: null,
+      select: false,
+    },
   },
   {
     timestamps: true,
