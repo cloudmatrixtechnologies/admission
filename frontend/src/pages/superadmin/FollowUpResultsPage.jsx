@@ -1,78 +1,197 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useMemo } from 'react';
 import './FollowUpResults.css';
 
 // Backend API connect aanadhum indha toggle-ai false-aaga maathavum
 const USE_DUMMY_API = true;
 
-// Dummy follow-up results data (Backend API connect pannum pothu idhai remove / replace seiyalaam)
+// Backend Lead + followUps schema structure-kku yetha dummy data
 export const DUMMY_FOLLOWUP_RESULTS = [
   {
-    id: 'FU-1',
-    leadId: 'L-1001',
-    student: 'Arun Kumar',
-    mobile: '9876543210',
-    telecaller: 'Keerthana',
-    lastFollowUp: '2026-11-25',
-    nextFollowUp: '2026-11-28',
-    status: 'Interested',
-    remarks: 'Asked for B.E. CSE fee details',
+    _id: '67501a000000000000000001',
+    id: 'L-1001',
+    student: { name: 'Arun Kumar', mobile: '9876543210' },
+    assignedTelecaller: { _id: 'TC-01', name: 'Keerthana' },
+    status: 'interested',
+    reviewRemarks: 'Asked for B.E. CSE fee details',
+    followUps: [
+      {
+        _id: 'FU-1',
+        followUpDate: '2026-11-28T10:00:00.000Z',
+        notes: 'Asked for B.E. CSE fee details',
+        status: 'pending',
+        createdAt: '2026-11-25T10:00:00.000Z',
+      },
+    ],
   },
   {
-    id: 'FU-2',
-    leadId: 'L-1002',
-    student: 'Priya S',
-    mobile: '9786543211',
-    telecaller: 'Manikandan',
-    lastFollowUp: '2026-11-24',
-    nextFollowUp: '2026-11-27',
-    status: 'In Follow-up',
-    remarks: 'Will confirm with parents',
+    _id: '67501a000000000000000002',
+    id: 'L-1002',
+    student: { name: 'Priya S', mobile: '9786543211' },
+    assignedTelecaller: { _id: 'TC-02', name: 'Manikandan' },
+    status: 'follow_up',
+    reviewRemarks: 'Will confirm with parents',
+    followUps: [
+      {
+        _id: 'FU-2',
+        followUpDate: '2026-11-27T10:00:00.000Z',
+        notes: 'Will confirm with parents',
+        status: 'pending',
+        createdAt: '2026-11-24T10:00:00.000Z',
+      },
+    ],
   },
   {
-    id: 'FU-3',
-    leadId: 'L-1003',
-    student: 'Vignesh R',
-    mobile: '9123456789',
-    telecaller: 'Divya',
-    lastFollowUp: '2026-11-23',
-    nextFollowUp: '-',
-    status: 'Not Interested',
-    remarks: 'Joined another institution',
+    _id: '67501a000000000000000003',
+    id: 'L-1003',
+    student: { name: 'Vignesh R', mobile: '9123456789' },
+    assignedTelecaller: { _id: 'TC-03', name: 'Divya' },
+    status: 'not_interested',
+    reviewRemarks: 'Joined another institution',
+    followUps: [
+      {
+        _id: 'FU-3',
+        followUpDate: '2026-11-23T10:00:00.000Z',
+        notes: 'Joined another institution',
+        status: 'completed',
+        createdAt: '2026-11-23T10:00:00.000Z',
+      },
+    ],
   },
   {
-    id: 'FU-4',
-    leadId: 'L-1004',
-    student: 'Kavya M',
-    mobile: '9876501234',
-    telecaller: 'Keerthana',
-    lastFollowUp: '2026-11-26',
-    nextFollowUp: '2026-11-29',
-    status: 'Converted',
-    remarks: 'Admission confirmed',
+    _id: '67501a000000000000000004',
+    id: 'L-1004',
+    student: { name: 'Kavya M', mobile: '9876501234' },
+    assignedTelecaller: { _id: 'TC-01', name: 'Keerthana' },
+    status: 'converted',
+    reviewRemarks: 'Admission confirmed',
+    followUps: [
+      {
+        _id: 'FU-4',
+        followUpDate: '2026-11-29T10:00:00.000Z',
+        notes: 'Admission confirmed',
+        status: 'completed',
+        createdAt: '2026-11-26T10:00:00.000Z',
+      },
+    ],
   },
   {
-    id: 'FU-5',
-    leadId: 'L-1005',
-    student: 'Dinesh K',
-    mobile: '9843216780',
-    telecaller: 'Suresh',
-    lastFollowUp: '2026-11-22',
-    nextFollowUp: '2026-11-27',
-    status: 'In Follow-up',
-    remarks: 'Requested scholarship info',
+    _id: '67501a000000000000000005',
+    id: 'L-1005',
+    student: { name: 'Dinesh K', mobile: '9843216780' },
+    assignedTelecaller: { _id: 'TC-04', name: 'Suresh' },
+    status: 'follow_up',
+    reviewRemarks: 'Requested scholarship info',
+    followUps: [
+      {
+        _id: 'FU-5',
+        followUpDate: '2026-11-27T10:00:00.000Z',
+        notes: 'Requested scholarship info',
+        status: 'pending',
+        createdAt: '2026-11-22T10:00:00.000Z',
+      },
+    ],
   },
   {
-    id: 'FU-6',
-    leadId: 'L-1006',
-    student: 'Divya S',
-    mobile: '9954321098',
-    telecaller: 'Manikandan',
-    lastFollowUp: '2026-11-26',
-    nextFollowUp: '-',
-    status: 'Converted',
-    remarks: 'Documents verified',
+    _id: '67501a000000000000000006',
+    id: 'L-1006',
+    student: { name: 'Divya S', mobile: '9954321098' },
+    assignedTelecaller: { _id: 'TC-02', name: 'Manikandan' },
+    status: 'converted',
+    reviewRemarks: 'Documents verified',
+    followUps: [
+      {
+        _id: 'FU-6',
+        followUpDate: null,
+        notes: 'Documents verified',
+        status: 'completed',
+        createdAt: '2026-11-26T10:00:00.000Z',
+      },
+    ],
   },
 ];
+
+const STATUS_LABELS = {
+  new: 'New',
+  assigned: 'Assigned',
+  contacted: 'Contacted',
+  interested: 'Interested',
+  not_interested: 'Not Interested',
+  follow_up: 'Follow Up',
+  shared: 'Shared',
+  under_review: 'Under Review',
+  accepted: 'Accepted',
+  rejected: 'Rejected',
+  re_requested: 'Re-Requested',
+  converted: 'Converted',
+  closed: 'Closed',
+};
+
+const CONVERTED_STATUSES = new Set(['converted', 'accepted']);
+const IN_FOLLOWUP_STATUSES = new Set([
+  'follow_up',
+  'assigned',
+  'contacted',
+  'shared',
+  'under_review',
+  're_requested',
+]);
+const NOT_INTERESTED_STATUSES = new Set(['not_interested', 'rejected', 'closed']);
+
+function toIsoDateKey(val) {
+  if (!val) return '';
+  const d = new Date(val);
+  if (Number.isNaN(d.getTime())) return String(val).slice(0, 10);
+  return d.toISOString().slice(0, 10);
+}
+
+function normalizeFollowUpLead(record) {
+  const student =
+    typeof record.student === 'object' && record.student !== null ? record.student : {};
+  const telecallerObj =
+    typeof record.assignedTelecaller === 'object' && record.assignedTelecaller !== null
+      ? record.assignedTelecaller
+      : null;
+
+  const followUps = Array.isArray(record.followUps) ? record.followUps : [];
+  const sortedFollowUps = [...followUps].sort(
+    (a, b) => new Date(b.createdAt || b.followUpDate || 0) - new Date(a.createdAt || a.followUpDate || 0)
+  );
+  const latestFollowUp = sortedFollowUps[0] || {};
+  const pendingFollowUp =
+    followUps.find((f) => f.status === 'pending' && f.followUpDate) || latestFollowUp;
+
+  const lastFollowUpRaw =
+    latestFollowUp.createdAt || record.lastFollowUp || record.updatedAt || '';
+  const nextFollowUpRaw =
+    pendingFollowUp.followUpDate || record.nextFollowUp || '';
+
+  const remarks =
+    latestFollowUp.notes ||
+    record.reviewRemarks ||
+    record.remarks ||
+    record.history?.[record.history.length - 1]?.remarks ||
+    '-';
+
+  return {
+    _id: record._id || record.id,
+    followUpId: latestFollowUp._id || record.id || '',
+    leadId: record.leadId || record.id || student.personalId || record._id || 'N/A',
+    student: student.name || record.student || 'N/A',
+    mobile:
+      student.mobile || student.phone || student.contactNumber || record.mobile || 'N/A',
+    telecaller:
+      telecallerObj?.name ||
+      (typeof record.assignedTelecaller === 'string'
+        ? record.assignedTelecaller
+        : record.telecaller || 'Unassigned'),
+    lastFollowUp: toIsoDateKey(lastFollowUpRaw),
+    nextFollowUp: toIsoDateKey(nextFollowUpRaw),
+    followUpItemStatus: latestFollowUp.status || 'pending',
+    status: record.status || 'follow_up',
+    remarks,
+    original: record,
+  };
+}
 
 // Backend API ready aana udane indha function-la unga real API endpoint-ai podavum
 async function fetchFollowUpResultsFromApi() {
@@ -81,12 +200,13 @@ async function fetchFollowUpResultsFromApi() {
     throw new Error('Failed to fetch follow-up results');
   }
   const result = await response.json();
-  return Array.isArray(result) ? result : result.data || [];
+  const list = Array.isArray(result) ? result : result.data || [];
+  return list.map(normalizeFollowUpLead);
 }
 
 export default function FollowUpResultsPage() {
-  const [results, setResults] = useState(
-    USE_DUMMY_API ? DUMMY_FOLLOWUP_RESULTS : []
+  const [results, setResults] = useState(() =>
+    USE_DUMMY_API ? DUMMY_FOLLOWUP_RESULTS.map(normalizeFollowUpLead) : []
   );
   const [loading, setLoading] = useState(!USE_DUMMY_API);
   const [selectedRecord, setSelectedRecord] = useState(null);
@@ -111,7 +231,7 @@ export default function FollowUpResultsPage() {
 
   useEffect(() => {
     if (USE_DUMMY_API) {
-      setResults(DUMMY_FOLLOWUP_RESULTS);
+      setResults(DUMMY_FOLLOWUP_RESULTS.map(normalizeFollowUpLead));
       setLoading(false);
       return;
     }
@@ -144,8 +264,15 @@ export default function FollowUpResultsPage() {
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
+  const telecallerOptions = useMemo(() => {
+    const set = new Set(
+      results.map((r) => r.telecaller).filter((t) => t && t !== 'Unassigned')
+    );
+    return ['All', ...Array.from(set)];
+  }, [results]);
+
   const formatDisplayDate = (dateStr) => {
-    if (!dateStr || dateStr === '-') return dateStr || 'Select Date';
+    if (!dateStr || dateStr === '-') return dateStr || '-';
     const parts = dateStr.split('-').map(Number);
     if (parts.length !== 3) return dateStr;
     const [y, m, d] = parts;
@@ -155,6 +282,9 @@ export default function FollowUpResultsPage() {
       year: 'numeric',
     });
   };
+
+  const formatStatusLabel = (status) =>
+    STATUS_LABELS[status] || status.replaceAll('_', ' ');
 
   const handleApply = () => {
     setAppliedFilters({
@@ -184,9 +314,9 @@ export default function FollowUpResultsPage() {
     const q = appliedFilters.search.toLowerCase();
     const matchesSearch =
       !q ||
-      item.student?.toLowerCase().includes(q) ||
-      item.mobile?.toLowerCase().includes(q) ||
-      item.leadId?.toLowerCase().includes(q);
+      String(item.student).toLowerCase().includes(q) ||
+      String(item.mobile).toLowerCase().includes(q) ||
+      String(item.leadId).toLowerCase().includes(q);
 
     const matchesTelecaller =
       appliedFilters.telecaller === 'All' || item.telecaller === appliedFilters.telecaller;
@@ -203,24 +333,24 @@ export default function FollowUpResultsPage() {
   });
 
   const totalFollowUps = filteredResults.length;
-  const convertedCount = filteredResults.filter((r) => r.status === 'Converted').length;
-  const inFollowUpCount = filteredResults.filter((r) => r.status === 'In Follow-up').length;
-  const notInterestedCount = filteredResults.filter((r) => r.status === 'Not Interested').length;
+  const convertedCount = filteredResults.filter((r) =>
+    CONVERTED_STATUSES.has(r.status)
+  ).length;
+  const inFollowUpCount = filteredResults.filter((r) =>
+    IN_FOLLOWUP_STATUSES.has(r.status)
+  ).length;
+  const notInterestedCount = filteredResults.filter((r) =>
+    NOT_INTERESTED_STATUSES.has(r.status)
+  ).length;
 
   const calcPercent = (count) =>
     totalFollowUps === 0 ? '0.0%' : `${((count / totalFollowUps) * 100).toFixed(1)}%`;
 
   const getStatusBadgeClass = (status) => {
-    switch (status) {
-      case 'Converted':
-        return 'converted';
-      case 'In Follow-up':
-        return 'in-follow-up';
-      case 'Interested':
-        return 'interested';
-      default:
-        return 'not-interested';
-    }
+    if (CONVERTED_STATUSES.has(status)) return 'converted';
+    if (IN_FOLLOWUP_STATUSES.has(status)) return 'in-follow-up';
+    if (status === 'interested') return 'interested';
+    return 'not-interested';
   };
 
   const handleExportCsv = () => {
@@ -241,9 +371,9 @@ export default function FollowUpResultsPage() {
       r.student,
       r.mobile,
       r.telecaller,
-      r.lastFollowUp,
-      r.nextFollowUp,
-      r.status,
+      r.lastFollowUp || '-',
+      r.nextFollowUp || '-',
+      formatStatusLabel(r.status),
       `"${(r.remarks || '').replace(/"/g, '""')}"`,
     ]);
     const csv = [headers, ...rows].map((row) => row.join(',')).join('\n');
@@ -362,11 +492,11 @@ export default function FollowUpResultsPage() {
               onChange={(e) => setDraftTelecaller(e.target.value)}
               className="fur-select"
             >
-              <option value="All">All</option>
-              <option value="Keerthana">Keerthana</option>
-              <option value="Manikandan">Manikandan</option>
-              <option value="Divya">Divya</option>
-              <option value="Suresh">Suresh</option>
+              {telecallerOptions.map((tc) => (
+                <option key={tc} value={tc}>
+                  {tc}
+                </option>
+              ))}
             </select>
           </div>
 
@@ -379,10 +509,11 @@ export default function FollowUpResultsPage() {
               className="fur-select"
             >
               <option value="All">All</option>
-              <option value="Converted">Converted</option>
-              <option value="In Follow-up">In Follow-up</option>
-              <option value="Interested">Interested</option>
-              <option value="Not Interested">Not Interested</option>
+              {Object.entries(STATUS_LABELS).map(([value, label]) => (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              ))}
             </select>
           </div>
 
@@ -493,7 +624,7 @@ export default function FollowUpResultsPage() {
                 </tr>
               ) : filteredResults.length > 0 ? (
                 filteredResults.map((item, idx) => (
-                  <tr key={item.id || idx}>
+                  <tr key={item._id || idx}>
                     <td>{idx + 1}</td>
                     <td className="fur-td-bold">{item.leadId}</td>
                     <td className="fur-td-semi">{item.student}</td>
@@ -503,7 +634,7 @@ export default function FollowUpResultsPage() {
                     <td>{formatDisplayDate(item.nextFollowUp)}</td>
                     <td>
                       <span className={`fur-status-badge ${getStatusBadgeClass(item.status)}`}>
-                        {item.status}
+                        {formatStatusLabel(item.status)}
                       </span>
                     </td>
                     <td>{item.remarks}</td>
@@ -580,7 +711,7 @@ export default function FollowUpResultsPage() {
             <div className="fur-modal-row">
               <span>Status</span>
               <span className={`fur-status-badge ${getStatusBadgeClass(selectedRecord.status)}`}>
-                {selectedRecord.status}
+                {formatStatusLabel(selectedRecord.status)}
               </span>
             </div>
             <div className="fur-modal-row">

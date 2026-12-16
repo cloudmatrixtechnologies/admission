@@ -127,11 +127,8 @@ export async function loginStudentAccount({
       success: true,
       token: mockToken,
       user: {
-        fullName: 'Student User',
         mobileNumber: mobileNumber.trim(),
         mobileCountry: mobileCountry || 'IN',
-        email: 'student@admizan.in',
-        accountType: 'parentAndStudent',
       },
     };
   }

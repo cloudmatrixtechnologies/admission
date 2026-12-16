@@ -6,7 +6,7 @@ import { useMobileAuth } from '../context/MobileAuthContext';
 import { useMobileWishlist } from '../context/MobileWishlistContext';
 import AdmizanBrandHeader from './common/AdmizanBrandHeader';
 
-const BRAND_LOGO = require('../../assets/brand-logo.png');
+const BRAND_LOGO = require('../../assets/brand_icon.png');
 
 export default function MobileTopHeader() {
   const navigation = useNavigation();
@@ -17,17 +17,16 @@ export default function MobileTopHeader() {
     <View style={styles.headerContainer}>
       {/* Left: Brand Logo + ADMIZAN Title */}
       <TouchableOpacity
-        style={styles.brandContainer}
-        activeOpacity={0.85}
-        onPress={() => navigation?.navigate?.('Home')}
-      >
-        <AdmizanBrandHeader
-          subtitle="Your Choice Your College Your Future"
-          titleSize={18}
-          subtitleSize={9.5}
-          compact
-        />
-      </TouchableOpacity>
+  style={styles.brandContainer}
+  activeOpacity={0.85}
+  onPress={() => navigation?.navigate?.('Home')}
+>
+  <Image
+    source={BRAND_LOGO}
+    style={styles.headerBrandLockup}
+    resizeMode="contain"
+  />
+</TouchableOpacity>
 
       {/* Right: Wishlist Heart Badge + Profile + Register Pill */}
       <View style={styles.actionsWrap}>
@@ -45,17 +44,18 @@ export default function MobileTopHeader() {
         </TouchableOpacity>
 
         {isAuthenticated ? (
-          <TouchableOpacity
-            style={styles.userPill}
-            onPress={signOut}
-            title="Sign Out"
-          >
-            <Ionicons name="person-circle" size={18} color="#1D4ED8" />
-            <Text style={styles.userPillText} numberOfLines={1}>
-              {(user?.fullName || 'Student').split(' ')[0]}
-            </Text>
-          </TouchableOpacity>
-        ) : (
+  <TouchableOpacity
+    style={styles.userPill}
+    activeOpacity={0.8}
+    onPress={() => navigation.navigate('DashboardOverviewScreen')}
+    accessibilityLabel="Open Student Profile"
+  >
+    <Ionicons name="person-circle" size={18} color="#1D4ED8" />
+    <Text style={styles.userPillText} numberOfLines={1}>
+      {(user?.fullName || 'Student').split(' ')[0]}
+    </Text>
+  </TouchableOpacity>
+) : (
           <>
             <TouchableOpacity
               style={styles.iconBtn}
@@ -92,12 +92,16 @@ const styles = StyleSheet.create({
     borderBottomColor: '#E2E8F0',
     zIndex: 10,
   },
-brandContainer: {
+  brandContainer: {
   flexDirection: 'row',
   alignItems: 'center',
   flexShrink: 1,
   minWidth: 0,
   marginRight: 8,
+},
+headerBrandLockup: {
+  width: 155,
+  height: 38,
 },
   
   brandWrap: {
@@ -106,11 +110,7 @@ brandContainer: {
     gap: 8,
     flexShrink: 1,
   },
-  brandLogo: {
-    width: 34,
-    height: 34,
-    opacity: 1,
-  },
+
   brandTextWrap: {
     flexShrink: 1,
   },

@@ -23,6 +23,30 @@
   }
 }
 
+.auth-brand-header {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.auth-brand-logo-img {
+  height: 92px;
+  width: auto;
+  max-width: 240px;
+  object-fit: contain;
+  display: block;
+  user-select: none;
+}
+
+@media (max-width: 768px) {
+  .auth-brand-logo-img {
+    height: 44px;
+    max-width: 200px;
+  }
+}
+
 .signin-modal-card {
   position: relative;
   width: 100%;
@@ -113,28 +137,49 @@
 
 .signin-brand-logo-wrap {
   display: flex;
-  justify-content: center;
+  flex-direction: column;
   align-items: center;
-  margin-bottom: 12px;
+  justify-content: center;
+  gap: 8px;
+  margin-bottom: 18px;
 }
 
 .signin-brand-logo {
-  height: 46px;
+  height: 64px;
   width: auto;
-  max-width: 160px;
+  max-width: 210px;
   object-fit: contain;
   display: block;
+  flex-shrink: 0;
 }
 
-.signin-admizan {
-  font-family: 'Prompt', sans-serif;
-  font-size: 25px;
-  font-weight: 800;
-  color: #123082;
+.signin-signin-title {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 7  00;
+  color: #0f172a;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
   text-align: center;
-  letter-spacing: 0.09em;
-  margin: 0 0 26px 0;
+  white-space: nowrap;
 }
+
+@media (max-width: 480px) {
+  .signin-brand-logo-wrap {
+    gap: 6px;
+  }
+
+  .signin-brand-logo {
+    height: 36px;
+    max-width: 170px;
+  }
+
+  .signin-signin-title {
+    font-size: 20px;
+  }
+}
+
+
 .signin-heading {
   font-size: 25px;
   font-weight: 700;

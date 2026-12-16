@@ -41,8 +41,8 @@ const GENDER_OPTIONS = [
   { label: 'Other', value: 'other' },
 ];
 
-const COMMUNITY_OPTIONS = ['OC', 'BC', 'BCM', 'MBC', 'SC', 'SCA', 'ST'];
-const BLOOD_GROUP_OPTIONS = ["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-", "A1+", "A1-", "A2+", "A2-", "A1B+", "A1B-", "A2B+", "A2B-"];
+const COMMUNITY_OPTIONS =['OC', 'BC', 'BCM', 'MBC', 'SC', 'SCA', 'ST'];
+const BLOOD_GROUP_OPTIONS = ["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-", "A1+", "A1-", "A2+", "A2-", "A1B+", "A1B-", "A2B+", "A2B-", "Bombay Oh"];
 
 function normalizeDateOfBirth(raw) {
   const trimmed = raw.trim();

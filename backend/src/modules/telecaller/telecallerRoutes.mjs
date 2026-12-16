@@ -1,8 +1,5 @@
 
-import { Router } from "express";
-
-import { requireAuth } from "../auth/authMiddleware.mjs";
-import { allowRoles } from "../auth/roleMiddleware.mjs";
+import express from "express";
 
 import {
   getTelecallerDashboardController,
@@ -11,37 +8,31 @@ import {
   getTelecallerCollegesController,
 } from "./telecallerController.mjs";
 
-const router = Router();
+import { requireAuth } from "../../middleware/requireAuth.mjs";
+import { allowRoles } from "../../middleware/allowRoles.mjs";
 
-// Get telecaller dashboard.
+const router = express.Router();
+
+router.use(requireAuth);
+router.use(allowRoles("telecaller"));
+
 router.get(
   "/dashboard",
-  requireAuth,
-  allowRoles("telecaller"),
   getTelecallerDashboardController
 );
 
-// Get assigned leads.
 router.get(
   "/assigned-leads",
-  requireAuth,
-  allowRoles("telecaller"),
   getTelecallerAssignedLeadsController
 );
 
-// Get telecaller follow-ups.
 router.get(
   "/follow-ups",
-  requireAuth,
-  allowRoles("telecaller"),
   getTelecallerFollowUpsController
 );
 
-// Get existing colleges for filter.
 router.get(
   "/colleges",
-  requireAuth,
-  allowRoles("telecaller"),
   getTelecallerCollegesController
 );
 

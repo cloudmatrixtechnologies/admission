@@ -54,17 +54,34 @@ const INITIAL_STATS = [
   },
 ];
 
-const EMPTY_YEAR_DRAFT = {
-  year: '',
-  placementRate: '',
-  highestPackage: '',
-  averagePackage: '',
-  studentsPlaced: '',
-  company: '',
-  role: '',
-  packageLpa: '',
-  openings: '',
-  eligibility: '',
+const DEFAULT_PLACEMENT_VALUES = {
+  placementRate: '92',
+  highestPackage: '44',
+  averagePackage: '6.8',
+  studentsPlacedLastYear: '442',
+  hasPlacementCell: true,
+  cellDescription:
+    'Dedicated Training & Placement Cell conducting aptitude drills, coding bootcamps, mock interviews, and campus recruitment drives.',
+};
+
+const DEFAULT_YEAR_DRAFT = {
+  year: '2025',
+  placementRate: '92%',
+  highestPackage: '44 LPA',
+  averagePackage: '6.8 LPA',
+  studentsPlaced: '442',
+  company: 'TCS',
+  role: 'Software Engineer',
+  packageLpa: '6.5 LPA',
+  openings: '25',
+  eligibility: 'B.E / B.Tech CSE, IT, ECE with 60% and no standing arrears',
+};
+
+const CHANGED_FIELD_STYLE = {
+  backgroundColor: '#eff6ff',
+  borderColor: '#2563eb',
+  color: '#1d4ed8',
+  fontWeight: 700,
 };
 
 function renderCompanyCardLogo(companyName) {
@@ -328,17 +345,32 @@ export default function PlacementSupportPage({
   onBack,
   onNext,
 }) {
-  const [placementRate, setPlacementRate] = useState(placementData?.placementRate || '');
-  const [highestPackage, setHighestPackage] = useState(placementData?.highestPackage || '');
-  const [averagePackage, setAveragePackage] = useState(placementData?.averagePackage || '');
+  const [placementRate, setPlacementRate] = useState(
+    placementData?.placementRate ?? DEFAULT_PLACEMENT_VALUES.placementRate
+  );
+  const [highestPackage, setHighestPackage] = useState(
+    placementData?.highestPackage ?? DEFAULT_PLACEMENT_VALUES.highestPackage
+  );
+  const [averagePackage, setAveragePackage] = useState(
+    placementData?.averagePackage ?? DEFAULT_PLACEMENT_VALUES.averagePackage
+  );
   const [studentsPlacedLastYear, setStudentsPlacedLastYear] = useState(
-    placementData?.studentsPlacedLastYear || ''
+    placementData?.studentsPlacedLastYear ??
+      DEFAULT_PLACEMENT_VALUES.studentsPlacedLastYear
   );
   const [hasPlacementCell, setHasPlacementCell] = useState(
-    placementData?.hasPlacementCell ?? true
+    placementData?.hasPlacementCell ?? DEFAULT_PLACEMENT_VALUES.hasPlacementCell
   );
 
-  const [cellDescription, setCellDescription] = useState(placementData?.cellDescription || '');
+  const [cellDescription, setCellDescription] = useState(
+    placementData?.cellDescription ?? DEFAULT_PLACEMENT_VALUES.cellDescription
+  );
+
+  // Tracks ONLY fields modified & saved by the user so they show in a distinct color
+  const [savedModifiedFields, setSavedModifiedFields] = useState(
+    placementData?.savedModifiedFields || {}
+  );
+
   const [training, setTraining] = useState({
     aptitudeTraining: true,
     technicalTraining: true,
@@ -380,11 +412,28 @@ export default function PlacementSupportPage({
   const [academicYears, setAcademicYears] = useState(placementData?.academicYears || []);
   const [selectedYear, setSelectedYear] = useState(placementData?.selectedYear || null);
   const [showAddYearModal, setShowAddYearModal] = useState(false);
-  const [yearDraft, setYearDraft] = useState(EMPTY_YEAR_DRAFT);
+  const [yearDraft, setYearDraft] = useState({ ...DEFAULT_YEAR_DRAFT });
 
   const activeYearRecord = selectedYear
     ? academicYears.find((y) => y.year === selectedYear) || null
     : null;
+
+  const computeModifiedFlags = () => ({
+    placementRate:
+      String(placementRate) !== String(DEFAULT_PLACEMENT_VALUES.placementRate),
+    highestPackage:
+      String(highestPackage) !== String(DEFAULT_PLACEMENT_VALUES.highestPackage),
+    averagePackage:
+      String(averagePackage) !== String(DEFAULT_PLACEMENT_VALUES.averagePackage),
+    studentsPlacedLastYear:
+      String(studentsPlacedLastYear) !==
+      String(DEFAULT_PLACEMENT_VALUES.studentsPlacedLastYear),
+    hasPlacementCell:
+      Boolean(hasPlacementCell) !==
+      Boolean(DEFAULT_PLACEMENT_VALUES.hasPlacementCell),
+    cellDescription:
+      String(cellDescription) !== String(DEFAULT_PLACEMENT_VALUES.cellDescription),
+  });
 
   const buildPayload = (overrides = {}) => ({
     placementRate,
@@ -393,6 +442,7 @@ export default function PlacementSupportPage({
     studentsPlacedLastYear,
     hasPlacementCell,
     cellDescription,
+    savedModifiedFields,
     training,
     recruiters,
     placementStats: statsList,
@@ -408,7 +458,9 @@ export default function PlacementSupportPage({
   };
 
   const handleSaveClick = () => {
-    const payload = buildPayload();
+    const nextModified = computeModifiedFlags();
+    setSavedModifiedFields(nextModified);
+    const payload = buildPayload({ savedModifiedFields: nextModified });
     syncPlacementState(payload);
     if (typeof onSave === 'function') {
       onSave(payload);
@@ -499,10 +551,22 @@ export default function PlacementSupportPage({
     syncPlacementState({ selectedYear: nextSelected });
   };
 
+  const handleOpenAddYearModal = () => {
+    setYearDraft({ ...DEFAULT_YEAR_DRAFT });
+    setShowAddYearModal(true);
+  };
+
   const handleSaveAcademicYear = (e) => {
     e.preventDefault();
     const cleanYear = yearDraft.year.trim();
     if (!cleanYear) return;
+
+    const modifiedKeys = {};
+    Object.keys(DEFAULT_YEAR_DRAFT).forEach((k) => {
+      if (String(yearDraft[k]) !== String(DEFAULT_YEAR_DRAFT[k])) {
+        modifiedKeys[k] = true;
+      }
+    });
 
     const newJobReq =
       yearDraft.company.trim() ||
@@ -518,6 +582,7 @@ export default function PlacementSupportPage({
               packageLpa: yearDraft.packageLpa.trim() || '-',
               openings: yearDraft.openings ? Number(yearDraft.openings) : 0,
               eligibility: yearDraft.eligibility.trim() || '-',
+              modifiedKeys,
             },
           ]
         : [];
@@ -529,6 +594,7 @@ export default function PlacementSupportPage({
       highestPackage: yearDraft.highestPackage.trim() || '-',
       averagePackage: yearDraft.averagePackage.trim() || '-',
       studentsPlaced: yearDraft.studentsPlaced.trim() || '-',
+      modifiedKeys,
       jobRequirements:
         existingIdx >= 0
           ? [...newJobReq, ...academicYears[existingIdx].jobRequirements]
@@ -543,7 +609,7 @@ export default function PlacementSupportPage({
     setAcademicYears(nextYears);
     setSelectedYear(cleanYear);
     setShowAddYearModal(false);
-    setYearDraft(EMPTY_YEAR_DRAFT);
+    setYearDraft({ ...DEFAULT_YEAR_DRAFT });
     syncPlacementState({ academicYears: nextYears, selectedYear: cleanYear });
   };
 
@@ -645,7 +711,7 @@ export default function PlacementSupportPage({
 
           <button
             type="button"
-            onClick={() => setShowAddYearModal(true)}
+            onClick={handleOpenAddYearModal}
             className="ps-short-add-year-btn"
           >
             + Add Academic Year
@@ -670,19 +736,47 @@ export default function PlacementSupportPage({
           </div>
 
           <div className="ps-year-metrics-row">
-            <div className="ps-year-metric-box">
+            <div
+              className="ps-year-metric-box"
+              style={
+                activeYearRecord.modifiedKeys?.placementRate
+                  ? CHANGED_FIELD_STYLE
+                  : undefined
+              }
+            >
               <span>Placement Rate</span>
               <strong>{activeYearRecord.placementRate}</strong>
             </div>
-            <div className="ps-year-metric-box">
+            <div
+              className="ps-year-metric-box"
+              style={
+                activeYearRecord.modifiedKeys?.highestPackage
+                  ? CHANGED_FIELD_STYLE
+                  : undefined
+              }
+            >
               <span>Highest Package</span>
               <strong>{activeYearRecord.highestPackage}</strong>
             </div>
-            <div className="ps-year-metric-box">
+            <div
+              className="ps-year-metric-box"
+              style={
+                activeYearRecord.modifiedKeys?.averagePackage
+                  ? CHANGED_FIELD_STYLE
+                  : undefined
+              }
+            >
               <span>Average Package</span>
               <strong>{activeYearRecord.averagePackage}</strong>
             </div>
-            <div className="ps-year-metric-box">
+            <div
+              className="ps-year-metric-box"
+              style={
+                activeYearRecord.modifiedKeys?.studentsPlaced
+                  ? CHANGED_FIELD_STYLE
+                  : undefined
+              }
+            >
               <span>Students Placed</span>
               <strong>{activeYearRecord.studentsPlaced}</strong>
             </div>
@@ -693,12 +787,50 @@ export default function PlacementSupportPage({
               {activeYearRecord.jobRequirements.map((job) => (
                 <div key={job.id} className="ps-job-card">
                   <div className="ps-job-card-top">
-                    <span className="ps-job-company">{job.company}</span>
-                    <span className="ps-job-ctc">{job.packageLpa}</span>
+                    <span
+                      className="ps-job-company"
+                      style={
+                        job.modifiedKeys?.company ? CHANGED_FIELD_STYLE : undefined
+                      }
+                    >
+                      {job.company}
+                    </span>
+                    <span
+                      className="ps-job-ctc"
+                      style={
+                        job.modifiedKeys?.packageLpa ? CHANGED_FIELD_STYLE : undefined
+                      }
+                    >
+                      {job.packageLpa}
+                    </span>
                   </div>
-                  <p className="ps-job-role">{job.role}</p>
+                  <p
+                    className="ps-job-role"
+                    style={
+                      job.modifiedKeys?.role ? CHANGED_FIELD_STYLE : undefined
+                    }
+                  >
+                    {job.role}
+                  </p>
                   <p className="ps-job-meta">
-                    Openings: <strong>{job.openings}</strong> • {job.eligibility}
+                    Openings:{' '}
+                    <strong
+                      style={
+                        job.modifiedKeys?.openings ? CHANGED_FIELD_STYLE : undefined
+                      }
+                    >
+                      {job.openings}
+                    </strong>{' '}
+                    •{' '}
+                    <span
+                      style={
+                        job.modifiedKeys?.eligibility
+                          ? CHANGED_FIELD_STYLE
+                          : undefined
+                      }
+                    >
+                      {job.eligibility}
+                    </span>
                   </p>
                 </div>
               ))}
@@ -727,6 +859,11 @@ export default function PlacementSupportPage({
                   onChange={(e) => setPlacementRate(e.target.value)}
                   placeholder="e.g. 92"
                   className="ps-input ps-unit-input"
+                  style={
+                    savedModifiedFields.placementRate
+                      ? CHANGED_FIELD_STYLE
+                      : undefined
+                  }
                 />
                 <span className="ps-unit-suffix">%</span>
               </div>
@@ -743,6 +880,11 @@ export default function PlacementSupportPage({
                   onChange={(e) => setHighestPackage(e.target.value)}
                   placeholder="e.g. 44"
                   className="ps-input ps-unit-input"
+                  style={
+                    savedModifiedFields.highestPackage
+                      ? CHANGED_FIELD_STYLE
+                      : undefined
+                  }
                 />
                 <span className="ps-unit-suffix">LPA</span>
               </div>
@@ -759,6 +901,11 @@ export default function PlacementSupportPage({
                   onChange={(e) => setAveragePackage(e.target.value)}
                   placeholder="e.g. 6.5"
                   className="ps-input ps-unit-input"
+                  style={
+                    savedModifiedFields.averagePackage
+                      ? CHANGED_FIELD_STYLE
+                      : undefined
+                  }
                 />
                 <span className="ps-unit-suffix">LPA</span>
               </div>
@@ -772,12 +919,24 @@ export default function PlacementSupportPage({
                 onChange={(e) => setStudentsPlacedLastYear(e.target.value)}
                 placeholder="e.g. 420"
                 className="ps-input"
+                style={
+                  savedModifiedFields.studentsPlacedLastYear
+                    ? CHANGED_FIELD_STYLE
+                    : undefined
+                }
               />
             </div>
 
             <div className="ps-inline-field">
               <label className="ps-inline-label">Placement Cell</label>
-              <div className="ps-radio-row">
+              <div
+                className="ps-radio-row"
+                style={
+                  savedModifiedFields.hasPlacementCell
+                    ? CHANGED_FIELD_STYLE
+                    : undefined
+                }
+              >
                 <label className="ps-radio-label">
                   <input
                     type="radio"
@@ -818,6 +977,11 @@ export default function PlacementSupportPage({
               onChange={(e) => setCellDescription(e.target.value)}
               placeholder="Describe your placement cell, training, and support activities..."
               className="ps-textarea"
+              style={
+                savedModifiedFields.cellDescription
+                  ? CHANGED_FIELD_STYLE
+                  : undefined
+              }
             />
             <span className="ps-char-count">{cellDescription.length} / 500</span>
           </div>

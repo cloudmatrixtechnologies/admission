@@ -3,13 +3,12 @@ import mongoose from "mongoose";
 import Lead from "../leads/leadModel.mjs";
 import User from "../users/userModel.mjs";
 
-const createError = (message, statusCode = 400) => {
+const createError = (message, statusCode = 500) => {
   const error = new Error(message);
   error.statusCode = statusCode;
   return error;
 };
 
-// Automatically distribute new leads among active telecallers.
 export const assignNewLeadsToTelecallers = async () => {
   const telecallers = await User.find({
     role: "telecaller",
@@ -23,7 +22,7 @@ export const assignNewLeadsToTelecallers = async () => {
     return {
       assignedLeads: 0,
       telecallers: 0,
-      message: "No active telecallers available",
+      message: "No active telecallers available.",
     };
   }
 
@@ -32,7 +31,6 @@ export const assignNewLeadsToTelecallers = async () => {
   );
 
   const session = await mongoose.startSession();
-
   let assignedCount = 0;
 
   try {
@@ -131,7 +129,9 @@ export const assignNewLeadsToTelecallers = async () => {
               },
             },
           },
-          { session }
+          {
+            session,
+          }
         );
 
         if (result.modifiedCount === 1) {
@@ -148,7 +148,7 @@ export const assignNewLeadsToTelecallers = async () => {
     return {
       assignedLeads: assignedCount,
       telecallers: telecallers.length,
-      message: "Daily lead assignment completed",
+      message: "Daily lead assignment completed successfully.",
     };
   } catch (error) {
     throw createError(

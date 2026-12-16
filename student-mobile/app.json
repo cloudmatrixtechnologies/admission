@@ -2,38 +2,21 @@
   "expo": {
     "name": "Admizan",
     "slug": "admizan-student",
-    "version": "1.0.0",
-    "orientation": "portrait",
-    "icon": "./assets/icon.png",
-    "userInterfaceStyle": "light",
-    "ios": {
-      "supportsTablet": true,
-      "bundleIdentifier": "com.admizan.student",
-      "infoPlist": {
-        "NSCameraUsageDescription": "Admizan needs camera access to scan and upload marksheets and certificates.",
-        "NSPhotoLibraryUsageDescription": "Admizan needs photo library access to select and upload saved marksheets and certificates."
-      }
-    },
+    "icon": "./assets/brand-logo.png",
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
-        "foregroundImage": "./assets/android-icon-foreground.png",
-        "backgroundImage": "./assets/android-icon-background.png",
-        "monochromeImage": "./assets/android-icon-monochrome.png"
+        "backgroundColor": "#FFFFFF",
+        "foregroundImage": "./assets/brand-logo.png"
       },
-      "package": "com.admizan.student",
-      "permissions": [
-        "android.permission.CAMERA",
-        "android.permission.READ_EXTERNAL_STORAGE"
-      ]
+      "package": "com.admizan.student"
     },
     "web": {
-      "favicon": "./assets/favicon.png"
+      "favicon": "./assets/brand-logo.png"
     },
-    "plugins": [
-      "expo-secure-store",
-      "expo-font",
-      "@react-native-community/datetimepicker"
-    ]
+    "extra": {
+      "eas": {
+        "projectId": "11267176-b538-4446-b1ed-88187f34ce56"
+      }
+    }
   }
 }

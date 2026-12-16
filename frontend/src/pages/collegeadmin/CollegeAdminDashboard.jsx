@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect } from 'react';
 import './CollegeAdminDashboard.css';
 import CollegeLeadsPage from './CollegeLeadsPage';
 import AddCollegePage from './AddCollegePage';
@@ -86,14 +86,8 @@ export default function CollegeAdminDashboard({ onLogout }) {
 
   const [collegeMap, setCollegeMap] = useState(COLLEGE_PROFILES);
   const [selectedCode] = useState('ABC-ENG-001');
-  const [collegeNameInput, setCollegeNameInput] = useState(
-    COLLEGE_PROFILES['ABC-ENG-001'].collegeName
-  );
-  const [isEditingCollegeName, setIsEditingCollegeName] = useState(false);
   const [bgBroken, setBgBroken] = useState(false);
   const [leads] = useState(MOCK_LEADS);
-
-  const collegeNameInputRef = useRef(null);
 
   const college = collegeMap[selectedCode] || COLLEGE_PROFILES['ABC-ENG-001'];
 
@@ -131,38 +125,25 @@ export default function CollegeAdminDashboard({ onLogout }) {
     }
   };
 
-  const handleSaveCollegeName = (e) => {
-    if (e) {
-      e.preventDefault();
-      e.stopPropagation();
-    }
-    const cleanName = collegeNameInput.trim();
-    if (!cleanName) return;
-
-    setCollegeMap((prev) => ({
-      ...prev,
-      [selectedCode]: {
-        ...prev[selectedCode],
-        collegeName: cleanName,
-      },
-    }));
-    setCollegeNameInput(cleanName);
-    setIsEditingCollegeName(false);
+  // Syncs whatever College Name is entered in AddCollegePage across the entire dashboard
+  const handleSyncCollegeName = (enteredName) => {
+    const nextName = (enteredName || '').trim() || COLLEGE_PROFILES[selectedCode].collegeName;
+    setCollegeMap((prev) => {
+      const current = prev[selectedCode] || COLLEGE_PROFILES['ABC-ENG-001'];
+      return {
+        ...prev,
+        [selectedCode]: {
+          ...current,
+          collegeName: nextName,
+        },
+      };
+    });
   };
 
-  const handleEditCollegeName = (e) => {
-    if (e) {
-      e.preventDefault();
-      e.stopPropagation();
+  const handleCollegeSavedFromPage = (savedPayload) => {
+    if (savedPayload?.collegeName) {
+      handleSyncCollegeName(savedPayload.collegeName);
     }
-    setIsEditingCollegeName(true);
-    setTimeout(() => {
-      const el = collegeNameInputRef.current;
-      if (el) {
-        el.focus();
-        el.select();
-      }
-    }, 0);
   };
 
   const handleAddCollegeParentClick = () => {
@@ -287,9 +268,9 @@ export default function CollegeAdminDashboard({ onLogout }) {
         </div>
 
         <div className="cad-role-card">
-          <p className="cad-role-title">College Admin Desk</p>
+          <p className="cad-role-title">{college.collegeName}</p>
           <p className="cad-role-desc">
-            Authorized management controller for {college.collegeCode} applications and course quota.
+            Authorized management controller for {college.collegeName} ({college.collegeCode}) applications and course quota.
           </p>
         </div>
       </aside>
@@ -319,46 +300,9 @@ export default function CollegeAdminDashboard({ onLogout }) {
             </svg>
           </button>
 
-          {/* Initially only Edit button; Save appears after clicking Edit */}
-          <div className="cad-bg-toolbar">
-            <div className="cad-bg-form">
-              <input
-                ref={collegeNameInputRef}
-                type="text"
-                value={collegeNameInput}
-                onChange={(e) => setCollegeNameInput(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' && isEditingCollegeName) {
-                    handleSaveCollegeName(e);
-                  }
-                }}
-                placeholder="Enter college name..."
-                readOnly={!isEditingCollegeName}
-                className={`cad-bg-input ${isEditingCollegeName ? 'editing' : ''}`}
-              />
-              {isEditingCollegeName ? (
-                <button
-                  type="button"
-                  onClick={handleSaveCollegeName}
-                  className="cad-bg-apply-btn"
-                >
-                  Save
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={handleEditCollegeName}
-                  className="cad-bg-edit-btn"
-                >
-                  Edit
-                </button>
-              )}
-            </div>
-          </div>
-
           <div className="cad-header-actions">
             <div className="cad-preview-pill">
-              <span>Portal Preview Active</span>
+              <span>{college.collegeName} • Portal Preview Active</span>
             </div>
 
             <div className="cad-profile-pill">
@@ -370,7 +314,7 @@ export default function CollegeAdminDashboard({ onLogout }) {
               </div>
               <div className="cad-profile-info">
                 <p className="cad-profile-name">Ramesh Kumar</p>
-                <p className="cad-profile-role">College Administrator</p>
+                <p className="cad-profile-role">{college.collegeName}</p>
               </div>
             </div>
 
@@ -384,8 +328,10 @@ export default function CollegeAdminDashboard({ onLogout }) {
           {activeMenu === 'c-dashboard' && (
             <>
               <div>
-                <h1 className="cad-title">College Admin Dashboard</h1>
-                <p className="cad-breadcrumb">Admizan Panel / College Admin / Overview</p>
+                <h1 className="cad-title">{college.collegeName} — Dashboard</h1>
+                <p className="cad-breadcrumb">
+                  Admizan Panel / {college.collegeName} / Overview
+                </p>
               </div>
 
               <div className="cad-college-banner">
@@ -454,10 +400,12 @@ export default function CollegeAdminDashboard({ onLogout }) {
 
               <div className="cad-privacy-callout">
                 <div>
-                  <h4 className="cad-privacy-title">Student Privacy Protection Policy Active</h4>
+                  <h4 className="cad-privacy-title">
+                    {college.collegeName} — Student Privacy Protection Policy Active
+                  </h4>
                   <p className="cad-privacy-desc">
                     Personal contact numbers are masked for candidate security. Institutional
-                    verification is conducted via Personal ID tokens.
+                    verification for {college.collegeName} is conducted via Personal ID tokens.
                   </p>
                 </div>
               </div>
@@ -465,9 +413,11 @@ export default function CollegeAdminDashboard({ onLogout }) {
               <div className="cad-table-card">
                 <div className="cad-table-header">
                   <div>
-                    <h2 className="cad-table-title">Assigned Student Candidates</h2>
+                    <h2 className="cad-table-title">
+                      Assigned Student Candidates — {college.collegeName}
+                    </h2>
                     <p className="cad-table-sub">
-                      Showing latest candidates assigned to {college.collegeCode}
+                      Showing latest candidates assigned to {college.collegeName} ({college.collegeCode})
                     </p>
                   </div>
 
@@ -536,6 +486,8 @@ export default function CollegeAdminDashboard({ onLogout }) {
                 const matched = ADD_COLLEGE_SUB_ITEMS.find((s) => s.step === step);
                 if (matched) setActiveSubTab(matched.id);
               }}
+              onCollegeNameChange={handleSyncCollegeName}
+              onCollegeSaved={handleCollegeSavedFromPage}
               onCancel={() => setActiveMenu('c-dashboard')}
             />
           )}
