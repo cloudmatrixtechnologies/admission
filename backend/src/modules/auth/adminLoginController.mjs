@@ -8,9 +8,10 @@ const allowedAdminRoles = [
     "managerAdmin",
     "telecaller",
     "collegeAdmin",
+    "collegeStaff",
     "consultationAdmin",
+    "consultationStaff",
 ];
-
 export function createAdminLoginController(requiredRole) {
     if (!allowedAdminRoles.includes(requiredRole)) {
         throw new Error("Invalid admin role configuration.");
@@ -78,3 +79,6 @@ export const collegeAdminLoginController =
 
 export const consultationAdminLoginController =
     createAdminLoginController("consultationAdmin");
+
+    export const consultationStaffLoginController =
+    createAdminLoginController("consultationStaff");

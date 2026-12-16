@@ -1,7 +1,6 @@
 
 import mongoose from "mongoose";
 
-
 import {
   addEducationSchema,
   updateEducationSchema,
@@ -190,5 +189,98 @@ export async function deleteEducationController(req, res, next) {
     });
   } catch (error) {
     return handleEducationError(error, res, next);
+  }
+}
+
+// --------------------------------------------------
+// ADDED: VIEW STUDENT MARKS CONTROLLER
+// --------------------------------------------------
+
+export async function getStudentMarksController(req, res, next) {
+  try {
+    const student = req.studentProfile;
+
+    if (!student) {
+      return res.status(404).json({
+        success: false,
+        message: "Student profile not found.",
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: "Student marks retrieved successfully.",
+
+      student: {
+        studentId: student.studentId,
+        fullName: student.fullName,
+
+        academic: {
+          currentEducationLevel:
+            student.academic?.currentEducationLevel,
+
+          board: student.academic?.board,
+
+          streamOrGroup:
+            student.academic?.streamOrGroup,
+
+          marksDetails:
+            student.academic?.marksDetails || [],
+
+          higherEducationPath:
+            student.academic?.higherEducationPath,
+
+          courseName:
+            student.academic?.courseName,
+
+          courseDuration:
+            student.academic?.courseDuration,
+
+          semesterMarks:
+            student.academic?.semesterMarks || [],
+        },
+
+        educationHistory: (
+          student.educationHistory || []
+        ).map((education) => ({
+          educationLevel: education.educationLevel,
+          schoolClass: education.schoolClass,
+          qualificationName: education.qualificationName,
+          courseName: education.courseName,
+          status: education.status,
+
+          totalMarksObtained:
+            education.totalMarksObtained,
+
+          maximumTotalMarks:
+            education.maximumTotalMarks,
+
+          percentage: education.percentage,
+          cgpa: education.cgpa,
+
+          subjectMarks:
+            education.subjectMarks || [],
+
+          resultStructure: education.resultStructure,
+
+          semesterResults:
+            education.semesterResults || [],
+
+          yearResults:
+            education.yearResults || [],
+
+          professionalPhaseResults:
+            education.professionalPhaseResults || [],
+
+          hasCurrentArrear:
+            education.hasCurrentArrear,
+
+          currentArrearCount:
+            education.currentArrearCount,
+        })),
+      },
+    });
+  } catch (error) {
+    return next(error);
   }
 }

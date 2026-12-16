@@ -131,6 +131,15 @@ export async function requireAuth(req, res, next) {
     const user = await User.findById(payload.sub).select(
       "_id mobileNumber role status mobileVerifiedAt"
     );
+   
+let staffPermissions = {};
+
+if (
+    ["collegeStaff", "consultationStaff"].includes(user.role)
+) {
+    staffPermissions = user.permissions || {};
+}
+
 
     if (
       !user ||
@@ -149,10 +158,11 @@ export async function requireAuth(req, res, next) {
 
     // 8. Attach authenticated information to the request.
     req.user = {
-      id: user._id.toString(),
-      mobileNumber: user.mobileNumber,
-      role: user.role,
-    };
+  id: user._id.toString(),
+  mobileNumber: user.mobileNumber,
+  role: user.role,
+  permissions: staffPermissions,
+};
 
     req.sessionId = session._id.toString();
 

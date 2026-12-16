@@ -39,7 +39,8 @@ router.get(
     "telecaller",
     "collegeAdmin",
     "collegeStaff",
-    "consultationAdmin"
+   "consultationAdmin",
+    "consultationStaff"
   ),
   requireStaffPermission("viewLeads"),
   getLeadsController
@@ -63,7 +64,8 @@ router.get(
     "telecaller",
     "collegeAdmin",
     "collegeStaff",
-    "consultationAdmin"
+    "consultationAdmin",
+    "consultationStaff"
   ),
   requireStaffPermission("viewLeads"),
   getLeadByIdController
@@ -116,14 +118,19 @@ router.patch(
   allowRoles("telecaller"),
   updateLeadFollowUpStatusController
 );
-
-// Review lead - College Admin and College Staff
+// Review lead - College Admin, College Staff and Consultation roles.
 router.patch(
   "/:leadId/review",
   requireAuth,
-  allowRoles("collegeAdmin", "collegeStaff"),
+  allowRoles(
+    "collegeAdmin",
+    "collegeStaff",
+    "consultationAdmin",
+    "consultationStaff"
+  ),
   requireStaffPermission("updateLeads"),
   reviewLeadController
 );
+
 
 export default router;

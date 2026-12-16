@@ -62,6 +62,7 @@ export async function requireStudentDocumentAccess(
             "telecaller",
             "collegeAdmin",
             "consultationAdmin",
+            "consultationStaff",
         ];
 
         // College Admin and College Staff access.
@@ -191,6 +192,46 @@ export async function requireStudentDocumentAccess(
                 $in: ["accepted", "re_requested"],
             };
         }
+        else if (role === "consultationStaff") {
+    const staff = await User.findOne({
+        _id: userId,
+        role: "consultationStaff",
+        status: "active",
+    }).select("createdBy permissions");
+
+    if (!staff || !staff.createdBy) {
+        return res.status(403).json({
+            success: false,
+            message: "Consultation Staff account not found.",
+        });
+    }
+
+    if (staff.permissions?.viewCertificates !== true) {
+        return res.status(403).json({
+            success: false,
+            message: "You do not have permission to view certificates.",
+        });
+    }
+
+    const consultationAdmin = await User.findOne({
+        _id: staff.createdBy,
+        role: "consultationAdmin",
+        status: "active",
+    }).select("_id");
+
+    if (!consultationAdmin) {
+        return res.status(403).json({
+            success: false,
+            message: "Associated Consultation Admin not found.",
+        });
+    }
+
+    leadFilter.assignedAdmin = consultationAdmin._id;
+    leadFilter.assignedAdminRole = "consultationAdmin";
+    leadFilter.status = {
+        $in: ["accepted", "re_requested"],
+    };
+}
 
         const authorizedLead = await Lead.exists(leadFilter);
 

@@ -5,6 +5,7 @@ import {
   addEducationController,
   updateEducationController,
   deleteEducationController,
+  getStudentMarksController,
 } from "./educationController.mjs";
 
 import { requireAuth } from "../auth/authMiddleware.mjs";
@@ -296,6 +297,14 @@ router.delete(
   requireAuth,
   requireStudentProfileAccess,
   deleteEducationController
+);
+
+// View student marks securely.
+router.get(
+  "/:studentId/marks",
+  requireAuth,
+  requireStudentProfileViewAccess,
+  getStudentMarksController
 );
 
 export default router;
