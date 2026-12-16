@@ -32,6 +32,7 @@ const userSchema = new mongoose.Schema(
         "collegeAdmin",
         "collegeStaff",
         "consultationAdmin",
+        "consultationStaff",
       ],
       immutable: true,
     },
@@ -48,15 +49,14 @@ const userSchema = new mongoose.Schema(
     },
 
     // College Admin who created the staff account.
-    createdBy: {
-      type: mongoose.Schema.Types.ObjectId,
-      ref: "User",
-      default: null,
-      required: function () {
-        return this.role === "collegeStaff";
-      },
-      immutable: true,
+   createdBy: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: "User",
+    default: null,
+    required: function () {
+        return ["collegeStaff", "consultationStaff"].includes(this.role);
     },
+},
 
     // Permissions assigned to college staff by the college admin.
     permissions: {

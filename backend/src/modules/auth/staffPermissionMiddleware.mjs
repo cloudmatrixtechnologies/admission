@@ -20,9 +20,12 @@ export function requireStaffPermission(permission) {
       });
     }
 
-    if (req.user.role !== "collegeStaff") {
-      return next();
-    }
+if (
+    !["collegeStaff", "consultationStaff"].includes(req.user.role)
+) {
+    return next();
+}
+
 
     if (!req.user.permissions?.[permission]) {
       return res.status(403).json({

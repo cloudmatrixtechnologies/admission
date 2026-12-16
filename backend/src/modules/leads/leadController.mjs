@@ -14,7 +14,11 @@ import {
 
 export const createLeadController = async (req, res, next) => {
   try {
-    const lead = await createLead(req.body, req.user.id);
+    const lead = await createLead(
+  req.body,
+  req.user.id,
+  req.user.role
+);
 
     if (!lead) {
       return res.status(404).json({

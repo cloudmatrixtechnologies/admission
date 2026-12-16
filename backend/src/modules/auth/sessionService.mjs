@@ -13,6 +13,7 @@ const adminRoles = [
   "collegeAdmin",
   "collegeStaff",
   "consultationAdmin",
+  "consultationStaff",
 ];
 
 

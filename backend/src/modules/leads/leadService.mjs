@@ -1,3 +1,4 @@
+
 import mongoose from "mongoose";
 import Lead from "./leadModel.mjs";
 import User from "../users/userModel.mjs";
@@ -67,7 +68,7 @@ const adminRoles = [
   "consultationAdmin",
 ];
 
-// Resolve the College assigned to a College Staff account and its College Admin.
+// Resolve College Staff access.
 const getCollegeStaffLeadAccess = async (userId) => {
   const staff = await User.findOne({
     _id: userId,
@@ -76,7 +77,10 @@ const getCollegeStaffLeadAccess = async (userId) => {
   }).select("college permissions");
 
   if (!staff?.college) {
-    throw createError("College Staff account or College not found", 403);
+    throw createError(
+      "College Staff account or College not found",
+      403
+    );
   }
 
   const college = await College.findOne({
@@ -95,27 +99,76 @@ const getCollegeStaffLeadAccess = async (userId) => {
   };
 };
 
-// Student details are available to College users only after lead acceptance.
-// College Staff additionally needs the viewStudents permission.
+// Resolve Consultation Staff access and its Consultation Admin.
+const getConsultationStaffLeadAccess = async (userId) => {
+  const staff = await User.findOne({
+    _id: userId,
+    role: "consultationStaff",
+    status: "active",
+  }).select("createdBy permissions");
+
+  if (!staff?.createdBy) {
+    throw createError(
+      "Consultation Staff account or Consultation Admin not found",
+      403
+    );
+  }
+
+  const consultationAdmin = await User.findOne({
+    _id: staff.createdBy,
+    role: "consultationAdmin",
+    status: "active",
+  }).select("_id");
+
+  if (!consultationAdmin) {
+    throw createError("Consultation Admin not found", 404);
+  }
+
+  return {
+    consultationAdminId: consultationAdmin._id,
+    permissions: staff.permissions || {},
+  };
+};
+
+// Apply role-based student visibility.
 const applyLeadStudentVisibility = (lead, role, permissions = {}) => {
   if (!lead) return lead;
 
   const isCollegeRole =
     role === "collegeAdmin" || role === "collegeStaff";
 
+  const isConsultationStaff =
+    role === "consultationStaff";
+
   const canViewStudent =
     lead.status === "accepted" &&
-    (role === "collegeAdmin" ||
-      (role === "collegeStaff" && permissions.viewStudents === true));
+    (
+      role === "collegeAdmin" ||
+      (
+        role === "collegeStaff" &&
+        permissions.viewStudents === true
+      ) ||
+      (
+        isConsultationStaff &&
+        permissions.viewStudents === true
+      )
+    );
 
-  if (isCollegeRole && !canViewStudent) {
+  if (
+    (isCollegeRole || isConsultationStaff) &&
+    !canViewStudent
+  ) {
     lead.student = null;
   }
 
   return lead;
 };
 
-const applyLeadStudentVisibilityToList = (leads, role, permissions = {}) =>
+const applyLeadStudentVisibilityToList = (
+  leads,
+  role,
+  permissions = {}
+) =>
   leads.map((lead) =>
     applyLeadStudentVisibility(lead, role, permissions)
   );
@@ -210,17 +263,44 @@ const getRoleQuery = (userId, role, staffAccess = null) => {
 
   if (role === "collegeStaff") {
     if (!staffAccess) {
-      throw createError("College Staff access could not be verified", 403);
+      throw createError(
+        "College Staff access could not be verified",
+        403
+      );
     }
 
     if (staffAccess.permissions.viewLeads !== true) {
-      throw createError("You do not have permission to view leads", 403);
+      throw createError(
+        "You do not have permission to view leads",
+        403
+      );
     }
 
     return {
       assignedAdmin: staffAccess.collegeAdminId,
       assignedAdminRole: "collegeAdmin",
       interestedColleges: staffAccess.collegeId,
+    };
+  }
+
+  if (role === "consultationStaff") {
+    if (!staffAccess) {
+      throw createError(
+        "Consultation Staff access could not be verified",
+        403
+      );
+    }
+
+    if (staffAccess.permissions.viewLeads !== true) {
+      throw createError(
+        "You do not have permission to view leads",
+        403
+      );
+    }
+
+    return {
+      assignedAdmin: staffAccess.consultationAdminId,
+      assignedAdminRole: "consultationAdmin",
     };
   }
 
@@ -298,11 +378,18 @@ export const getLeads = async (
   userId,
   role
 ) => {
-  const staffAccess = role === "collegeStaff"
-    ? await getCollegeStaffLeadAccess(userId)
-    : null;
+  const staffAccess =
+    role === "collegeStaff"
+      ? await getCollegeStaffLeadAccess(userId)
+      : role === "consultationStaff"
+        ? await getConsultationStaffLeadAccess(userId)
+        : null;
 
-  const roleQuery = getRoleQuery(userId, role, staffAccess);
+  const roleQuery = getRoleQuery(
+    userId,
+    role,
+    staffAccess
+  );
 
   const query = {
     isActive: true,
@@ -325,9 +412,13 @@ export const getLeads = async (
 
     if (
       role === "collegeStaff" &&
-      String(filters.interestedCollege) !== String(staffAccess.collegeId)
+      String(filters.interestedCollege) !==
+        String(staffAccess.collegeId)
     ) {
-      throw createError("You cannot view leads from another college", 403);
+      throw createError(
+        "You cannot view leads from another college",
+        403
+      );
     }
 
     query.interestedColleges =
@@ -340,7 +431,10 @@ export const getLeads = async (
       "Telecaller ID"
     );
 
-    if (role !== "superAdmin" && role !== "managerAdmin") {
+    if (
+      role !== "superAdmin" &&
+      role !== "managerAdmin"
+    ) {
       throw createError(
         "You cannot filter leads by another telecaller",
         403
@@ -357,7 +451,10 @@ export const getLeads = async (
       "Admin ID"
     );
 
-    if (role !== "superAdmin" && role !== "managerAdmin") {
+    if (
+      role !== "superAdmin" &&
+      role !== "managerAdmin"
+    ) {
       throw createError(
         "You cannot filter leads by another admin",
         403
@@ -398,11 +495,18 @@ export const getLeadById = async (
 ) => {
   validateId(leadId, "Lead ID");
 
-  const staffAccess = role === "collegeStaff"
-    ? await getCollegeStaffLeadAccess(userId)
-    : null;
+  const staffAccess =
+    role === "collegeStaff"
+      ? await getCollegeStaffLeadAccess(userId)
+      : role === "consultationStaff"
+        ? await getConsultationStaffLeadAccess(userId)
+        : null;
 
-  const roleQuery = getRoleQuery(userId, role, staffAccess);
+  const roleQuery = getRoleQuery(
+    userId,
+    role,
+    staffAccess
+  );
 
   const lead = await populateLead(
     Lead.findOne({
@@ -819,7 +923,7 @@ export const updateLeadFollowUpStatus = async (
   );
 };
 
-// Review a lead. College Admin and authorized College Staff can review.
+// Review a lead. College and Consultation Admin/Staff can review.
 export const reviewLead = async (
   leadId,
   userId,
@@ -838,7 +942,10 @@ export const reviewLead = async (
     staffPermissions = staffAccess.permissions || {};
 
     if (staffPermissions.updateLeads !== true) {
-      throw createError("You do not have permission to update leads", 403);
+      throw createError(
+        "You do not have permission to update leads",
+        403
+      );
     }
 
     reviewQuery = {
@@ -849,10 +956,35 @@ export const reviewLead = async (
   } else if (role === "collegeAdmin") {
     reviewQuery = {
       assignedAdmin: userId,
-      assignedAdminRole: role,
+      assignedAdminRole: "collegeAdmin",
+    };
+  } else if (role === "consultationStaff") {
+    const staffAccess =
+      await getConsultationStaffLeadAccess(userId);
+
+    staffPermissions = staffAccess.permissions || {};
+
+    if (staffPermissions.updateLeads !== true) {
+      throw createError(
+        "You do not have permission to update leads",
+        403
+      );
+    }
+
+    reviewQuery = {
+      assignedAdmin: staffAccess.consultationAdminId,
+      assignedAdminRole: "consultationAdmin",
+    };
+  } else if (role === "consultationAdmin") {
+    reviewQuery = {
+      assignedAdmin: userId,
+      assignedAdminRole: "consultationAdmin",
     };
   } else {
-    throw createError("You are not allowed to review leads", 403);
+    throw createError(
+      "You are not allowed to review leads",
+      403
+    );
   }
 
   const allowedDecisions = [
@@ -879,6 +1011,7 @@ export const reviewLead = async (
   }
 
   const previousStatus = lead.status;
+
   lead.status = decision;
   lead.reviewRemarks = remarks || "";
 
@@ -893,7 +1026,9 @@ export const reviewLead = async (
 
   await lead.save();
 
-  const populatedLead = await populateLead(Lead.findById(lead._id));
+  const populatedLead = await populateLead(
+    Lead.findById(lead._id)
+  );
 
   return applyLeadStudentVisibility(
     populatedLead,

@@ -166,6 +166,108 @@ export async function requireCollegeStudentProfileAccess(req, res, next) {
   }
 }
 
+// --------------------------------------------------
+// ADDED: CONSULTATION ADMIN / CONSULTATION STAFF ACCESS
+// --------------------------------------------------
+
+async function requireConsultationStudentAccess(
+  userId,
+  role,
+  studentId
+) {
+  let consultationAdminId;
+
+  // Consultation Admin
+  if (role === "consultationAdmin") {
+    const admin = await User.findOne({
+      _id: userId,
+      role: "consultationAdmin",
+      status: "active",
+    }).select("_id");
+
+    if (!admin) {
+      return {
+        allowed: false,
+        status: 403,
+        error: "Consultation Admin account not found.",
+      };
+    }
+
+    consultationAdminId = admin._id;
+  }
+
+  // Consultation Staff
+  else if (role === "consultationStaff") {
+    const staff = await User.findOne({
+      _id: userId,
+      role: "consultationStaff",
+      status: "active",
+    }).select("createdBy permissions");
+
+    if (!staff || !staff.createdBy) {
+      return {
+        allowed: false,
+        status: 403,
+        error: "Consultation Staff account not found.",
+      };
+    }
+
+    if (staff.permissions?.viewStudents !== true) {
+      return {
+        allowed: false,
+        status: 403,
+        error: "You do not have permission to view students.",
+      };
+    }
+
+    // Verify the Consultation Admin who created this staff.
+    const admin = await User.findOne({
+      _id: staff.createdBy,
+      role: "consultationAdmin",
+      status: "active",
+    }).select("_id");
+
+    if (!admin) {
+      return {
+        allowed: false,
+        status: 403,
+        error: "Associated Consultation Admin not found.",
+      };
+    }
+
+    consultationAdminId = admin._id;
+  }
+
+  else {
+    return {
+      allowed: false,
+      status: 403,
+      error: "Access denied.",
+    };
+  }
+
+  // Check accepted lead assigned to Consultation Admin.
+  const acceptedLead = await Lead.exists({
+    student: studentId,
+    assignedAdmin: consultationAdminId,
+    assignedAdminRole: "consultationAdmin",
+    status: "accepted",
+    isActive: true,
+  });
+
+  if (!acceptedLead) {
+    return {
+      allowed: false,
+      status: 404,
+      error: "Accepted student lead not found.",
+    };
+  }
+
+  return {
+    allowed: true,
+  };
+}
+
 // View access for authorized users.
 export async function requireStudentProfileViewAccess(req, res, next) {
   try {
@@ -289,6 +391,31 @@ export async function requireStudentProfileViewAccess(req, res, next) {
 
       req.studentProfile = student;
       req.studentProfileVisibility = "full";
+      return next();
+    }
+
+    // ADDED: CONSULTATION ADMIN / CONSULTATION STAFF
+
+    if (
+      role === "consultationAdmin" ||
+      role === "consultationStaff"
+    ) {
+      const access = await requireConsultationStudentAccess(
+        userId,
+        role,
+        student._id
+      );
+
+      if (!access.allowed) {
+        return res.status(access.status).json({
+          success: false,
+          message: access.error,
+        });
+      }
+
+      req.studentProfile = student;
+      req.studentProfileVisibility = "full";
+
       return next();
     }
 
