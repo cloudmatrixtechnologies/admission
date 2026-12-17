@@ -9,9 +9,12 @@ import {
   saveConsultationLeads,
 } from "./consultationLeadsStore";
 
+const LEADS_API_URL = "/api/leads";
+
 const INITIAL_LEADS_DATA = [
   {
     id: 1,
+    leadId: null,
     studentId: "STU-2026-0142",
     initials: "AK",
     name: "Arun Kumar",
@@ -29,6 +32,7 @@ const INITIAL_LEADS_DATA = [
     total12: "556 / 600",
     percentage12: "92.7",
     status: "Pending",
+    backendStatus: "under_review",
     reRequested: false,
     marks10: [
       { subject: "Tamil", marks: 88, total: 100 },
@@ -64,6 +68,7 @@ const INITIAL_LEADS_DATA = [
   },
   {
     id: 2,
+    leadId: null,
     studentId: "STU-2026-0158",
     initials: "VR",
     name: "Vignesh R",
@@ -81,6 +86,7 @@ const INITIAL_LEADS_DATA = [
     total12: "510 / 600",
     percentage12: "85.0",
     status: "Pending",
+    backendStatus: "under_review",
     reRequested: false,
     marks10: [
       { subject: "Tamil", marks: 85, total: 100 },
@@ -101,6 +107,7 @@ const INITIAL_LEADS_DATA = [
   },
   {
     id: 3,
+    leadId: null,
     studentId: "STU-2026-0167",
     initials: "KM",
     name: "Kavya M",
@@ -118,6 +125,7 @@ const INITIAL_LEADS_DATA = [
     total12: "462 / 600",
     percentage12: "77.0",
     status: "Pending",
+    backendStatus: "under_review",
     reRequested: false,
     marks10: [
       { subject: "Tamil", marks: 80, total: 100 },
@@ -138,6 +146,7 @@ const INITIAL_LEADS_DATA = [
   },
   {
     id: 4,
+    leadId: null,
     studentId: "STU-2026-0184",
     initials: "DS",
     name: "Divya S",
@@ -155,6 +164,7 @@ const INITIAL_LEADS_DATA = [
     total12: "572 / 600",
     percentage12: "95.3",
     status: "Pending",
+    backendStatus: "under_review",
     reRequested: false,
     marks10: [
       { subject: "Tamil", marks: 93, total: 100 },
@@ -198,6 +208,67 @@ function toArray(val) {
   return [];
 }
 
+function mapBackendStatusToLabel(status) {
+  if (status === "accepted" || status === "converted") return "Admitted";
+  if (status === "rejected") return "Rejected";
+  return "Pending";
+}
+
+// Backend leadModel / leadService populated object -> Frontend row format
+function mapBackendLeadToRow(lead, index) {
+  const student = lead.student || null;
+  const colleges = Array.isArray(lead.interestedColleges)
+    ? lead.interestedColleges
+        .map((c) => (typeof c === "string" ? c : c?.collegeName))
+        .filter(Boolean)
+    : [];
+  const courses = Array.isArray(lead.interestedCourses)
+    ? lead.interestedCourses
+        .map((c) =>
+          typeof c === "string" ? c : c?.courseName || c?.name || c?.title
+        )
+        .filter(Boolean)
+    : [];
+
+  const studentName = student?.fullName || "Hidden until Accepted";
+  const studentId = student?.studentId || lead._id || `LEAD-${index + 1}`;
+  const createdDate = lead.createdAt
+    ? new Date(lead.createdAt).toLocaleDateString("en-IN", {
+        day: "2-digit",
+        month: "short",
+        year: "numeric",
+      })
+    : "-";
+
+  return {
+    id: index + 1,
+    leadId: lead._id,
+    studentId,
+    initials: getInitials(studentName),
+    name: studentName,
+    applicationDate: createdDate,
+    mobile: student?.studentMobile || "Masked",
+    email: student?.email || "Masked",
+    dob: "-",
+    gender: "-",
+    interestedCoursePrimary: courses.join(", ") || "Not Specified",
+    allInterestedCourses: courses,
+    interestedCollege: colleges.join(", ") || "Not Specified",
+    allInterestedColleges: colleges,
+    total10: "-",
+    percentage10: "-",
+    total12: "-",
+    percentage12: "-",
+    status: mapBackendStatusToLabel(lead.status),
+    backendStatus: lead.status,
+    reRequested: lead.status === "re_requested",
+    reviewRemarks: lead.reviewRemarks || "",
+    marks10: [],
+    marks12: [],
+    certificates: [],
+  };
+}
+
 function buildCombinedLeads() {
   const map = new Map();
 
@@ -228,6 +299,7 @@ function buildCombinedLeads() {
       map.set(sid, {
         ...(existing || {
           id: idx + 100,
+          leadId: cItem.leadId || null,
           studentId: sid,
           initials: getInitials(cItem.name),
           name: cItem.name || "Student",
@@ -303,6 +375,7 @@ function buildCombinedLeads() {
           map.set(sid, {
             ...(existing || {
               id: idx + 200,
+              leadId: mItem.leadId || null,
               studentId: sid,
               initials: getInitials(mItem.name),
               name: mItem.name || "Student",
@@ -314,12 +387,14 @@ function buildCombinedLeads() {
               total10: mItem.total10 || "440 / 500",
               total12: mItem.total12 || "530 / 600",
               reRequested: false,
-              marks10: Array.isArray(mItem.marks10) && mItem.marks10.length > 0
-                ? mItem.marks10
-                : INITIAL_LEADS_DATA[0].marks10,
-              marks12: Array.isArray(mItem.marks12) && mItem.marks12.length > 0
-                ? mItem.marks12
-                : INITIAL_LEADS_DATA[0].marks12,
+              marks10:
+                Array.isArray(mItem.marks10) && mItem.marks10.length > 0
+                  ? mItem.marks10
+                  : INITIAL_LEADS_DATA[0].marks10,
+              marks12:
+                Array.isArray(mItem.marks12) && mItem.marks12.length > 0
+                  ? mItem.marks12
+                  : INITIAL_LEADS_DATA[0].marks12,
               certificates: Array.isArray(mItem.certificates) ? mItem.certificates : [],
             }),
             name: mItem.name || existing?.name || "Student",
@@ -357,12 +432,53 @@ function buildCombinedLeads() {
 
 export default function ConsultationLeadsPage() {
   const [leads, setLeads] = useState(buildCombinedLeads);
+  const [isBackendConnected, setIsBackendConnected] = useState(false);
   const [searchTerm, setSearchTerm] = useState("");
   const [previewStudent, setPreviewStudent] = useState(null);
   const [acceptedStudentPage, setAcceptedStudentPage] = useState(null);
   const [openReRequestPage, setOpenReRequestPage] = useState(false);
 
+  // Backend sync: database-la data irundhaa dummy data automatic-aa replace aagum
   useEffect(() => {
+    let isMounted = true;
+
+    const fetchBackendLeads = async () => {
+      try {
+        const res = await fetch(LEADS_API_URL, {
+          method: "GET",
+          credentials: "include",
+        });
+
+        if (!res.ok) return;
+
+        const result = await res.json();
+        if (
+          !isMounted ||
+          !result?.success ||
+          !Array.isArray(result.data) ||
+          result.data.length === 0
+        ) {
+          // Database empty-aa irundhaa dummy data apdiye irukkum
+          return;
+        }
+
+        const mapped = result.data.map(mapBackendLeadToRow);
+        setLeads(mapped);
+        setIsBackendConnected(true);
+      } catch {
+        // Backend offline-aa irundhaa local dummy data continue aagum
+      }
+    };
+
+    fetchBackendLeads();
+
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (isBackendConnected) return;
     const sync = () => setLeads(buildCombinedLeads());
     sync();
     window.addEventListener("storage", sync);
@@ -371,10 +487,11 @@ export default function ConsultationLeadsPage() {
       window.removeEventListener("storage", sync);
       window.removeEventListener(CONSULTATION_LEADS_EVENT, sync);
     };
-  }, []);
+  }, [isBackendConnected]);
 
   const persistUpdatedLeads = (nextList) => {
     setLeads(nextList);
+    if (isBackendConnected) return;
     saveConsultationLeads(
       nextList.map((row) => ({
         id: row.studentId,
@@ -396,8 +513,28 @@ export default function ConsultationLeadsPage() {
     );
   };
 
-  const handleAcceptApplication = (student) => {
-    const updatedStudent = { ...student, status: "Admitted", reRequested: false };
+  const callBackendReview = async (leadId, decision, remarks = "") => {
+    if (!isBackendConnected || !leadId) return;
+    try {
+      await fetch(`${LEADS_API_URL}/${leadId}/review`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ decision, remarks }),
+      });
+    } catch {
+      // Keep UI responsive
+    }
+  };
+
+  const handleAcceptApplication = async (student) => {
+    await callBackendReview(student.leadId, "accepted", "Accepted by consultation");
+    const updatedStudent = {
+      ...student,
+      status: "Admitted",
+      backendStatus: "accepted",
+      reRequested: false,
+    };
     const nextList = leads.map((item) =>
       item.studentId === student.studentId ? updatedStudent : item
     );
@@ -407,19 +544,34 @@ export default function ConsultationLeadsPage() {
     setAcceptedStudentPage(updatedStudent);
   };
 
-  const handleRejectApplication = (student) => {
+  const handleRejectApplication = async (student) => {
+    await callBackendReview(student.leadId, "rejected", "Rejected by consultation");
     const nextList = leads.map((item) =>
-      item.studentId === student.studentId ? { ...item, status: "Rejected" } : item
+      item.studentId === student.studentId
+        ? { ...item, status: "Rejected", backendStatus: "rejected" }
+        : item
     );
     persistUpdatedLeads(nextList);
     setPreviewStudent(null);
     setAcceptedStudentPage(null);
   };
 
-  const handleReRequestStudent = (studentId) => {
+  const handleReRequestStudent = async (studentId) => {
+    const target = leads.find((item) => item.studentId === studentId);
+    if (target) {
+      await callBackendReview(
+        target.leadId,
+        "re_requested",
+        "Re-requested by consultation"
+      );
+    }
     const nextList = leads.map((item) =>
       item.studentId === studentId
-        ? { ...item, reRequested: !item.reRequested }
+        ? {
+            ...item,
+            reRequested: !item.reRequested,
+            backendStatus: !item.reRequested ? "re_requested" : item.backendStatus,
+          }
         : item
     );
     persistUpdatedLeads(nextList);

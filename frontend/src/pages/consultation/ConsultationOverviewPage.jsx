@@ -5,6 +5,22 @@ import {
   loadConsultationLeads,
 } from "./consultationLeadsStore";
 
+const DASHBOARD_API_URL = "/api/consultation/dashboard";
+
+// Backend API fail aana / server off-aa irundha mattum fallback dummy data
+const INITIAL_DASHBOARD_STATS = {
+  consultationAccountCount: 48,
+  totalAllocatedLeads: 256,
+  pendingVerificationCount: 27,
+  confirmedAdmissionCount: 19,
+  collegeWiseLeads: [
+    { collegeId: "CLG-1", collegeName: "ABC Engineering College", leadCount: 2 },
+    { collegeId: "CLG-2", collegeName: "XYZ Arts & Science College", leadCount: 1 },
+    { collegeId: "CLG-3", collegeName: "LMN Engineering College", leadCount: 1 },
+    { collegeId: "CLG-4", collegeName: "PQR Polytechnic College", leadCount: 1 },
+  ],
+};
+
 const INITIAL_ENQUIRIES = [
   {
     id: "AP-2001",
@@ -88,7 +104,9 @@ function buildEnquiriesFromStore() {
     const resolvedCollege =
       lead.recommendedCollege && lead.recommendedCollege !== "-"
         ? lead.recommendedCollege
-        : lead.college || INITIAL_ENQUIRIES[idx]?.interestedCollege || "Not Specified";
+        : lead.college ||
+          INITIAL_ENQUIRIES[idx]?.interestedCollege ||
+          "Not Specified";
 
     return {
       id: lead.id || `AP-${2001 + idx}`,
@@ -107,8 +125,51 @@ function buildEnquiriesFromStore() {
 }
 
 export default function ConsultationOverviewPage({ onNavigateMenu }) {
+  const [dashboardStats, setDashboardStats] = useState(INITIAL_DASHBOARD_STATS);
   const [enquiries, setEnquiries] = useState(buildEnquiriesFromStore);
   const [selectedLead, setSelectedLead] = useState(null);
+
+  // Automatic backend fetch: real data vandhaa dummy data replace aagidum
+  useEffect(() => {
+    let isMounted = true;
+
+    const fetchDashboardStats = async () => {
+      try {
+        const res = await fetch(DASHBOARD_API_URL, {
+          method: "GET",
+          headers: { "Content-Type": "application/json" },
+          credentials: "include",
+        });
+
+        if (!res.ok) return;
+
+        const result = await res.json();
+        if (!isMounted || !result?.success || !result?.data) return;
+
+        setDashboardStats({
+          consultationAccountCount:
+            result.data.consultationAccountCount ?? 0,
+          totalAllocatedLeads: result.data.totalAllocatedLeads ?? 0,
+          pendingVerificationCount:
+            result.data.pendingVerificationCount ?? 0,
+          confirmedAdmissionCount:
+            result.data.confirmedAdmissionCount ?? 0,
+          collegeWiseLeads: Array.isArray(result.data.collegeWiseLeads)
+            ? result.data.collegeWiseLeads
+            : [],
+        });
+      } catch (err) {
+        // Backend connect aagala na fallback dummy data apdiye irukkum
+        console.warn("Using fallback dashboard data:", err.message);
+      }
+    };
+
+    fetchDashboardStats();
+
+    return () => {
+      isMounted = false;
+    };
+  }, []);
 
   useEffect(() => {
     const sync = () => setEnquiries(buildEnquiriesFromStore());
@@ -123,21 +184,25 @@ export default function ConsultationOverviewPage({ onNavigateMenu }) {
 
   return (
     <div className="cov-page">
-      {/* 4 Metric Cards */}
+      {/* 4 Metric Cards - Backend variable names matched */}
       <div className="cov-metrics-grid">
         <div className="cov-metric-card">
           <div className="cov-metric-icon blue">👥</div>
           <div>
             <p className="cov-metric-label">Total Leads</p>
-            <h3 className="cov-metric-val blue">256</h3>
+            <h3 className="cov-metric-val blue">
+              {dashboardStats.totalAllocatedLeads}
+            </h3>
           </div>
         </div>
 
         <div className="cov-metric-card">
           <div className="cov-metric-icon green">👤+</div>
           <div>
-            <p className="cov-metric-label">New Leads</p>
-            <h3 className="cov-metric-val green">48</h3>
+            <p className="cov-metric-label">Member Accounts</p>
+            <h3 className="cov-metric-val green">
+              {dashboardStats.consultationAccountCount}
+            </h3>
           </div>
         </div>
 
@@ -145,7 +210,9 @@ export default function ConsultationOverviewPage({ onNavigateMenu }) {
           <div className="cov-metric-icon amber">🕒</div>
           <div>
             <p className="cov-metric-label">Pending Verification</p>
-            <h3 className="cov-metric-val amber">27</h3>
+            <h3 className="cov-metric-val amber">
+              {dashboardStats.pendingVerificationCount}
+            </h3>
           </div>
         </div>
 
@@ -153,7 +220,9 @@ export default function ConsultationOverviewPage({ onNavigateMenu }) {
           <div className="cov-metric-icon emerald">✓</div>
           <div>
             <p className="cov-metric-label">Converted Admissions</p>
-            <h3 className="cov-metric-val emerald">19</h3>
+            <h3 className="cov-metric-val emerald">
+              {dashboardStats.confirmedAdmissionCount}
+            </h3>
           </div>
         </div>
       </div>

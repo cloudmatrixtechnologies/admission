@@ -1,11 +1,11 @@
 import React, { useState, useRef, useEffect, useMemo } from "react";
 import "./AllLeads.css";
 import StudentLeadDetailsPage from "./StudentLeadDetailsPage";
+import { managerAdminApi } from "../../services/managerAdminApi";
 
 // Backend API connect aanadhum indha toggle-ai false-aaga maathavum
 const USE_DUMMY_API = true;
 
-// Backend Lead schema structure-kku yetha dummy data
 const DUMMY_ALL_LEADS = [
   {
     _id: "67501a000000000000000001",
@@ -161,7 +161,6 @@ const DUMMY_ALL_LEADS = [
   },
 ];
 
-// Normalize backend Lead document into UI-friendly row + full student/parent record
 function normalizeLead(lead) {
   const student =
     typeof lead.student === "object" && lead.student !== null ? lead.student : {};
@@ -171,8 +170,8 @@ function normalizeLead(lead) {
       : {};
   const courses = Array.isArray(lead.interestedCourses) ? lead.interestedCourses : [];
 
-  const tenthRaw = student.tenth ?? student.tenthPercentage ?? lead.tenth;
-  const twelfthRaw = student.twelfth ?? student.twelfthPercentage ?? lead.twelfth;
+  const tenthRaw = student.tenth ?? student.tenthPercentage ?? lead.tenthPercentage ?? lead.tenth;
+  const twelfthRaw = student.twelfth ?? student.twelfthPercentage ?? lead.twelfthPercentage ?? lead.twelfth;
 
   const formatPct = (val) => {
     if (val === undefined || val === null || val === "") return "N/A";
@@ -182,7 +181,12 @@ function normalizeLead(lead) {
 
   const resolvedName = student.name || lead.fullName || lead.name || "N/A";
   const resolvedCollege =
-    college.name || college.collegeName || lead.selectedCollege || lead.college || "N/A";
+    college.name ||
+    college.collegeName ||
+    (typeof lead.interestedCollege === "string" ? lead.interestedCollege : "") ||
+    lead.selectedCollege ||
+    lead.college ||
+    "N/A";
   const resolvedCourse =
     courses
       .map((c) => (typeof c === "object" ? c.name || c.courseName : c))
@@ -260,18 +264,32 @@ const IN_PROGRESS_STATUSES = new Set([
 const CONVERTED_STATUSES = new Set(["accepted", "converted"]);
 
 async function fetchLeadsFromApi() {
-  const response = await fetch("/api/super-admin/leads");
-  if (!response.ok) {
-    throw new Error("Failed to fetch leads");
-  }
-  const result = await response.json();
-  const list = Array.isArray(result) ? result : result.data || result.students || [];
-  return list.map(normalizeLead);
+  const [unassignedRes, assignedRes] = await Promise.allSettled([
+    managerAdminApi.getUnassignedLeads(),
+    managerAdminApi.getAssignedLeads(),
+  ]);
+
+  const unassignedList =
+    unassignedRes.status === "fulfilled" && unassignedRes.value
+      ? Array.isArray(unassignedRes.value)
+        ? unassignedRes.value
+        : unassignedRes.value?.leads || unassignedRes.value?.data || unassignedRes.value?.students || []
+      : [];
+
+  const assignedList =
+    assignedRes.status === "fulfilled" && assignedRes.value
+      ? Array.isArray(assignedRes.value)
+        ? assignedRes.value
+        : assignedRes.value?.leads || assignedRes.value?.data || assignedRes.value?.students || []
+      : [];
+
+  const merged = [...unassignedList, ...assignedList];
+  return merged.map(normalizeLead);
 }
 
 export default function AllLeadsPage({
   onViewStudentDetails,
-  currentUserRole = "Super Admin",
+  currentUserRole = "Manager Admin",
 }) {
   const [leads, setLeads] = useState(() =>
     USE_DUMMY_API ? DUMMY_ALL_LEADS.map(normalizeLead) : []
@@ -453,7 +471,7 @@ export default function AllLeadsPage({
     <div className="al-container">
       <div className="dashboard-header-box">
         <h1 className="al-header-title">All Leads</h1>
-        <p className="al-header-sub">Admizan Panel / Super Admin / All Leads</p>
+        <p className="al-header-sub">Admizan Panel / Manager Admin / All Leads</p>
       </div>
 
       <div className="al-metrics-grid">

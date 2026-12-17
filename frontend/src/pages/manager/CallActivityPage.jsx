@@ -1,5 +1,6 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useCallback } from 'react';
 import './CallActivity.css';
+import { managerAdminApi } from '../../services/managerAdminApi';
 
 const MONTH_NAMES = [
   'January', 'February', 'March', 'April', 'May', 'June',
@@ -8,7 +9,6 @@ const MONTH_NAMES = [
 
 const WEEK_DAYS = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
 
-// Initial Call Activity Logs (Matching Manager Call Activity UI)
 const INITIAL_CALL_LOGS = [
   { id: 'CALL-501', studentName: 'Arun Kumar', leadId: 'AP-1001', mobile: '9876543210', telecaller: 'Keerthana', duration: '4m 12s', outcome: 'Follow-up', notes: 'Interested in B.E CSE; asked for fee structure and hostel details', timestamp: 'Today, 11:15 AM', callDate: '2026-11-20' },
   { id: 'CALL-502', studentName: 'Priya S', leadId: 'AP-1002', mobile: '9786543211', telecaller: 'Manikandan', duration: '6m 45s', outcome: 'Connected', notes: 'Parent confirmed admission counseling visit this Friday', timestamp: 'Today, 10:40 AM', callDate: '2026-11-20' },
@@ -18,16 +18,29 @@ const INITIAL_CALL_LOGS = [
   { id: 'CALL-506', studentName: 'Divya S', leadId: 'AP-1006', mobile: '9567812345', telecaller: 'Keerthana', duration: '7m 05s', outcome: 'Connected', notes: 'Scholarship eligibility verified; token advance discussed', timestamp: '18 Nov 2026, 03:20 PM', callDate: '2026-11-18' },
 ];
 
+function normalizeCallLog(item, idx = 0) {
+  return {
+    id: item.id || item._id || `CALL-${501 + idx}`,
+    studentName: item.studentName || item.student?.name || item.name || 'Student',
+    leadId: item.leadId || item.lead?.personalId || item.lead?.id || '-',
+    mobile: item.mobile || item.phone || item.student?.mobile || '',
+    telecaller: item.telecallerName || item.telecaller?.fullName || item.telecaller?.name || item.telecaller || '-',
+    duration: item.duration || '0m 00s',
+    outcome: item.outcome || item.status || 'Connected',
+    notes: item.notes || item.remarks || '-',
+    timestamp: item.timestamp || item.createdAt || '-',
+    callDate: item.callDate || (item.createdAt ? String(item.createdAt).slice(0, 10) : ''),
+  };
+}
+
 export default function CallActivityPage() {
   const [callLogs, setCallLogs] = useState(INITIAL_CALL_LOGS);
 
-  // Draft Filter States (User select pannum podhu inga store aagum)
   const [draftSearch, setDraftSearch] = useState('');
   const [draftTelecaller, setDraftTelecaller] = useState('All Telecallers');
   const [draftOutcome, setDraftOutcome] = useState('All Outcomes');
-  const [draftDate, setDraftDate] = useState(''); // 'YYYY-MM-DD'
+  const [draftDate, setDraftDate] = useState('');
 
-  // Applied Filter States ("Apply" button click panna apparam mattume table filter aagum)
   const [appliedFilters, setAppliedFilters] = useState({
     search: '',
     telecaller: 'All Telecallers',
@@ -35,12 +48,10 @@ export default function CallActivityPage() {
     date: '',
   });
 
-  // Calendar Popover States
   const [showCalendar, setShowCalendar] = useState(false);
-  const [viewDate, setViewDate] = useState(new Date(2026, 10, 1)); // Nov 2026
+  const [viewDate, setViewDate] = useState(new Date(2026, 10, 1));
   const calendarRef = useRef(null);
 
-  // Outside click panna calendar close aaga
   useEffect(() => {
     const handleClickOutside = (event) => {
       if (calendarRef.current && !calendarRef.current.contains(event.target)) {
@@ -51,30 +62,28 @@ export default function CallActivityPage() {
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
-  // Backend API Integration
-  useEffect(() => {
-    const fetchCallLogs = async () => {
-      try {
-        const res = await fetch('/api/admin/manager/call-activity');
-        if (res.ok) {
-          const data = await res.json();
-          if (Array.isArray(data) && data.length > 0) setCallLogs(data);
-        }
-      } catch (err) {
-        // Fallback to initial call logs
+  const fetchCallLogs = useCallback(async (params = {}) => {
+    try {
+      const res = await managerAdminApi.getCallActivity(params);
+      const list = Array.isArray(res) ? res : res?.logs || res?.calls || res?.data || [];
+      if (list.length > 0) {
+        setCallLogs(list.map((item, idx) => normalizeCallLog(item, idx)));
       }
-    };
-    fetchCallLogs();
+    } catch {
+      // Fallback to initial call logs
+    }
   }, []);
 
-  // 'YYYY-MM-DD' format generator
+  useEffect(() => {
+    fetchCallLogs();
+  }, [fetchCallLogs]);
+
   const toDateKey = (year, month, day) => {
     const m = String(month + 1).padStart(2, '0');
     const d = String(day).padStart(2, '0');
     return `${year}-${m}-${d}`;
   };
 
-  // Button-la readable date kaatta (e.g., 20 Nov 2026)
   const formatDisplayDate = (dateStr) => {
     if (!dateStr) return 'Select Date';
     const [y, m, d] = dateStr.split('-').map(Number);
@@ -86,7 +95,6 @@ export default function CallActivityPage() {
     });
   };
 
-  // Calendar Grid Calculation
   const year = viewDate.getFullYear();
   const month = viewDate.getMonth();
   const firstDayIndex = new Date(year, month, 1).getDay();
@@ -100,14 +108,11 @@ export default function CallActivityPage() {
     calendarCells.push(day);
   }
 
-  // Date click panna draftDate-la highlight aagum
   const handleDateClick = (day) => {
     if (!day) return;
-    const clickedKey = toDateKey(year, month, day);
-    setDraftDate(clickedKey);
+    setDraftDate(toDateKey(year, month, day));
   };
 
-  // Today quick select
   const handleSelectToday = () => {
     const now = new Date();
     const todayKey = toDateKey(now.getFullYear(), now.getMonth(), now.getDate());
@@ -115,18 +120,23 @@ export default function CallActivityPage() {
     setDraftDate(todayKey);
   };
 
-  // Apply Button Handler -> Selected date & filters-ai view-kku apply seiyum
   const handleApplyFilters = () => {
-    setAppliedFilters({
+    const next = {
       search: draftSearch.trim(),
       telecaller: draftTelecaller,
       outcome: draftOutcome,
       date: draftDate,
-    });
+    };
+    setAppliedFilters(next);
     setShowCalendar(false);
+    fetchCallLogs({
+      search: next.search || undefined,
+      telecaller: next.telecaller !== 'All Telecallers' ? next.telecaller : undefined,
+      outcome: next.outcome !== 'All Outcomes' ? next.outcome : undefined,
+      date: next.date || undefined,
+    });
   };
 
-  // Reset Button Handler
   const handleResetFilters = () => {
     setDraftSearch('');
     setDraftTelecaller('All Telecallers');
@@ -139,9 +149,9 @@ export default function CallActivityPage() {
       date: '',
     });
     setShowCalendar(false);
+    fetchCallLogs();
   };
 
-  // Applied Filters vaitthu table data filter seithal
   const filteredLogs = callLogs.filter((item) => {
     const query = appliedFilters.search.toLowerCase();
     const matchesSearch =
@@ -176,7 +186,6 @@ export default function CallActivityPage() {
     }
   };
 
-  // Filter apply aagirundha filtered counts kaattum, illana overall totals kaattum
   const isFiltered = Boolean(
     appliedFilters.search ||
     appliedFilters.telecaller !== 'All Telecallers' ||
@@ -194,13 +203,11 @@ export default function CallActivityPage() {
 
   return (
     <div className="ca-container">
-      {/* Title & Breadcrumb */}
       <div>
         <h1 className="ca-title">Call Activity</h1>
         <p className="ca-breadcrumb">Admizan Panel / Manager Admin / Call Activity</p>
       </div>
 
-      {/* 4 Stat Metrics */}
       <div className="ca-metrics-grid">
         <div className="ca-metric-card">
           <div>
@@ -255,7 +262,6 @@ export default function CallActivityPage() {
         </div>
       </div>
 
-      {/* Filter Bar */}
       <div className="ca-filter-card">
         <div className="ca-search-box">
           <svg className="ca-search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -296,7 +302,6 @@ export default function CallActivityPage() {
           <option value="Busy / No Answer">Busy / No Answer</option>
         </select>
 
-        {/* Single Date Interactive Calendar Picker */}
         <div className="ca-date-wrapper" ref={calendarRef}>
           <button
             type="button"
@@ -312,7 +317,6 @@ export default function CallActivityPage() {
             <span>{formatDisplayDate(draftDate)}</span>
           </button>
 
-          {/* Calendar Dropdown Popover */}
           {showCalendar && (
             <div className="ca-calendar-popover">
               <div className="ca-cal-header">
@@ -365,7 +369,6 @@ export default function CallActivityPage() {
                 })}
               </div>
 
-              {/* Calendar Footer with Apply Button */}
               <div className="ca-cal-footer">
                 <div className="ca-cal-footer-left">
                   <button
@@ -396,7 +399,6 @@ export default function CallActivityPage() {
           )}
         </div>
 
-        {/* Apply & Reset Buttons */}
         <div className="ca-filter-actions">
           <button
             type="button"
@@ -415,7 +417,6 @@ export default function CallActivityPage() {
         </div>
       </div>
 
-      {/* Call Activity Logs Table Card */}
       <div className="ca-table-card">
         <div className="ca-table-header">
           <div className="ca-table-title-wrap">

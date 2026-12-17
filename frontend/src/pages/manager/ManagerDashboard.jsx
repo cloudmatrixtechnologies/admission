@@ -8,12 +8,7 @@ import FollowUpsPage from './FollowUpsPage';
 import CallActivityPage from './CallActivityPage';
 import RegistrationLeadsPage from '../superadmin/RegistrationLeadsPage';
 import { useAuth } from '../../context/AuthContext';
-import {
-  getManagerDashboard,
-  getTelecallers,
-  getAssignedLeads,
-  getUnassignedLeads,
-} from '../../services/managerAdminApi';
+import { managerAdminApi } from '../../services/managerAdminApi';
 
 const MOCK_METRICS = {
   totalTelecallers: 8,
@@ -66,10 +61,10 @@ export default function ManagerDashboard({ onLogout }) {
     async function loadManagerDashboardData() {
       try {
         const [dashRes, tcRes, assignedRes, unassignedRes] = await Promise.allSettled([
-          getManagerDashboard(),
-          getTelecallers(),
-          getAssignedLeads(),
-          getUnassignedLeads(),
+          managerAdminApi.getDashboard(),
+          managerAdminApi.getTelecallers(),
+          managerAdminApi.getAssignedLeads(),
+          managerAdminApi.getUnassignedLeads(),
         ]);
 
         if (!active) return;
@@ -112,7 +107,9 @@ export default function ManagerDashboard({ onLogout }) {
 
         // 2. Telecaller Activity Table
         if (tcRes.status === 'fulfilled' && tcRes.value) {
-          const tcList = Array.isArray(tcRes.value) ? tcRes.value : tcRes.value?.data || [];
+          const tcList = Array.isArray(tcRes.value)
+            ? tcRes.value
+            : tcRes.value?.telecallers || tcRes.value?.data || [];
           if (tcList.length > 0) {
             setTelecallers(
               tcList.map((tc) => {
@@ -136,28 +133,38 @@ export default function ManagerDashboard({ onLogout }) {
           assignedRes.status === 'fulfilled'
             ? Array.isArray(assignedRes.value)
               ? assignedRes.value
-              : assignedRes.value?.data || []
+              : assignedRes.value?.leads || assignedRes.value?.data || []
             : [];
         const unassignedList =
           unassignedRes.status === 'fulfilled'
             ? Array.isArray(unassignedRes.value)
               ? unassignedRes.value
-              : unassignedRes.value?.data || []
+              : unassignedRes.value?.leads || unassignedRes.value?.data || []
             : [];
 
         const mergedLeads = [...unassignedList, ...assignedList];
         if (mergedLeads.length > 0) {
           setLeads(
-            mergedLeads.slice(0, 5).map((l, idx) => ({
-              id: l.personalId || l.id || l._id || `AP-${1001 + idx}`,
-              name: l.student?.name || l.name || 'Student',
-              college: l.selectedCollege || l.college || '-',
-              course: l.selectedCourse || l.course || '-',
-              tenth: l.tenthPercentage ?? l.tenth ?? 0,
-              twelfth: l.twelfthPercentage ?? l.twelfth ?? 0,
-              status: l.status || 'Pending',
-              assignedTo: l.assignedTelecaller?.name || l.assignedTo || 'Unassigned',
-            }))
+            mergedLeads.slice(0, 5).map((l, idx) => {
+              const rawCourse = Array.isArray(l.interestedCourses)
+                ? l.interestedCourses.join(', ')
+                : l.interestedCourses || l.selectedCourse || l.course || '-';
+
+              return {
+                id: l.personalId || l.id || l._id || `AP-${1001 + idx}`,
+                name: l.student?.name || l.name || 'Student',
+                college: l.interestedCollege || l.selectedCollege || l.college || '-',
+                course: rawCourse,
+                tenth: l.student?.tenthPercentage ?? l.tenthPercentage ?? l.tenth ?? 0,
+                twelfth: l.student?.twelfthPercentage ?? l.twelfthPercentage ?? l.twelfth ?? 0,
+                status: l.status || 'Pending',
+                assignedTo:
+                  l.assignedTelecaller?.fullName ||
+                  l.assignedTelecaller?.name ||
+                  l.assignedTo ||
+                  'Unassigned',
+              };
+            })
           );
         }
       } catch {

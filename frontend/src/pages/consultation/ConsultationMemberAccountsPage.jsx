@@ -1,14 +1,16 @@
 import React, { useEffect, useState } from "react";
 import "./ConsultationMemberAccounts.css";
 
+const STAFF_API_URL = "/api/consultation/staff";
 const CONSULTATION_MEMBERS_STORAGE_KEY = "admizan_consultation_members_v1";
 
-const CONSULTATION_MEMBER_ROLES = [
-  "Senior Career Counsellor",
-  "Admission Advisor",
-  "Student Guidance Executive",
-  "Follow-up Coordinator",
-];
+const DEFAULT_PERMISSIONS = {
+  viewLeads: true,
+  updateLeads: true,
+  viewStudents: true,
+  viewCertificates: false,
+  manageFollowUps: false,
+};
 
 function EyeIcon() {
   return (
@@ -50,76 +52,154 @@ function loadSavedMembers() {
   }
 }
 
+function normalizeStaffRecord(item) {
+  return {
+    id: item._id || item.id,
+    _id: item._id || item.id,
+    fullName: item.fullName || "",
+    mobileNumber: item.mobileNumber || "",
+    role: item.role || "consultationStaff",
+    status: item.status || "pending",
+    permissions: {
+      ...DEFAULT_PERMISSIONS,
+      ...(item.permissions || {}),
+    },
+    createdAt: item.createdAt || new Date().toISOString(),
+  };
+}
+
 export default function ConsultationMemberAccountsPage() {
   const [fullName, setFullName] = useState("");
-  const [role, setRole] = useState("");
-  const [username, setUsername] = useState("");
+  const [mobileNumber, setMobileNumber] = useState("");
+  const [mobileCountry, setMobileCountry] = useState("IN");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
 
   const [members, setMembers] = useState(loadSavedMembers);
+  const [isBackendConnected, setIsBackendConnected] = useState(false);
+
   const [viewingMemberId, setViewingMemberId] = useState(null);
   const [editingMemberId, setEditingMemberId] = useState(null);
   const [editDraft, setEditDraft] = useState({
     fullName: "",
-    role: "",
-    username: "",
-    password: "",
+    status: "pending",
+    permissions: { ...DEFAULT_PERMISSIONS },
   });
 
   const [errorMsg, setErrorMsg] = useState("");
   const [successMsg, setSuccessMsg] = useState("");
-  const [permissions, setPermissions] = useState({
-    viewAssignedLeads: true,
-    updateGuidanceStatus: true,
-    recommendColleges: true,
-    manageFollowUps: false,
-  });
+  const [permissions, setPermissions] = useState({ ...DEFAULT_PERMISSIONS });
 
+  // Automatic backend sync: backend data vandhaa dummy data replace aagidum
   useEffect(() => {
+    let isMounted = true;
+
+    const fetchStaffFromBackend = async () => {
+      try {
+        const res = await fetch(STAFF_API_URL, {
+          method: "GET",
+          credentials: "include",
+        });
+
+        if (!res.ok) return;
+
+        const result = await res.json();
+        if (!isMounted || !result?.success || !Array.isArray(result.data)) {
+          return;
+        }
+
+        const realStaff = result.data.map(normalizeStaffRecord);
+        setMembers(realStaff);
+        setIsBackendConnected(true);
+      } catch {
+        // Backend offline-aa irundhaa localStorage dummy data continue aagum
+      }
+    };
+
+    fetchStaffFromBackend();
+
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
+  // Backend connect aagala na mattum localStorage dummy store-la save pannum
+  useEffect(() => {
+    if (isBackendConnected) return;
     try {
       localStorage.setItem(CONSULTATION_MEMBERS_STORAGE_KEY, JSON.stringify(members));
     } catch {
       // Ignore storage write error
     }
-  }, [members]);
+  }, [members, isBackendConnected]);
 
-  const handleCreateMember = (e) => {
+  const handleCreateMember = async (e) => {
     e.preventDefault();
     setErrorMsg("");
     setSuccessMsg("");
 
     const trimmedName = fullName.trim();
-    const trimmedUsername = username.trim();
+    const trimmedMobile = mobileNumber.trim();
 
-    if (!trimmedName || !trimmedUsername || password.length < 6) {
+    if (!trimmedName || !trimmedMobile || password.length < 8) {
       setErrorMsg(
-        "Please enter Member Full Name, Username, and Temporary Password (min 6 characters)."
+        "Please enter Full Name, Mobile Number, and Temporary Password (minimum 8 characters)."
       );
       return;
     }
 
-    const created = {
-      id: Date.now(),
+    const payload = {
       fullName: trimmedName,
-      role: role || "Senior Career Counsellor",
-      username: trimmedUsername,
+      mobileNumber: trimmedMobile,
+      mobileCountry,
       password,
-      createdAt: new Date().toLocaleString("en-IN", {
-        day: "2-digit",
-        month: "short",
-        year: "numeric",
-        hour: "2-digit",
-        minute: "2-digit",
-      }),
+      permissions,
     };
 
-    setMembers((prev) => [created, ...prev]);
-    setViewingMemberId(created.id);
-    setSuccessMsg(`Member account created for ${created.fullName}.`);
+    try {
+      const res = await fetch(STAFF_API_URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify(payload),
+      });
+
+      const result = await res.json();
+
+      if (!res.ok) {
+        setErrorMsg(result?.message || "Failed to create Consultation Staff.");
+        return;
+      }
+
+      const created = normalizeStaffRecord(result.data);
+      setIsBackendConnected(true);
+      setMembers((prev) => [created, ...prev]);
+      setViewingMemberId(created.id);
+      setSuccessMsg(`Member account created for ${created.fullName} (status: ${created.status}).`);
+    } catch {
+      // Offline fallback using exact backend variable names
+      const fallbackCreated = normalizeStaffRecord({
+        id: String(Date.now()),
+        fullName: trimmedName,
+        mobileNumber: trimmedMobile,
+        role: "consultationStaff",
+        status: "pending",
+        permissions: { ...permissions },
+        createdAt: new Date().toLocaleString("en-IN", {
+          day: "2-digit",
+          month: "short",
+          year: "numeric",
+          hour: "2-digit",
+          minute: "2-digit",
+        }),
+      });
+      setMembers((prev) => [fallbackCreated, ...prev]);
+      setViewingMemberId(fallbackCreated.id);
+      setSuccessMsg(`Member account created for ${fallbackCreated.fullName}.`);
+    }
+
     setFullName("");
-    setRole("");
-    setUsername("");
+    setMobileNumber("");
     setPassword("");
     setShowPassword(false);
   };
@@ -128,39 +208,72 @@ export default function ConsultationMemberAccountsPage() {
     setEditingMemberId(member.id);
     setEditDraft({
       fullName: member.fullName,
-      role: member.role,
-      username: member.username,
-      password: member.password,
+      status: member.status || "pending",
+      permissions: { ...DEFAULT_PERMISSIONS, ...(member.permissions || {}) },
     });
   };
 
-  const handleSaveEdit = (id) => {
+  const handleSaveEdit = async (id) => {
     const trimmedName = editDraft.fullName.trim();
-    const trimmedUsername = editDraft.username.trim();
-    if (!trimmedName || !trimmedUsername || editDraft.password.length < 6) {
-      setErrorMsg("Please enter valid Full Name, Username, and Password (min 6 characters).");
+    if (!trimmedName) {
+      setErrorMsg("Please enter a valid staff name.");
       return;
     }
 
     setErrorMsg("");
+    const updatePayload = {
+      fullName: trimmedName,
+      status: editDraft.status,
+      permissions: editDraft.permissions,
+    };
+
+    try {
+      const res = await fetch(`${STAFF_API_URL}/${id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify(updatePayload),
+      });
+
+      const result = await res.json();
+
+      if (res.ok && result?.success) {
+        const updated = normalizeStaffRecord(result.data);
+        setIsBackendConnected(true);
+        setMembers((prev) => prev.map((m) => (m.id === id ? updated : m)));
+        setEditingMemberId(null);
+        setSuccessMsg(`Updated details for ${trimmedName}.`);
+        return;
+      }
+
+      if (!res.ok) {
+        setErrorMsg(result?.message || "Failed to update staff account.");
+        return;
+      }
+    } catch {
+      // Offline fallback
+    }
+
     setMembers((prev) =>
-      prev.map((m) =>
-        m.id === id
-          ? {
-              ...m,
-              fullName: trimmedName,
-              role: editDraft.role || "Senior Career Counsellor",
-              username: trimmedUsername,
-              password: editDraft.password,
-            }
-          : m
-      )
+      prev.map((m) => (m.id === id ? { ...m, ...updatePayload } : m))
     );
     setEditingMemberId(null);
     setSuccessMsg(`Updated details for ${trimmedName}.`);
   };
 
-  const handleRemoveMember = (id) => {
+  const handleRemoveMember = async (id) => {
+    try {
+      const res = await fetch(`${STAFF_API_URL}/${id}`, {
+        method: "DELETE",
+        credentials: "include",
+      });
+      if (res.ok) {
+        setIsBackendConnected(true);
+      }
+    } catch {
+      // Offline fallback
+    }
+
     setMembers((prev) => prev.filter((item) => item.id !== id));
     if (viewingMemberId === id) setViewingMemberId(null);
     if (editingMemberId === id) setEditingMemberId(null);
@@ -191,32 +304,27 @@ export default function ConsultationMemberAccountsPage() {
           </div>
 
           <div className="cma-field">
-            <label htmlFor="cma-role" className="cma-label">Member Role</label>
-            <select
-              id="cma-role"
-              value={role}
-              onChange={(e) => setRole(e.target.value)}
-              className="cma-select"
-            >
-              <option value="">Select member role</option>
-              {CONSULTATION_MEMBER_ROLES.map((opt) => (
-                <option key={opt} value={opt}>{opt}</option>
-              ))}
-            </select>
-          </div>
-
-          <div className="cma-field">
-            <label htmlFor="cma-username" className="cma-label">
-              Username <span className="cma-required">*</span>
+            <label htmlFor="cma-mobile" className="cma-label">
+              Mobile Number <span className="cma-required">*</span>
             </label>
-            <input
-              id="cma-username"
-              type="text"
-              value={username}
-              onChange={(e) => setUsername(e.target.value)}
-              placeholder="Create username"
-              className="cma-input"
-            />
+            <div style={{ display: "flex", gap: "8px" }}>
+              <input
+                type="text"
+                value={mobileCountry}
+                onChange={(e) => setMobileCountry(e.target.value.toUpperCase())}
+                style={{ width: "70px" }}
+                className="cma-input"
+                aria-label="Country Code"
+              />
+              <input
+                id="cma-mobile"
+                type="tel"
+                value={mobileNumber}
+                onChange={(e) => setMobileNumber(e.target.value)}
+                placeholder="Enter mobile number"
+                className="cma-input"
+              />
+            </div>
           </div>
 
           <div className="cma-field">
@@ -229,7 +337,7 @@ export default function ConsultationMemberAccountsPage() {
                 type={showPassword ? "text" : "password"}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder="Minimum 6 characters"
+                placeholder="Minimum 8 characters"
                 className="cma-input"
               />
               <button
@@ -243,7 +351,7 @@ export default function ConsultationMemberAccountsPage() {
           </div>
 
           <button type="submit" className="cma-submit-btn">
-            <span>👤+ Create Username &amp; Password</span>
+            <span>👤+ Create Staff Account</span>
           </button>
         </form>
         <p className="cma-note">
@@ -269,7 +377,7 @@ export default function ConsultationMemberAccountsPage() {
                     <div className="cma-member-main">
                       <p className="cma-member-name">{member.fullName}</p>
                       <p className="cma-member-meta">
-                        @{member.username} • Temp Password: {member.password}
+                        {member.mobileNumber} • Status: {member.status}
                       </p>
                       <div className="cma-member-subdetails">
                         <span>Created: {member.createdAt}</span>
@@ -321,34 +429,16 @@ export default function ConsultationMemberAccountsPage() {
                           />
                         </div>
                         <div className="cma-field">
-                          <label className="cma-label">Role</label>
+                          <label className="cma-label">Status</label>
                           <select
-                            value={editDraft.role}
-                            onChange={(e) => setEditDraft((p) => ({ ...p, role: e.target.value }))}
+                            value={editDraft.status}
+                            onChange={(e) => setEditDraft((p) => ({ ...p, status: e.target.value }))}
                             className="cma-select"
                           >
-                            {CONSULTATION_MEMBER_ROLES.map((opt) => (
-                              <option key={opt} value={opt}>{opt}</option>
-                            ))}
+                            <option value="pending">pending</option>
+                            <option value="active">active</option>
+                            <option value="blocked">blocked</option>
                           </select>
-                        </div>
-                        <div className="cma-field">
-                          <label className="cma-label">Username</label>
-                          <input
-                            type="text"
-                            value={editDraft.username}
-                            onChange={(e) => setEditDraft((p) => ({ ...p, username: e.target.value }))}
-                            className="cma-input"
-                          />
-                        </div>
-                        <div className="cma-field">
-                          <label className="cma-label">Temporary Password</label>
-                          <input
-                            type="text"
-                            value={editDraft.password}
-                            onChange={(e) => setEditDraft((p) => ({ ...p, password: e.target.value }))}
-                            className="cma-input"
-                          />
                         </div>
                         <div style={{ display: "flex", gap: "8px" }}>
                           <button type="button" onClick={() => handleSaveEdit(member.id)} className="cma-primary-btn">
@@ -379,16 +469,16 @@ export default function ConsultationMemberAccountsPage() {
                     <span className="cma-detail-val">{activeDetailMember.fullName}</span>
                   </div>
                   <div>
-                    <span className="cma-detail-label">Username</span>
-                    <span className="cma-detail-val">@{activeDetailMember.username}</span>
+                    <span className="cma-detail-label">Mobile Number</span>
+                    <span className="cma-detail-val">{activeDetailMember.mobileNumber}</span>
                   </div>
                   <div>
                     <span className="cma-detail-label">Assigned Role</span>
                     <span className="cma-detail-val">{activeDetailMember.role}</span>
                   </div>
                   <div>
-                    <span className="cma-detail-label">Temporary Password</span>
-                    <span className="cma-detail-val">{activeDetailMember.password}</span>
+                    <span className="cma-detail-label">Status</span>
+                    <span className="cma-detail-val">{activeDetailMember.status}</span>
                   </div>
                   <div>
                     <span className="cma-detail-label">Created On</span>
@@ -409,27 +499,35 @@ export default function ConsultationMemberAccountsPage() {
         </div>
         <div className="cma-perm-list">
           <label className="cma-perm-row">
-            <span>View manager-assigned leads</span>
+            <span>View leads</span>
             <input
               type="checkbox"
-              checked={permissions.viewAssignedLeads}
-              onChange={() => setPermissions((p) => ({ ...p, viewAssignedLeads: !p.viewAssignedLeads }))}
+              checked={permissions.viewLeads}
+              onChange={() => setPermissions((p) => ({ ...p, viewLeads: !p.viewLeads }))}
             />
           </label>
           <label className="cma-perm-row">
-            <span>Update counselling &amp; guidance status</span>
+            <span>Update leads</span>
             <input
               type="checkbox"
-              checked={permissions.updateGuidanceStatus}
-              onChange={() => setPermissions((p) => ({ ...p, updateGuidanceStatus: !p.updateGuidanceStatus }))}
+              checked={permissions.updateLeads}
+              onChange={() => setPermissions((p) => ({ ...p, updateLeads: !p.updateLeads }))}
             />
           </label>
           <label className="cma-perm-row">
-            <span>Recommend colleges &amp; courses</span>
+            <span>View students</span>
             <input
               type="checkbox"
-              checked={permissions.recommendColleges}
-              onChange={() => setPermissions((p) => ({ ...p, recommendColleges: !p.recommendColleges }))}
+              checked={permissions.viewStudents}
+              onChange={() => setPermissions((p) => ({ ...p, viewStudents: !p.viewStudents }))}
+            />
+          </label>
+          <label className="cma-perm-row">
+            <span>View certificates</span>
+            <input
+              type="checkbox"
+              checked={permissions.viewCertificates}
+              onChange={() => setPermissions((p) => ({ ...p, viewCertificates: !p.viewCertificates }))}
             />
           </label>
           <label className="cma-perm-row">
