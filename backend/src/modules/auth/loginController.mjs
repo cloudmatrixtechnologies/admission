@@ -62,7 +62,6 @@ function invalidCredentialsResponse(res) {
   });
 }
 
-
 async function recordFailedLogin(userId) {
   const now = new Date();
 
@@ -129,7 +128,6 @@ async function recordFailedLogin(userId) {
     }
   );
 }
-
 
 async function resetFailedLoginAttempts(userId) {
   const now = new Date();
@@ -198,7 +196,7 @@ export async function loginController(req, res) {
     const user = await User.findOne({
       mobileNumber: normalizedMobile,
     }).select(
-      "+passwordHash +failedLoginAttempts +loginLockedUntil"
+      "+passwordHash +failedLoginAttempts +loginLockedUntil +mobileVerifiedAt"
     );
 
     if (!user) {

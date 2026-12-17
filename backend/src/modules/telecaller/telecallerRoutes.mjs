@@ -8,9 +8,8 @@ import {
   getTelecallerCollegesController,
 } from "./telecallerController.mjs";
 
-import { requireAuth } from "../../middleware/requireAuth.mjs";
-import { allowRoles } from "../../middleware/allowRoles.mjs";
-
+import { requireAuth } from "../auth/authMiddleware.mjs";
+import { allowRoles } from "../auth/roleMiddleware.mjs";
 const router = express.Router();
 
 router.use(requireAuth);
