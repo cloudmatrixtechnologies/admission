@@ -21,9 +21,7 @@ import DashboardSidebarDrawer from '../../components/dashboard/DashboardSidebarD
 import ProfileCompletionCard from '../../components/dashboard/ProfileCompletionCard';
 import { useMobileAuth } from '../../context/MobileAuthContext';
 import {
-  API_BASE_URL,
   apiRequest,
-  getAuthToken,
   USE_MOCK_AUTH,
 } from '../../services/mobileApiClient';
 
@@ -133,7 +131,6 @@ function validateStrongPassword(pwd = '') {
   }
   return '';
 }
-
 export default function DashboardOverviewScreen({ navigation, route }) {
   const insets = useSafeAreaInsets();
   const { user, logout, signOut, setUser } = useMobileAuth();
@@ -141,10 +138,6 @@ export default function DashboardOverviewScreen({ navigation, route }) {
   const [editModalVisible, setEditModalVisible] = useState(false);
   const [localOverride, setLocalOverride] = useState({});
   const [saving, setSaving] = useState(false);
-  const [uploadingPhoto, setUploadingPhoto] = useState(false);
-  const [authToken, setAuthToken] = useState('');
-  const [photoCacheBuster, setPhotoCacheBuster] = useState(0);
-  const [photoLoadError, setPhotoLoadError] = useState(false);
   const [showProfilePassword, setShowProfilePassword] = useState(false);
 
   // Mobile number change modal state (wired to mobileChangeController.mjs)
@@ -172,12 +165,6 @@ export default function DashboardOverviewScreen({ navigation, route }) {
   const [pwdError, setPwdError] = useState('');
 
   const isParentRole = user?.role === 'parent';
-
-  useEffect(() => {
-    getAuthToken().then((t) => {
-      if (t) setAuthToken(t);
-    });
-  }, [user]);
 
   const student = useMemo(() => {
     const reg = route?.params?.registeredProfile || route?.params?.payload || {};
@@ -223,12 +210,22 @@ export default function DashboardOverviewScreen({ navigation, route }) {
   }, [user, route?.params, localOverride]);
 
   const resolvedMongoId = useMemo(() => {
-    const candidate =
-      student?.id || student?._id || user?.id || user?._id || '';
-    return isMongoObjectId(candidate) ? String(candidate) : '';
+    const candidates = [
+      student?.studentProfileId,
+      student?.id,
+      student?._id,
+      user?.studentProfileId,
+      user?.student?.id,
+      user?.student?._id,
+    ];
+    for (const c of candidates) {
+      const clean = String(c || '').trim();
+      if (isMongoObjectId(clean)) return clean;
+    }
+    return '';
   }, [student, user]);
 
-  // Fetch latest student profile from backend (`GET /students/:studentId` or `GET /students`)
+  // Fetch latest student profile from backend (`GET /students`)
   useEffect(() => {
     let isMounted = true;
 
@@ -236,14 +233,25 @@ export default function DashboardOverviewScreen({ navigation, route }) {
       if (USE_MOCK_AUTH || !user) return;
 
       try {
-        const candidateId =
-          user?.student?.id || user?.student?._id || user?.id || user?._id;
         let serverStudent = null;
 
-        if (isMongoObjectId(candidateId)) {
-          const res = await apiRequest(`/students/${candidateId}`);
-          serverStudent = res?.student || null;
-        } else {
+        // Only try GET /students/:studentId if we already have an explicit Student Profile ID
+        const explicitStudentId =
+          user?.studentProfileId ||
+          user?.student?.id ||
+          user?.student?._id ||
+          '';
+
+        if (isMongoObjectId(explicitStudentId)) {
+          try {
+            const res = await apiRequest(`/students/${explicitStudentId}`);
+            serverStudent = res?.student || null;
+          } catch {
+            // Fallback to GET /students list endpoint
+          }
+        }
+
+        if (!serverStudent) {
           const listRes = await apiRequest('/students');
           if (Array.isArray(listRes?.students) && listRes.students.length > 0) {
             serverStudent = listRes.students[0];
@@ -252,13 +260,18 @@ export default function DashboardOverviewScreen({ navigation, route }) {
 
         if (!isMounted || !serverStudent) return;
 
+        const studentMongoId = String(
+          serverStudent.id || serverStudent._id || ''
+        ).trim();
+
         const normalizedServer = {
           ...serverStudent,
-          id: serverStudent.id || serverStudent._id,
+          id: studentMongoId,
+          studentProfileId: studentMongoId,
           studentIdDisplay:
             serverStudent.studentId ||
             student?.studentIdDisplay ||
-            serverStudent.id,
+            studentMongoId,
           dateOfBirth: formatDateOnly(serverStudent.dateOfBirth),
         };
 
@@ -270,6 +283,7 @@ export default function DashboardOverviewScreen({ navigation, route }) {
         const mergedAuthUser = {
           ...(user || {}),
           ...pickNonEmpty(normalizedServer),
+          studentProfileId: studentMongoId,
           ...(user?.role ? { role: user.role } : {}),
         };
 
@@ -278,8 +292,10 @@ export default function DashboardOverviewScreen({ navigation, route }) {
           USER_STORAGE_KEY,
           JSON.stringify(mergedAuthUser)
         ).catch(() => {});
-      } catch {
-        // Keep cached user data if offline or unauthenticated
+      } catch (err) {
+        if (__DEV__) {
+          console.log('[DashboardOverview] syncProfileFromBackend error:', err?.message);
+        }
       }
     }
 
@@ -288,106 +304,6 @@ export default function DashboardOverviewScreen({ navigation, route }) {
       isMounted = false;
     };
   }, [user?.id, user?._id]);
-
-  // Upload or replace student photo via `PUT /students/:studentId/photo`
-  const handlePickAndUploadPhoto = async () => {
-    if (uploadingPhoto) return;
-    try {
-      const pickerResult = await DocumentPicker.getDocumentAsync({
-        type: ['image/jpeg', 'image/png', 'image/webp'],
-        copyToCacheDirectory: true,
-        multiple: false,
-      });
-
-      if (pickerResult.canceled) return;
-
-      const asset = pickerResult.assets?.[0];
-      if (!asset?.uri) return;
-
-      const fileName = asset.name || `student_photo_${Date.now()}.jpg`;
-      const mimeType = resolvePhotoMime(fileName, asset.mimeType);
-
-      if (!mimeType) {
-        Alert.alert(
-          'Invalid Image Format',
-          'Only JPEG, PNG, and WebP images are allowed.'
-        );
-        return;
-      }
-
-      if (asset.size && asset.size > MAX_PHOTO_BYTES) {
-        Alert.alert('File Too Large', 'Photo must not exceed 5 MB.');
-        return;
-      }
-
-      setUploadingPhoto(true);
-      const nextPhotoUri = asset.uri;
-
-      if (!USE_MOCK_AUTH) {
-        let targetStudentId = resolvedMongoId;
-        if (!targetStudentId) {
-          const listRes = await apiRequest('/students');
-          if (Array.isArray(listRes?.students) && listRes.students.length > 0) {
-            targetStudentId = listRes.students[0].id;
-          }
-        }
-
-        if (!isMongoObjectId(targetStudentId)) {
-          Alert.alert(
-            'Profile Not Ready',
-            'Student profile ID is not available yet.'
-          );
-          return;
-        }
-
-        const formData = new FormData();
-        formData.append('photo', {
-          uri: asset.uri,
-          name: fileName,
-          type: mimeType,
-        });
-
-        await apiRequest(`/students/${targetStudentId}/photo`, {
-          method: 'PUT',
-          body: formData,
-        });
-
-        setPhotoCacheBuster(Date.now());
-      }
-
-      setPhotoLoadError(false);
-
-      const updatedProfile = {
-        ...student,
-        localPhotoUri: nextPhotoUri,
-        hasPhoto: true,
-      };
-
-      const nextAuthUser = {
-        ...(user || {}),
-        ...updatedProfile,
-        ...(user?.role ? { role: user.role } : {}),
-      };
-
-      setLocalOverride((prev) => ({
-        ...prev,
-        localPhotoUri: nextPhotoUri,
-        hasPhoto: true,
-      }));
-      setUser?.(nextAuthUser);
-      await AsyncStorage.setItem(
-        USER_STORAGE_KEY,
-        JSON.stringify(nextAuthUser)
-      ).catch(() => {});
-    } catch (err) {
-      Alert.alert(
-        'Photo Upload Failed',
-        err?.message || 'Unable to upload student photo. Please try again.'
-      );
-    } finally {
-      setUploadingPhoto(false);
-    }
-  };
 
   // Open Mobile Number Change Modal
   const openMobileChangeModal = (target) => {
@@ -985,26 +901,6 @@ export default function DashboardOverviewScreen({ navigation, route }) {
     );
   };
 
-  const avatarSource = useMemo(() => {
-    if (student?.localPhotoUri) {
-      return { uri: student.localPhotoUri };
-    }
-    if (!USE_MOCK_AUTH && resolvedMongoId && authToken && !photoLoadError) {
-      const query = photoCacheBuster ? `?t=${photoCacheBuster}` : '';
-      return {
-        uri: `${API_BASE_URL}/students/${resolvedMongoId}/photo${query}`,
-        headers: { Authorization: `Bearer ${authToken}` },
-      };
-    }
-    return null;
-  }, [
-    student?.localPhotoUri,
-    resolvedMongoId,
-    authToken,
-    photoLoadError,
-    photoCacheBuster,
-  ]);
-
   const currentRegisteredNumberText =
     mobileChangeTarget === 'guardian'
       ? formatPhoneWithCountry(
@@ -1051,19 +947,8 @@ export default function DashboardOverviewScreen({ navigation, route }) {
         showsVerticalScrollIndicator={false}
       >
         {/* 1. Summary Card (Student Photo Display) */}
+{/* 1. Summary Card */}
 <View style={styles.summaryCard}>
-  <View style={styles.avatarCircle}>
-    {avatarSource ? (
-      <Image
-        source={avatarSource}
-        style={styles.avatarImage}
-        onError={() => setPhotoLoadError(true)}
-      />
-    ) : (
-      <Ionicons name="person" size={28} color="#2563EB" />
-    )}
-  </View>
-
   <View style={styles.summaryTextWrap}>
     <Text style={styles.studentName} numberOfLines={1}>
       {student?.fullName || 'Student Profile'}
@@ -1077,7 +962,6 @@ export default function DashboardOverviewScreen({ navigation, route }) {
     </Text>
   </View>
 </View>
-
         {/* 2. Shared Profile Completion Status Card */}
         <ProfileCompletionCard navigation={navigation} overrideStudent={student} />
 
@@ -1101,28 +985,16 @@ export default function DashboardOverviewScreen({ navigation, route }) {
 
           {personalFields.map((item) => {
   if (item.isPassword) {
-    const hasRaw = item.rawValue.length > 0;
-    const canReveal = hasRaw && item.isValidLength;
-    return (
-      <View key={item.label} style={styles.fieldRowInline}>
-        <View style={styles.fieldRowTextWrap}>
-          <View style={styles.passwordLabelGroup}>
-            <Text style={styles.fieldLabel}>{item.label}</Text>
-            {canReveal ? (
-              <TouchableOpacity
-                activeOpacity={0.75}
-                onPress={() => setShowProfilePassword((prev) => !prev)}
-              >
-                <Text style={styles.passwordToggleText}>
-                  {showProfilePassword ? 'Hide' : 'Show'}
-                </Text>
-              </TouchableOpacity>
-            ) : null}
-          </View>
-          <Text style={[styles.fieldValue, !canReveal && styles.fieldMuted]}>
-            {showProfilePassword && canReveal ? item.rawValue : item.value}
+  const isMissing = item.rawValue.length === 0;
+  return (
+    <View key={item.label} style={styles.fieldRow}>
+      <View style={styles.passwordRowInline}>
+        <View style={styles.passwordTextCol}>
+          <Text style={styles.fieldLabel}>{item.label}</Text>
+          <Text style={[styles.fieldValue, isMissing && styles.fieldMuted]}>
+            {item.value}
           </Text>
-          {hasRaw && !item.isValidLength ? (
+          {item.rawValue.length > 0 && !item.isValidLength ? (
             <Text style={styles.minCharHintText}>
               Minimum {MIN_PASSWORD_LENGTH} characters required ({item.rawValue.length}/{MIN_PASSWORD_LENGTH})
             </Text>
@@ -1130,16 +1002,17 @@ export default function DashboardOverviewScreen({ navigation, route }) {
         </View>
 
         <TouchableOpacity
-          activeOpacity={0.8}
-          style={styles.changeMobileBtn}
+          style={styles.changePasswordBtn}
+          activeOpacity={0.75}
           onPress={openChangePasswordModal}
         >
           <Ionicons name="key-outline" size={14} color="#2563EB" />
-          <Text style={styles.changeMobileBtnText}>Change</Text>
+          <Text style={styles.changePasswordBtnText}>Change</Text>
         </TouchableOpacity>
       </View>
-    );
-  }
+    </View>
+  );
+}
 
             if (item.canChangeMobile) {
               const isMissing = item.value === 'Not provided';
@@ -1776,21 +1649,18 @@ export default function DashboardOverviewScreen({ navigation, route }) {
       </Modal>
 
       <DashboardSidebarDrawer
-  visible={drawerOpen}
-  onClose={() => setDrawerOpen(false)}
-  activeKey="DashboardOverviewScreen"
-  studentName={student?.fullName || 'Student Profile'}
-  studentSubtitle={student?.studentIdDisplay || student?.email || ''}
-  avatarSource={avatarSource}
-  uploadingPhoto={uploadingPhoto}
-  onChangePhoto={handlePickAndUploadPhoto}
-  onSelectRoute={(routeKey) => {
-    if (routeKey === 'DashboardOverviewScreen') return;
-    navigation.navigate(routeKey);
-  }}
-  onLogout={handleLogout}
-  onDeleteAccount={handleDeleteAccount}
-/>
+        visible={drawerOpen}
+        onClose={() => setDrawerOpen(false)}
+        activeKey="DashboardOverviewScreen"
+        studentName={student?.fullName || 'Student Profile'}
+        studentSubtitle={student?.studentIdDisplay || ''}
+        onSelectRoute={(routeKey) => {
+          if (routeKey === 'DashboardOverviewScreen') return;
+          navigation.navigate(routeKey);
+        }}
+        onLogout={handleLogout}
+        onDeleteAccount={handleDeleteAccount}
+      />
     </SafeAreaView>
   );
 }
@@ -2205,4 +2075,30 @@ const styles = StyleSheet.create({
     fontSize: 14.5,
     color: '#FFFFFF',
   },
+  passwordRowInline: {
+  flexDirection: 'row',
+  alignItems: 'center',
+  justifyContent: 'space-between',
+  gap: 12,
+},
+passwordTextCol: {
+  flex: 1,
+},
+changePasswordBtn: {
+  flexDirection: 'row',
+  alignItems: 'center',
+  gap: 5,
+  paddingHorizontal: 12,
+  paddingVertical: 6,
+  borderRadius: 999,
+  backgroundColor: '#EFF6FF',
+  borderWidth: 1,
+  borderColor: '#BFDBFE',
+  alignSelf: 'center',
+},
+changePasswordBtnText: {
+  fontFamily: 'Prompt_600SemiBold',
+  fontSize: 12.5,
+  color: '#2563EB',
+},
 });
