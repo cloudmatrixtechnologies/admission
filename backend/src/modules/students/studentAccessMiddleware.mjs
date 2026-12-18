@@ -1,4 +1,3 @@
-
 import mongoose from "mongoose";
 import Student from "./studentModel.mjs";
 import Lead from "../leads/leadModel.mjs";
@@ -236,9 +235,7 @@ async function requireConsultationStudentAccess(
     }
 
     consultationAdminId = admin._id;
-  }
-
-  else {
+  } else {
     return {
       allowed: false,
       status: 403,
@@ -395,7 +392,6 @@ export async function requireStudentProfileViewAccess(req, res, next) {
     }
 
     // ADDED: CONSULTATION ADMIN / CONSULTATION STAFF
-
     if (
       role === "consultationAdmin" ||
       role === "consultationStaff"

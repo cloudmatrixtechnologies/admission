@@ -16,6 +16,7 @@ const ALLOWED_PURPOSES = new Set([
   "login",
   "mobileChange",
   "passwordReset",
+  "accountDeletion",
 ]);
 
 const GRANT_PURPOSES = new Set([

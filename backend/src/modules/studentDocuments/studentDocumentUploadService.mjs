@@ -10,6 +10,13 @@ import {
     uploadOriginalDocument,
 } from "../../services/storages/studentDocumentStorageService.mjs";
 
+import {
+    acquireStudentOperationLease,
+    startStudentOperationLeaseHeartbeat,
+    commitStudentOperation,
+    releaseStudentOperationLease,
+} from "../accountDeletion/studentDeletionGuardService.mjs";
+
 const recoveryGracePeriodMs = 30 * 60 * 1000;
 const recoveryHeartbeatIntervalMs = 5 * 60 * 1000;
 
@@ -67,6 +74,9 @@ function startRecoveryLeaseHeartbeat(
                                 $in: activeUploadStatuses,
                             },
                             recoveryLeaseToken: uploadLeaseToken,
+                            recoveryLeaseUntil: {
+                                $gt: new Date(),
+                            },
                         },
                         {
                             $set: {
@@ -190,6 +200,12 @@ export async function uploadStudentDocumentOriginal({
         throw new Error("STUDENT_DOCUMENT_STORAGE_PROVIDER_MUST_BE_AWS");
     }
 
+    let studentOperationLease = null;
+    let studentOperationHeartbeat = null;
+
+    let uploadAttempt = null;
+    let recoveryHeartbeat = null;
+
     const uploadAttemptId = randomUUID();
     const uploadLeaseToken = randomUUID();
 
@@ -202,42 +218,64 @@ export async function uploadStudentDocumentOriginal({
 
     const originalFileName = getSafeFileName(file.originalname);
 
-    // Save the attempt and its lease ownership before uploading.
-    const uploadAttempt = await StudentDocumentUploadAttempt.create({
-        student: studentId,
-        uploadedBy,
-        educationRecordId: educationRecordId || undefined,
-        uploadAttemptId,
-        storageProvider,
-        originalStorageKey,
-        documentType: documentType.trim(),
-        originalFileName,
-        originalFormat,
-        originalMimeType: verifiedMimeType,
-        originalBytes: file.size,
-        status: "uploading",
-        recoveryLeaseUntil,
-        recoveryLeaseToken: uploadLeaseToken,
-    });
-
     const abortController = new AbortController();
 
-    const recoveryHeartbeat = startRecoveryLeaseHeartbeat(
-        uploadAttempt._id,
-        uploadLeaseToken,
-        abortController
-    );
-
     try {
+        // Stage 0: Acquire deletion protection before creating
+        // the upload attempt or uploading anything to S3.
+        studentOperationLease = await acquireStudentOperationLease({
+            studentId,
+            operationType: "documentUpload",
+        });
+
+        studentOperationHeartbeat =
+            startStudentOperationLeaseHeartbeat({
+                studentId,
+                operationId: studentOperationLease.operationId,
+            });
+
+        studentOperationHeartbeat.throwIfLeaseLost();
+
+        // Save the attempt and its lease ownership before uploading.
+        uploadAttempt = await StudentDocumentUploadAttempt.create({
+            student: studentId,
+            uploadedBy,
+            educationRecordId: educationRecordId || undefined,
+            uploadAttemptId,
+            storageProvider,
+            originalStorageKey,
+            documentType: documentType.trim(),
+            originalFileName,
+            originalFormat,
+            originalMimeType: verifiedMimeType,
+            originalBytes: file.size,
+            status: "uploading",
+            recoveryLeaseUntil,
+            recoveryLeaseToken: uploadLeaseToken,
+        });
+
+        recoveryHeartbeat = startRecoveryLeaseHeartbeat(
+            uploadAttempt._id,
+            uploadLeaseToken,
+            abortController
+        );
+
+        // Both heartbeats can now stop an unsafe upload.
+        const uploadSignal = AbortSignal.any([
+            abortController.signal,
+            studentOperationHeartbeat.signal,
+        ]);
+
         // Stage 1: Upload the exact original document to private S3.
         const originalAsset = await uploadOriginalDocument({
             filePath: file.path,
             originalStorageKey,
             originalFormat,
-            signal: abortController.signal,
+            signal: uploadSignal,
         });
 
         recoveryHeartbeat.assertHealthy();
+        studentOperationHeartbeat.throwIfLeaseLost();
 
         if (
             originalAsset?.storageKey !== originalStorageKey ||
@@ -251,13 +289,16 @@ export async function uploadStudentDocumentOriginal({
         }
 
         // Stage 2: Record that S3 upload succeeded.
-        // The lease token proves this upload still owns the attempt.
+        // The recovery token and unexpired lease prove ownership.
         const updatedAttempt =
             await StudentDocumentUploadAttempt.findOneAndUpdate(
                 {
                     _id: uploadAttempt._id,
                     status: "uploading",
                     recoveryLeaseToken: uploadLeaseToken,
+                    recoveryLeaseUntil: {
+                        $gt: new Date(),
+                    },
                 },
                 {
                     $set: {
@@ -280,14 +321,18 @@ export async function uploadStudentDocumentOriginal({
             );
         }
 
+        // Stage 3: Stop the operation heartbeat before the transaction.
+        // The commit function will renew the lease inside the transaction.
+        const heartbeatResult = await studentOperationHeartbeat.stop();
+
+        if (heartbeatResult.leaseLost) {
+            studentOperationHeartbeat.throwIfLeaseLost();
+        }
+
+        studentOperationHeartbeat.throwIfLeaseLost();
         recoveryHeartbeat.assertHealthy();
 
-        // Stop the heartbeat before the transaction.
-        await recoveryHeartbeat.stop();
-
-        recoveryHeartbeat.assertHealthy();
-
-        // Stage 3: Create the document and complete the attempt
+        // Create the document and complete the attempt
         // together in one MongoDB transaction.
         const session = await mongoose.startSession();
 
@@ -296,6 +341,14 @@ export async function uploadStudentDocumentOriginal({
 
         try {
             await session.withTransaction(async () => {
+                // Commit protection inside the same transaction.
+                // This coordinates with the deletion cleanup claim.
+                await commitStudentOperation({
+                    studentId,
+                    operationId: studentOperationLease.operationId,
+                    session,
+                });
+
                 const [studentDocument] =
                     await StudentDocument.create(
                         [
@@ -327,6 +380,9 @@ export async function uploadStudentDocumentOriginal({
                             _id: uploadAttempt._id,
                             status: "originalUploaded",
                             recoveryLeaseToken: uploadLeaseToken,
+                            recoveryLeaseUntil: {
+                                $gt: new Date(),
+                            },
                         },
                         {
                             $set: {
@@ -364,37 +420,58 @@ export async function uploadStudentDocumentOriginal({
         };
     } catch (error) {
         // Preserve the S3 object and attempt record.
-        // Only the current lease owner may update this attempt.
-        try {
-            await StudentDocumentUploadAttempt.updateOne(
-                {
-                    _id: uploadAttempt._id,
-                    status: {
-                        $in: activeUploadStatuses,
+        // Only the current recovery lease owner may update this attempt.
+        if (uploadAttempt) {
+            try {
+                await StudentDocumentUploadAttempt.updateOne(
+                    {
+                        _id: uploadAttempt._id,
+                        status: {
+                            $in: activeUploadStatuses,
+                        },
+                        recoveryLeaseToken: uploadLeaseToken,
                     },
-                    recoveryLeaseToken: uploadLeaseToken,
-                },
-                {
-                    $set: {
-                        lastError: String(
-                            error?.message ||
-                            "STUDENT_DOCUMENT_UPLOAD_FAILED"
-                        ).slice(0, 500),
-                        recoveryLeaseUntil: new Date(
-                            Date.now() + recoveryGracePeriodMs
-                        ),
-                    },
-                }
-            );
-        } catch (databaseError) {
-            console.error(
-                "Failed to update student document upload attempt:",
-                databaseError
-            );
+                    {
+                        $set: {
+                            lastError: String(
+                                error?.message ||
+                                "STUDENT_DOCUMENT_UPLOAD_FAILED"
+                            ).slice(0, 500),
+                            recoveryLeaseUntil: new Date(
+                                Date.now() + recoveryGracePeriodMs
+                            ),
+                        },
+                    }
+                );
+            } catch (databaseError) {
+                console.error(
+                    "Failed to update student document upload attempt:",
+                    databaseError
+                );
+            }
         }
 
         throw error;
     } finally {
-        await recoveryHeartbeat.stop();
+        // Release both heartbeats and the deletion-protection lease,
+        // even when upload or transaction processing fails.
+        try {
+            if (recoveryHeartbeat) {
+                await recoveryHeartbeat.stop();
+            }
+        } finally {
+            try {
+                if (studentOperationHeartbeat) {
+                    await studentOperationHeartbeat.stop();
+                }
+            } finally {
+                if (studentOperationLease) {
+                    await releaseStudentOperationLease({
+                        studentId,
+                        operationId: studentOperationLease.operationId,
+                    });
+                }
+            }
+        }
     }
 }
