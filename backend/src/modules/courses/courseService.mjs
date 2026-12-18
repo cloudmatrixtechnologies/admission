@@ -111,7 +111,7 @@ export const updateCourse = async (courseId, updateData) => {
       $set: safeUpdateData,
     },
     {
-      new: true,
+      returnDocument: "after",
       runValidators: true,
     }
   );
@@ -134,7 +134,7 @@ export const deleteCourse = async (courseId) => {
       },
     },
     {
-      new: true,
+      returnDocument: "after",
       runValidators: true,
     }
   );

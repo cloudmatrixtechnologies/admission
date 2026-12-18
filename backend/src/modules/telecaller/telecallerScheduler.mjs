@@ -68,7 +68,7 @@ const acquireSchedulerLock = async (lockName) => {
         },
       },
       {
-        new: true,
+        returnDocument: "after",
       }
     );
 
