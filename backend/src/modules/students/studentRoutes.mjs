@@ -32,7 +32,6 @@ import {
   getStudentDocumentsController,
   viewStudentDocumentController,
   downloadStudentDocumentController,
-  deleteStudentDocumentController,
 } from "../studentDocuments/studentDocumentController.mjs";
 
 import {
@@ -121,15 +120,6 @@ router.get(
   requireStudentDocumentAccess,
   requireStudentDocumentOwner,
   downloadStudentDocumentController
-);
-
-// Delete a student document.
-router.delete(
-  "/:studentId/documents/:documentId",
-  requireAuth,
-  requireStudentDocumentAccess,
-  requireStudentDocumentOwner,
-  deleteStudentDocumentController
 );
 
 

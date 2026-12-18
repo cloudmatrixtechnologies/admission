@@ -430,6 +430,9 @@ export async function uploadStudentDocumentOriginal({
                             $in: activeUploadStatuses,
                         },
                         recoveryLeaseToken: uploadLeaseToken,
+                        recoveryLeaseUntil: {
+                            $gt: new Date(),
+                        },
                     },
                     {
                         $set: {

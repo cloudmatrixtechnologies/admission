@@ -121,39 +121,127 @@ function getCompletedProgressIds(progressIds, allowedIds, errorCode) {
 
     return new Set(completedIds);
 }
+// Verify every account that still needs deletion has a lock
+// belonging to this exact deletion request.
+async function validateAccountDeletionLocks({
+    requestId,
+    userIds,
+    completedUserIds,
+}) {
+    const remainingUserIds = userIds.filter(
+        (userId) => !completedUserIds.has(userId)
+    );
 
+    // Previously deleted accounts no longer need deletion locks.
+    if (remainingUserIds.length === 0) {
+        return;
+    }
+
+    const locks = await AccountDeletionLock.find({
+        user: { $in: remainingUserIds },
+    })
+        .select("user deletionRequest")
+        .lean();
+
+    if (locks.length !== remainingUserIds.length) {
+        throw new Error("ACCOUNT_DELETION_LOCK_MISMATCH");
+    }
+
+    const locksByUserId = new Map(
+        locks.map((lock) => [
+            lock.user.toString(),
+            lock.deletionRequest?.toString(),
+        ])
+    );
+
+    if (locksByUserId.size !== remainingUserIds.length) {
+        throw new Error("ACCOUNT_DELETION_LOCK_MISMATCH");
+    }
+
+    for (const userId of remainingUserIds) {
+        if (
+            locksByUserId.get(userId) !== requestId.toString()
+        ) {
+            throw new Error("ACCOUNT_DELETION_LOCK_MISMATCH");
+        }
+    }
+}
 // Validate that an S3 object key belongs to the exact Student being deleted.
+
+
 function validateStudentStorageKey(storageKey, studentId, storageType) {
+    const invalidError =
+        storageType === "photo"
+            ? "STUDENT_PHOTO_STORAGE_KEY_INVALID"
+            : "STUDENT_DOCUMENT_STORAGE_KEY_INVALID";
+
+    const mismatchError =
+        storageType === "photo"
+            ? "STUDENT_PHOTO_STORAGE_KEY_MISMATCH"
+            : "STUDENT_DOCUMENT_STORAGE_KEY_MISMATCH";
+
     if (
         typeof storageKey !== "string" ||
-        !storageKey.trim() ||
-        storageKey !== storageKey.trim()
+        !storageKey ||
+        storageKey !== storageKey.trim() ||
+        storageKey.includes("\\") ||
+        /[\u0000-\u001F\u007F]/.test(storageKey)
     ) {
-        throw new Error(
-            storageType === "photo"
-                ? "STUDENT_PHOTO_STORAGE_KEY_INVALID"
-                : "STUDENT_DOCUMENT_STORAGE_KEY_INVALID"
-        );
+        throw new Error(invalidError);
     }
-
-    const expectedPrefix =
-        storageType === "photo"
-            ? `student-photos/${studentId}/`
-            : `originals/student-${studentId}-`;
 
     if (
-        !storageKey.startsWith(expectedPrefix) ||
-        storageKey.length <= expectedPrefix.length
+        typeof studentId !== "string" ||
+        !/^[a-fA-F0-9]{24}$/.test(studentId)
     ) {
-        throw new Error(
-            storageType === "photo"
-                ? "STUDENT_PHOTO_STORAGE_KEY_MISMATCH"
-                : "STUDENT_DOCUMENT_STORAGE_KEY_MISMATCH"
-        );
+        throw new Error(mismatchError);
     }
 
-    return storageKey;
+    const parts = storageKey.split("/");
+
+    if (
+        parts.some(
+            (part) =>
+                !part ||
+                part !== part.trim() ||
+                part === "." ||
+                part === ".."
+        )
+    ) {
+        throw new Error(invalidError);
+    }
+
+    if (storageType === "photo") {
+        if (
+            parts.length !== 3 ||
+            parts[0] !== "student-photos" ||
+            parts[1] !== studentId
+        ) {
+            throw new Error(mismatchError);
+        }
+
+        return storageKey;
+    }
+
+    if (storageType === "document") {
+        const expectedPrefix = `student-${studentId}-`;
+
+        if (
+            parts.length !== 2 ||
+            parts[0] !== "originals" ||
+            !parts[1].startsWith(expectedPrefix) ||
+            parts[1].length <= expectedPrefix.length
+        ) {
+            throw new Error(mismatchError);
+        }
+
+        return storageKey;
+    }
+
+    throw new Error(invalidError);
 }
+
+
 
 function throwIfAborted(signal) {
     if (!signal || typeof signal.aborted !== "boolean") {
@@ -248,7 +336,7 @@ function startLeaseHeartbeat({ renew }) {
 export async function claimAccountDeletionCleanup({
     cleanupLeaseDurationMs = CLEANUP_LEASE_DURATION_MS,
 } = {}) {
-        assertAccountDeletionTestEnvironment();
+    assertAccountDeletionTestEnvironment();
     if (
         !Number.isInteger(cleanupLeaseDurationMs) ||
         cleanupLeaseDurationMs <= 0
@@ -849,28 +937,28 @@ export async function cleanupStudentAccountData({
             completed: true,
             alreadyCompleted: false,
         };
-  } finally {
-    // Stop the Student heartbeat before releasing its lease.
-    await studentHeartbeat.stop();
+    } finally {
+        // Stop the Student heartbeat before releasing its lease.
+        await studentHeartbeat.stop();
 
-    // Release the cleanup lease when the Student cleanup transaction did not commit.
-    if (!studentCleanupCommitted) {
-        try {
-            await releaseStudentDeletionCleanup({
-                studentId,
-                deletionRequestId,
-                cleanupLeaseToken: studentCleanupLeaseToken,
-            });
-        } catch (releaseError) {
-            // Preserve the original cleanup error.
-            // The lease can expire naturally if release fails.
-            console.error(
-                "Student cleanup lease release failed:",
-                releaseError.message
-            );
+        // Release the cleanup lease when the Student cleanup transaction did not commit.
+        if (!studentCleanupCommitted) {
+            try {
+                await releaseStudentDeletionCleanup({
+                    studentId,
+                    deletionRequestId,
+                    cleanupLeaseToken: studentCleanupLeaseToken,
+                });
+            } catch (releaseError) {
+                // Preserve the original cleanup error.
+                // The lease can expire naturally if release fails.
+                console.error(
+                    "Student cleanup lease release failed:",
+                    releaseError.message
+                );
+            }
         }
     }
-}
 }
 
 // Validate remaining User accounts and distinguish completed deletions
@@ -1093,7 +1181,7 @@ async function cleanupOneUserAccount({
 // Process one confirmed or retryable account-deletion request.
 // This function is not connected to the scheduler.
 export async function processNextAccountDeletionRequest() {
-     assertAccountDeletionTestEnvironment();
+    assertAccountDeletionTestEnvironment();
     const claimed = await claimAccountDeletionCleanup();
 
     if (!claimed) {
@@ -1118,6 +1206,20 @@ export async function processNextAccountDeletionRequest() {
         // Validate request IDs before performing any cleanup.
         const { userIds, studentIds } =
             validateDeletionRequestLists(request);
+        // Validate completed User progress before checking account locks.
+        const completedUserIds = getCompletedProgressIds(
+            request.cleanupProgress?.completedUserIds,
+            userIds,
+            "DELETION_USER_PROGRESS_INVALID"
+        );
+
+        // Every account still awaiting deletion must have its own
+        // lock belonging to this exact deletion request.
+        await validateAccountDeletionLocks({
+            requestId,
+            userIds,
+            completedUserIds,
+        });
 
         // Validate existing Student progress, but process every Student ID.
         // The Student guard makes already-completed cleanup idempotent.
@@ -1270,7 +1372,7 @@ export async function processNextAccountDeletionRequest() {
         requestHeartbeat.assertHealthy();
 
         // Final completion is conditional on still owning the request lease.
-       
+
         // Pause heartbeat and wait for any in-flight renewal.
         // The outer finally block will stop the heartbeat.
         await requestHeartbeat.pause();
@@ -1306,7 +1408,7 @@ export async function processNextAccountDeletionRequest() {
             requestId,
             status: "completed",
         };
-       } catch (error) {
+    } catch (error) {
         try {
             await releaseAccountDeletionCleanupLease({
                 requestId,

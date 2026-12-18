@@ -1,3 +1,4 @@
+
 import { randomUUID } from "node:crypto";
 
 import {
@@ -29,10 +30,24 @@ function validateStudentPhotoStorageKey(storageKey) {
     if (
         typeof storageKey !== "string" ||
         !storageKey.trim() ||
+        storageKey !== storageKey.trim() ||
         !storageKey.startsWith(studentPhotoFolder) ||
         storageKey.startsWith("/") ||
         storageKey.includes("\\") ||
-        storageKey.split("/").includes("..")
+        /[\u0000-\u001F\u007F]/.test(storageKey)
+    ) {
+        throw new Error("INVALID_STUDENT_PHOTO_STORAGE_KEY");
+    }
+
+    const segments = storageKey.split("/");
+
+    if (
+        segments.length !== 3 ||
+        segments[0] !== "student-photos" ||
+        !/^[a-f0-9]{24}$/i.test(segments[1]) ||
+        !segments[2] ||
+        segments[2] === "." ||
+        segments[2] === ".."
     ) {
         throw new Error("INVALID_STUDENT_PHOTO_STORAGE_KEY");
     }
@@ -62,7 +77,7 @@ export async function uploadStudentPhoto(
     fileBuffer,
     studentId,
     detectedFileType,
-    { signal } = {}
+    { signal, onStorageKey } = {}
 ) {
     if (!Buffer.isBuffer(fileBuffer) || fileBuffer.length === 0) {
         throw new Error("INVALID_IMAGE_BUFFER");
@@ -76,6 +91,14 @@ export async function uploadStudentPhoto(
     }
 
     validateAbortSignal(signal);
+
+    if (
+        onStorageKey !== undefined &&
+        typeof onStorageKey !== "function"
+    ) {
+        throw new Error("INVALID_STORAGE_KEY_CALLBACK");
+    }
+
     throwIfAborted(signal, "STUDENT_PHOTO_UPLOAD_ABORTED");
 
     const mimeType = detectedFileType?.mime;
@@ -87,6 +110,11 @@ export async function uploadStudentPhoto(
 
     const storageKey =
         `${studentPhotoFolder}${studentId}/${randomUUID()}.${format}`;
+
+    // Record the key before sending the upload request to S3.
+    onStorageKey?.(storageKey);
+
+    throwIfAborted(signal, "STUDENT_PHOTO_UPLOAD_ABORTED");
 
     await s3Client.send(
         new PutObjectCommand({
@@ -152,6 +180,7 @@ export async function deleteStudentPhoto(
         validateStudentPhotoStorageKey(storageKey);
 
     validateAbortSignal(signal);
+
     throwIfAborted(signal, "STUDENT_PHOTO_DELETE_ABORTED");
 
     await s3Client.send(

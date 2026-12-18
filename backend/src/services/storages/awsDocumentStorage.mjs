@@ -40,9 +40,24 @@ function validateStorageKey(storageKey) {
     if (
         typeof storageKey !== "string" ||
         !storageKey.trim() ||
-        storageKey.startsWith("/") ||
+        !storageKey.startsWith("originals/") ||
         storageKey.includes("\\") ||
-        storageKey.split("/").includes("..")
+        /[\u0000-\u001F\u007F]/.test(storageKey)
+    ) {
+        throw new Error("INVALID_DOCUMENT_STORAGE_KEY");
+    }
+
+    const segments = storageKey.split("/");
+
+    if (
+        segments.length !== 2 ||
+        segments.some(
+            (segment) =>
+                !segment ||
+                segment === "." ||
+                segment === ".."
+        ) ||
+        !segments[1].startsWith("student-")
     ) {
         throw new Error("INVALID_DOCUMENT_STORAGE_KEY");
     }
