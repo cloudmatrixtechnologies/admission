@@ -128,9 +128,9 @@ export async function requireAuth(req, res, next) {
     }
 
     // 7. Find and validate the user account.
-    const user = await User.findById(payload.sub).select(
-      "_id mobileNumber role status mobileVerifiedAt"
-    );
+   const user = await User.findById(payload.sub).select(
+  "_id mobileNumber role status mobileVerifiedAt mustChangePassword"
+);
    
 let staffPermissions = {};
 
@@ -162,6 +162,7 @@ if (
   mobileNumber: user.mobileNumber,
   role: user.role,
   permissions: staffPermissions,
+  mustChangePassword: user.mustChangePassword,
 };
 
     req.sessionId = session._id.toString();

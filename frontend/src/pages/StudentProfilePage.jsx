@@ -447,14 +447,26 @@ function mapStudentFromBackend(s, fallbackId = '', authUser = null, prevProfile 
           bd.id === doc.id ||
           String(bd.label || '').toLowerCase() === doc.label.toLowerCase()
       );
-      if (match) {
-        return {
-          ...doc,
-          status: 'Uploaded',
-          fileName: match.fileName || match.originalName || doc.fileName || 'Uploaded File',
-          linkedEducationId: match.educationRecordId || doc.linkedEducationId || '',
-        };
-      }
+     if (match) {
+  return {
+    ...doc,
+    status: 'Uploaded',
+
+    backendDocumentId: match.id || match._id || '',
+
+    fileName:
+      match.originalFileName ||
+      match.fileName ||
+      match.originalName ||
+      doc.fileName ||
+      'Uploaded File',
+
+    linkedEducationId:
+      match.educationRecordId ||
+      doc.linkedEducationId ||
+      '',
+  };
+}
     } else if (s.documents && typeof s.documents === 'object') {
       const mapping = DOC_OBJECT_KEY_MAP[doc.id];
       if (mapping) {
@@ -680,74 +692,116 @@ export default function StudentProfilePage({ wishlistCount = 0 }) {
     },
     [showToast]
   );
-
   useEffect(() => {
-    if (authLoading) return;
+  if (authLoading) return;
 
-    if (!isAuthenticated) {
-      try {
-        localStorage.removeItem(STORAGE_PROFILE_KEY);
-        localStorage.removeItem('admizan_student_session');
-      } catch {
-        // Ignore storage error
-      }
-      setSessionInfo(null);
-      setProfile(DEFAULT_PROFILE_DATA);
-      setDraftPersonal(DEFAULT_PROFILE_DATA.personal);
-      return;
+  if (!isAuthenticated) {
+    try {
+      localStorage.removeItem(STORAGE_PROFILE_KEY);
+      localStorage.removeItem('admizan_student_session');
+    } catch {
+      // Ignore storage error
     }
 
-    let cancelled = false;
+    setSessionInfo(null);
+    setProfile(DEFAULT_PROFILE_DATA);
+    setDraftPersonal(DEFAULT_PROFILE_DATA.personal);
+    return;
+  }
 
-    async function loadStudentFromBackend() {
-      try {
-        const listRes = await request('/students');
-        const studentsList =
-          listRes?.data?.students ||
-          listRes?.students ||
-          listRes?.data ||
-          (Array.isArray(listRes) ? listRes : []);
-        const firstStudent = Array.isArray(studentsList) ? studentsList[0] : null;
+  let cancelled = false;
 
-        if (firstStudent && !cancelled) {
-          const targetId = firstStudent.id || firstStudent._id;
-          let fullStudent = firstStudent;
+  async function loadStudentFromBackend() {
+    try {
+      const listRes = await request('/students');
 
-          if (targetId) {
-            try {
-              const detailRes = await request(`/students/${targetId}`);
-              fullStudent =
-                detailRes?.data?.student ||
-                detailRes?.student ||
-                detailRes?.data ||
-                firstStudent;
-            } catch {
-              fullStudent = firstStudent;
-            }
-          }
+      const studentsList =
+        listRes?.data?.students ||
+        listRes?.students ||
+        listRes?.data ||
+        (Array.isArray(listRes) ? listRes : []);
 
-          if (!cancelled) {
-            setProfile((prev) => {
-              const merged = mapStudentFromBackend(fullStudent, targetId, authUser, prev);
-              try {
-                localStorage.setItem(STORAGE_PROFILE_KEY, JSON.stringify(merged));
-              } catch {
-                // Ignore storage error
-              }
-              return merged;
-            });
-          }
+      const firstStudent = Array.isArray(studentsList)
+        ? studentsList[0]
+        : null;
+
+      if (!firstStudent || cancelled) return;
+
+      const targetId = firstStudent.id || firstStudent._id;
+      let fullStudent = firstStudent;
+
+      if (targetId) {
+        try {
+          const detailRes = await request(`/students/${targetId}`);
+
+          fullStudent =
+            detailRes?.data?.student ||
+            detailRes?.student ||
+            detailRes?.data ||
+            firstStudent;
+        } catch (err) {
+          console.error('Failed to fetch student details:', err);
         }
-      } catch (err) {
-        console.error('Failed to fetch /api/students:', err);
-      }
-    }
 
-    loadStudentFromBackend();
-    return () => {
-      cancelled = true;
-    };
-  }, [authLoading, isAuthenticated, authUser]);
+        // Fetch documents from backend
+        try {
+          const documentsRes = await request(
+            `/students/${targetId}/documents`
+          );
+
+          const backendDocuments =
+            documentsRes?.documents ||
+            documentsRes?.data?.documents ||
+            [];
+
+          fullStudent = {
+            ...fullStudent,
+            documents: Array.isArray(backendDocuments)
+              ? backendDocuments
+              : [],
+          };
+        } catch (err) {
+          console.error('Failed to fetch student documents:', err);
+
+          fullStudent = {
+            ...fullStudent,
+            documents: [],
+          };
+        }
+      }
+
+      if (!cancelled) {
+        setProfile((prev) => {
+          const merged = mapStudentFromBackend(
+            fullStudent,
+            targetId,
+            authUser,
+            prev
+          );
+
+          try {
+            localStorage.setItem(
+              STORAGE_PROFILE_KEY,
+              JSON.stringify(merged)
+            );
+          } catch {
+            // Ignore storage error
+          }
+
+          return merged;
+        });
+      }
+    } catch (err) {
+      console.error('Failed to fetch /api/students:', err);
+    }
+  }
+
+  loadStudentFromBackend();
+
+  return () => {
+    cancelled = true;
+  };
+}, [authLoading, isAuthenticated, authUser]);
 
   const resetAllStudentViewState = useCallback(() => {
     setSessionInfo(null);
@@ -1208,55 +1262,95 @@ export default function StudentProfilePage({ wishlistCount = 0 }) {
   };
 
   // 4. Documents Handlers
-  const handleDocumentFileChange = async (docId, e) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+const handleDocumentFileChange = async (docId, e) => {
+  const file = e.target.files?.[0];
 
-    const nextDocs = profile.documents.map((doc) =>
-      doc.id === docId ? { ...doc, status: 'Uploaded', fileName: file.name } : doc
+  if (!file) return;
+
+  // Backend student ID check
+  if (!profile.backendId) {
+    showToast('Student ID not found. Please login again.');
+    e.target.value = '';
+    return;
+  }
+
+  try {
+    const formData = new FormData();
+
+    formData.append('document', file);
+    formData.append('documentType', docId);
+
+    const targetDoc = profile.documents.find(
+      (doc) => doc.id === docId
     );
 
-    if (profile.backendId) {
-      try {
-        const formData = new FormData();
-        formData.append('document', file);
-        formData.append('documentType', docId);
-
-        const targetDoc = profile.documents.find((d) => d.id === docId);
-        if (targetDoc?.linkedEducationId && /^[a-f\d]{24}$/i.test(String(targetDoc.linkedEducationId))) {
-          formData.append('educationRecordId', String(targetDoc.linkedEducationId));
-        }
-
-        await request(`/students/${profile.backendId}/documents`, {
-          method: 'POST',
-          body: formData,
-        });
-      } catch (err) {
-        showToast(err?.message || 'Document upload failed on server.');
-        e.target.value = '';
-        return;
-      }
+    if (
+      targetDoc?.linkedEducationId &&
+      /^[a-f\d]{24}$/i.test(String(targetDoc.linkedEducationId))
+    ) {
+      formData.append(
+        'educationRecordId',
+        String(targetDoc.linkedEducationId)
+      );
     }
 
-    persistLocalProfile(
-      { ...profile, documents: nextDocs, isSubmitted: false },
-      'Document uploaded.'
+    // Upload document to backend
+    const uploadRes = await request(
+      `/students/${profile.backendId}/documents`,
+      {
+        method: 'POST',
+        body: formData,
+      }
     );
+
+    const uploadedDocument =
+      uploadRes?.document ||
+      uploadRes?.data?.document ||
+      null;
+
+    // Update document details
+    const nextDocs = profile.documents.map((doc) => {
+      if (doc.id !== docId) return doc;
+return {
+  ...doc,
+  status: 'Uploaded',
+  fileName:
+    uploadedDocument?.originalFileName ||
+    file.name,
+  backendDocumentId:
+    uploadedDocument?.id ||
+    uploadedDocument?._id ||
+    '',
+};
+      
+    });
+
+    // Save updated profile
+    persistLocalProfile(
+      {
+        ...profile,
+        documents: nextDocs,
+        isSubmitted: false,
+      },
+      uploadRes?.message || 'Document uploaded successfully.'
+    );
+
+  } catch (err) {
+    console.error('Document upload error:', err);
+
+    showToast(
+      err?.message || 'Document upload failed.'
+    );
+  } finally {
     e.target.value = '';
-  };
+  }
+};
 
   const handleDocumentLinkChange = (docId, linkedEducationId) => {
     const nextDocs = profile.documents.map((doc) =>
       doc.id === docId ? { ...doc, linkedEducationId } : doc
     );
     persistLocalProfile({ ...profile, documents: nextDocs, isSubmitted: false });
-  };
-
-  const handleRemoveDocument = (docId) => {
-    const nextDocs = profile.documents.map((doc) =>
-      doc.id === docId ? { ...doc, status: 'Not Uploaded', fileName: '' } : doc
-    );
-    persistLocalProfile({ ...profile, documents: nextDocs, isSubmitted: false }, 'Document removed.');
   };
 
   const handleAddCustomDocument = (e) => {
@@ -1276,28 +1370,70 @@ export default function StudentProfilePage({ wishlistCount = 0 }) {
     setNewDocLabel('');
   };
 
-  const handleReviewAndSubmit = () => {
-    if (!isPersonalComplete || !isEducationComplete || !isResultsComplete || !isDocumentsComplete) {
-      showToast(
-        'Please complete Personal Profile, Education History, Academic Results, and Documents.'
+ const handleRemoveDocument = async (docId) => {
+  if (!profile.backendId) {
+    showToast('Student ID not found. Please login again.');
+    return;
+  }
+
+  const targetDoc = profile.documents.find(
+    (doc) => doc.id === docId
+  );
+
+  if (!targetDoc) {
+    showToast('Document not found.');
+    return;
+  }
+
+  if (!targetDoc.backendDocumentId) {
+    showToast('Backend document ID not found.');
+    return;
+  }
+
+  try {
+    // Delete document from backend, MongoDB and AWS S3
+    const deleteRes = await request(
+      `/students/${profile.backendId}/documents/${targetDoc.backendDocumentId}`,
+      {
+        method: 'DELETE',
+      }
+    );
+
+    if (deleteRes?.success !== true) {
+      throw new Error(
+        deleteRes?.message || 'Document deletion failed.'
       );
-      return;
     }
+
+    // Update frontend after successful backend deletion
+    const nextDocs = profile.documents.map((doc) =>
+      doc.id === docId
+        ? {
+            ...doc,
+            status: 'Not Uploaded',
+            fileName: '',
+            backendDocumentId: '',
+          }
+        : doc
+    );
 
     persistLocalProfile(
       {
         ...profile,
-        isSubmitted: true,
-        submittedAt: new Date().toLocaleDateString('en-IN', {
-          day: '2-digit',
-          month: 'short',
-          year: 'numeric',
-        }),
+        documents: nextDocs,
+        isSubmitted: false,
       },
-      'Profile verified and marked as submitted!'
+      'Document removed successfully.'
     );
-  };
 
+  } catch (err) {
+    console.error('Document remove error:', err);
+
+    showToast(
+      err?.message || 'Document removal failed.'
+    );
+  }
+};
   const handleAvatarChange = (e) => {
     const file = e.target.files?.[0];
     if (!file) return;

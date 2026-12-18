@@ -16,6 +16,7 @@ import {
 
 import { requireAuth } from "../auth/authMiddleware.mjs";
 import { allowRoles } from "../auth/roleMiddleware.mjs";
+import { requirePasswordChanged } from "../auth/requirePasswordChanged.mjs";
 
 const router = express.Router();
 
@@ -35,6 +36,7 @@ const staffActivationLimiter = rateLimit({
 router.get(
     "/dashboard",
     requireAuth,
+    requirePasswordChanged,
     allowRoles("consultationAdmin"),
     getConsultationDashboardController
 );
@@ -50,6 +52,7 @@ router.post(
 router.post(
     "/staff",
     requireAuth,
+    requirePasswordChanged,
     allowRoles("consultationAdmin"),
     createConsultationStaffController
 );
@@ -58,6 +61,7 @@ router.post(
 router.get(
     "/staff",
     requireAuth,
+    requirePasswordChanged,
     allowRoles("consultationAdmin"),
     getConsultationStaffController
 );
@@ -66,6 +70,7 @@ router.get(
 router.patch(
     "/staff/:staffId",
     requireAuth,
+    requirePasswordChanged,
     allowRoles("consultationAdmin"),
     updateConsultationStaffController
 );
@@ -74,6 +79,7 @@ router.patch(
 router.delete(
     "/staff/:staffId",
     requireAuth,
+    requirePasswordChanged,
     allowRoles("consultationAdmin"),
     deleteConsultationStaffController
 );

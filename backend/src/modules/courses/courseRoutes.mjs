@@ -19,28 +19,28 @@ const router = Router();
 router.get(
   "/admin/all",
   requireAuth,
-  allowRoles("super_admin"),
+  allowRoles("superAdmin"),
   getAllCoursesController
 );
 
 router.post(
   "/",
   requireAuth,
-  allowRoles("super_admin"),
+  allowRoles("superAdmin"),
   createCourseController
 );
 
 router.patch(
   "/:courseId",
   requireAuth,
-  allowRoles("super_admin"),
+  allowRoles("superAdmin"),
   updateCourseController
 );
 
 router.delete(
   "/:courseId",
   requireAuth,
-  allowRoles("super_admin"),
+  allowRoles("superAdmin"),
   deleteCourseController
 );
 

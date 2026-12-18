@@ -14,7 +14,9 @@ import reportRoutes from "./modules/reports/reportRoutes.mjs";
 import managerAdminRoutes from "./modules/managerAdmin/managerAdminRoutes.mjs";
 import telecallerRoutes from "./modules/telecaller/telecallerRoutes.mjs";
 import collegeRoutes from "./modules/colleges/collegeRoutes.mjs";
-
+import courseRoutes from "./modules/courses/courseRoutes.mjs";
+import leadRoutes from "./modules/leads/leadRoutes.mjs";
+import applicationRoutes from "./modules/applications/applicationRoutes.mjs";
 import {
   startTelecallerSchedulers,
   stopTelecallerSchedulers,
@@ -102,11 +104,16 @@ app.get("/api/health", (req, res) => {
 
 app.use("/api/auth", authRoutes);
 app.use("/api/superAdmin", superAdminRoutes);
+app.use("/api/super-admin/leads", leadRoutes);
 app.use("/api/managerAdmin", managerAdminRoutes);
 app.use("/api/students", studentRoutes);
 app.use("/api/reports", reportRoutes);
 app.use("/api/telecaller", telecallerRoutes);
 app.use("/api/colleges", collegeRoutes);
+app.use("/api/courses", courseRoutes);
+app.use("/api/applications", applicationRoutes);
+
+
 
 // Handle unknown routes.
 app.use((req, res) => {

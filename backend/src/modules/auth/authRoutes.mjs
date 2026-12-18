@@ -15,6 +15,7 @@ import { managerAdminLoginController } from "./adminLoginController.mjs";
 import { telecallerLoginController } from "./adminLoginController.mjs";
 import { collegeAdminLoginController } from "./adminLoginController.mjs";
 import { consultationAdminLoginController } from "./adminLoginController.mjs";
+import { consultationStaffLoginController } from "./adminLoginController.mjs";
 import { refreshController } from "./refreshController.mjs";
 import { requireAuth } from "./authMiddleware.mjs";
 import { changePasswordController } from "./changePasswordController.mjs";
@@ -206,7 +207,12 @@ router.post(
     loginLimiter,
     consultationAdminLoginController
 );
-
+// Consultation Staff Login
+router.post(
+    "/consultationStaff/login",
+    loginLimiter,
+    consultationStaffLoginController
+);
 // Session refresh
 router.post("/refresh", refreshLimiter, refreshController);
 
