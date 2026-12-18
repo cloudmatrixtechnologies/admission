@@ -1,26 +1,125 @@
 import React, { useState, useRef, useEffect, useMemo } from "react";
 import "./AllLeads.css";
+import StudentLeadDetailsPage from "./StudentLeadDetailsPage";
 
 // Backend API connect aanadhum indha toggle-ai false-aaga maathavum
-const USE_DUMMY_API = true;
+const USE_DUMMY_API = false;
 
 // Backend Lead schema structure-kku yetha dummy data
 const DUMMY_ALL_LEADS = [
   {
     _id: "67501a000000000000000001",
     id: "AP-1001",
+    studentId: "ADM-2026-AP1001",
+    fullName: "Arun Kumar",
+    email: "arun.kumar@example.com",
+    parentRelationship: "father",
+    dateOfBirth: "2008-05-14T00:00:00.000Z",
+    gender: "male",
+    religion: "Hindu",
+    community: "BC",
     student: { name: "Arun Kumar", tenth: 85, twelfth: 88 },
     interestedCollege: { name: "AVS Engineering College" },
     interestedCourses: [{ name: "B.E. CSE" }],
+    academic: {
+      board: "state",
+      currentEducationLevel: "12th",
+      courseName: "B.E. CSE",
+      courseDuration: "4 years",
+      streamOrGroup: "Maths Computer Science",
+      higherEducationPath: "engineering",
+      marksDetails: [
+        { subjectName: "Mathematics", marksObtained: 92, maximumMarks: 100, percentage: 92 },
+        { subjectName: "Physics", marksObtained: 86, maximumMarks: 100, percentage: 86 },
+        { subjectName: "Chemistry", marksObtained: 86, maximumMarks: 100, percentage: 86 },
+      ],
+    },
+    educationHistory: [
+      {
+        _id: "edu-1001-1",
+        educationLevel: "school",
+        schoolClass: "12th",
+        status: "completed",
+        qualificationName: "Higher Secondary (12th)",
+        courseName: "Maths Computer Science",
+        boardOrUniversity: "Tamil Nadu State Board",
+        institutionName: "Sri Vidya Mandir Hr Sec School",
+        totalMarksObtained: 528,
+        maximumTotalMarks: 600,
+        hasCurrentArrear: false,
+        currentArrearCount: 0,
+      },
+    ],
+    family: {
+      father: {
+        fullName: "Murugan K",
+        mobileNumber: "9876540001",
+        occupation: "Agriculture",
+        annualIncome: 350000,
+        education: "HSC",
+      },
+      mother: {
+        fullName: "Lakshmi M",
+        mobileNumber: "9876540002",
+        occupation: "Homemaker",
+        annualIncome: 0,
+        education: "SSLC",
+      },
+      annualFamilyIncome: 350000,
+      totalFamilyMembers: 4,
+      residentialAddress: "14 Gandhi Road, Fairlands",
+      district: "Salem",
+      state: "Tamil Nadu",
+      pincode: "636016",
+    },
     status: "new",
     createdAt: "2026-11-24T10:00:00.000Z",
   },
   {
     _id: "67501a000000000000000002",
     id: "AP-1002",
+    studentId: "ADM-2026-AP1002",
+    fullName: "Priya S",
+    email: "priya.s@example.com",
+    parentRelationship: "father",
+    dateOfBirth: "2008-08-21T00:00:00.000Z",
+    gender: "female",
+    religion: "Hindu",
+    community: "MBC",
     student: { name: "Priya S", tenth: 78, twelfth: 82 },
     interestedCollege: { name: "KSR Engineering College" },
     interestedCourses: [{ name: "B.Sc. CS" }],
+    academic: {
+      board: "state",
+      currentEducationLevel: "12th",
+      courseName: "B.Sc. CS",
+      courseDuration: "3 years",
+      streamOrGroup: "Computer Science",
+      higherEducationPath: "arts_and_science",
+    },
+    educationHistory: [],
+    family: {
+      father: {
+        fullName: "Sundaram S",
+        mobileNumber: "9876540003",
+        occupation: "Business",
+        annualIncome: 450000,
+        education: "B.Com",
+      },
+      mother: {
+        fullName: "Kavitha S",
+        mobileNumber: "9876540004",
+        occupation: "Teacher",
+        annualIncome: 300000,
+        education: "M.A., B.Ed",
+      },
+      annualFamilyIncome: 750000,
+      totalFamilyMembers: 4,
+      residentialAddress: "22 Anna Salai, Tiruchengode",
+      district: "Namakkal",
+      state: "Tamil Nadu",
+      pincode: "637211",
+    },
     status: "accepted",
     createdAt: "2026-11-22T10:00:00.000Z",
   },
@@ -62,41 +161,93 @@ const DUMMY_ALL_LEADS = [
   },
 ];
 
-// Normalize backend Lead document into UI-friendly row
+// Normalize backend Lead document into UI-friendly row + full student/parent record
 function normalizeLead(lead) {
-  const student = typeof lead.student === "object" && lead.student !== null ? lead.student : {};
+  const student =
+    typeof lead.student === "object" && lead.student !== null ? lead.student : {};
   const college =
     typeof lead.interestedCollege === "object" && lead.interestedCollege !== null
       ? lead.interestedCollege
       : {};
-  const courses = Array.isArray(lead.interestedCourses) ? lead.interestedCourses : [];
 
-  const tenthRaw = student.tenth ?? student.tenthPercentage ?? lead.tenth;
-  const twelfthRaw = student.twelfth ?? student.twelfthPercentage ?? lead.twelfth;
+  const colleges = Array.isArray(lead.interestedColleges)
+    ? lead.interestedColleges
+    : [];
+
+  const courses = Array.isArray(lead.interestedCourses)
+    ? lead.interestedCourses
+    : [];
 
   const formatPct = (val) => {
-    if (val === undefined || val === null || val === "") return "N/A";
+    if (val === undefined || val === null || val === "") {
+      return "N/A";
+    }
+
     const str = String(val);
     return str.endsWith("%") ? str : `${str}%`;
   };
 
+  const resolvedName = student.fullName || student.name || lead.fullName || lead.name || "N/A";
+  const resolvedCollege =
+    colleges
+      .map((c) => (typeof c === "object" ? c.collegeName || c.name : c))
+      .filter(Boolean)
+      .join(", ") ||
+    college.name ||
+    college.collegeName ||
+    lead.selectedCollege ||
+    lead.college ||
+    "N/A";
+  const resolvedCourse =
+    courses
+      .map((c) => (typeof c === "object" ? c.courseName || c.name : c))
+      .filter(Boolean)
+      .join(", ") ||
+    lead.selectedCourse ||
+    lead.course ||
+    "N/A";
+
+  const tenthRaw =
+    student.tenthPercentage ?? student.tenth ?? lead.tenthPercentage ?? lead.tenth;
+  const twelfthRaw =
+    student.twelfthPercentage ?? student.twelfth ?? lead.twelfthPercentage ?? lead.twelfth;
+
+  const fullStudentRecord = {
+    id: lead._id || lead.id,
+    _id: lead._id || lead.id,
+    studentId: lead.studentId || student.studentId || lead.id || lead._id,
+    fullName: resolvedName,
+    email: lead.email || student.email || "",
+    parentRelationship: lead.parentRelationship || student.parentRelationship || "",
+    dateOfBirth: lead.dateOfBirth || student.dateOfBirth || "",
+    gender: lead.gender || student.gender || "",
+    religion: lead.religion || student.religion || "",
+    community: lead.community || student.community || "",
+    selectedCollege: resolvedCollege,
+    selectedCourse: resolvedCourse,
+    academic: lead.academic || student.academic || { courseName: resolvedCourse },
+    educationHistory: Array.isArray(lead.educationHistory)
+      ? lead.educationHistory
+      : Array.isArray(student.educationHistory)
+      ? student.educationHistory
+      : [],
+    family: lead.family || student.family || null,
+    status: lead.status || "new",
+    createdAt: lead.createdAt,
+  };
+
   return {
     _id: lead._id || lead.id,
-    displayId: lead.id || student.personalId || lead._id || "N/A",
-    name: student.name || lead.name || "N/A",
-    college: college.name || college.collegeName || lead.college || "N/A",
-    course:
-      courses
-        .map((c) => (typeof c === "object" ? c.name || c.courseName : c))
-        .filter(Boolean)
-        .join(", ") ||
-      lead.course ||
-      "N/A",
+    displayId: lead.id || student.personalId || student.studentId || lead.studentId || lead._id || "N/A",
+    name: resolvedName,
+    college: resolvedCollege,
+    course: resolvedCourse,
     tenth: formatPct(tenthRaw),
     twelfth: formatPct(twelfthRaw),
     status: lead.status || "new",
     createdAt: lead.createdAt,
     original: lead,
+    fullStudentRecord,
   };
 }
 
@@ -134,11 +285,14 @@ async function fetchLeadsFromApi() {
     throw new Error("Failed to fetch leads");
   }
   const result = await response.json();
-  const list = Array.isArray(result) ? result : result.data || [];
+  const list = Array.isArray(result) ? result : result.data || result.students || [];
   return list.map(normalizeLead);
 }
 
-export default function AllLeadsPage() {
+export default function AllLeadsPage({
+  onViewStudentDetails,
+  currentUserRole = "Super Admin",
+}) {
   const [leads, setLeads] = useState(() =>
     USE_DUMMY_API ? DUMMY_ALL_LEADS.map(normalizeLead) : []
   );
@@ -147,7 +301,7 @@ export default function AllLeadsPage() {
   const [collegeFilter, setCollegeFilter] = useState("All Colleges");
   const [courseFilter, setCourseFilter] = useState("All Courses");
   const [statusFilter, setStatusFilter] = useState("All Status");
-  const [selectedLead, setSelectedLead] = useState(null);
+  const [viewingStudentLead, setViewingStudentLead] = useState(null);
 
   const [showDatePicker, setShowDatePicker] = useState(false);
   const [startDate, setStartDate] = useState("");
@@ -207,6 +361,25 @@ export default function AllLeadsPage() {
     });
     return ["All Courses", ...Array.from(set)];
   }, [leads]);
+
+  if (viewingStudentLead) {
+    return (
+      <StudentLeadDetailsPage
+        student={viewingStudentLead}
+        currentUserRole={currentUserRole}
+        onBack={() => setViewingStudentLead(null)}
+      />
+    );
+  }
+
+  const handleViewLead = (lead) => {
+    const studentPayload = lead.fullStudentRecord || lead.original || lead;
+    if (typeof onViewStudentDetails === "function") {
+      onViewStudentDetails(studentPayload);
+    } else {
+      setViewingStudentLead(studentPayload);
+    }
+  };
 
   const getStatusClass = (status) => {
     if (CONVERTED_STATUSES.has(status)) return "accepted";
@@ -298,7 +471,7 @@ export default function AllLeadsPage() {
 
   return (
     <div className="al-container">
-      <div>
+      <div className="dashboard-header-box">
         <h1 className="al-header-title">All Leads</h1>
         <p className="al-header-sub">Admizan Panel / Super Admin / All Leads</p>
       </div>
@@ -526,7 +699,7 @@ export default function AllLeadsPage() {
                       <button
                         type="button"
                         className="al-view-btn"
-                        onClick={() => setSelectedLead(lead)}
+                        onClick={() => handleViewLead(lead)}
                       >
                         View
                       </button>
@@ -554,62 +727,6 @@ export default function AllLeadsPage() {
           </div>
         )}
       </div>
-
-      {selectedLead && (
-        <div className="al-modal-backdrop" onClick={() => setSelectedLead(null)}>
-          <div className="al-modal-card" onClick={(e) => e.stopPropagation()}>
-            <div className="al-modal-header">
-              <h3 className="al-modal-title">Lead Details — {selectedLead.displayId}</h3>
-              <button
-                type="button"
-                className="al-modal-close-x"
-                onClick={() => setSelectedLead(null)}
-              >
-                ✕
-              </button>
-            </div>
-
-            <div className="al-modal-row">
-              <span>Student Name</span>
-              <strong>{selectedLead.name}</strong>
-            </div>
-            <div className="al-modal-row">
-              <span>Selected College</span>
-              <strong>{selectedLead.college}</strong>
-            </div>
-            <div className="al-modal-row">
-              <span>Course</span>
-              <strong>{selectedLead.course}</strong>
-            </div>
-            <div className="al-modal-row">
-              <span>10th (%) / 12th (%)</span>
-              <strong>
-                {selectedLead.tenth} / {selectedLead.twelfth}
-              </strong>
-            </div>
-            <div className="al-modal-row">
-              <span>Status</span>
-              <span className={`al-status-badge ${getStatusClass(selectedLead.status)}`}>
-                {formatStatusLabel(selectedLead.status)}
-              </span>
-            </div>
-            {selectedLead.original?.reviewRemarks && (
-              <div className="al-modal-row">
-                <span>Review Remarks</span>
-                <strong>{selectedLead.original.reviewRemarks}</strong>
-              </div>
-            )}
-
-            <button
-              type="button"
-              className="al-modal-btn"
-              onClick={() => setSelectedLead(null)}
-            >
-              Close
-            </button>
-          </div>
-        </div>
-      )}
     </div>
   );
 }

@@ -1,0 +1,321 @@
+.sld-page {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  font-family: 'Playfair Display', serif;
+  font-style: unset;
+  box-sizing: border-box;
+  letter-spacing: -0.4px;
+  font-size: 25px;
+  font-weight: 1000px;
+}
+
+.sld-top-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 14px;
+  padding-bottom: 4px;
+}
+
+.sld-back-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 15px;
+  border-radius: 10px;
+  border: 1px solid #bfdbfe;
+  background-color: #eff6ff;
+  color: #1d4ed8;
+  font-weight: 700;
+  font-size: 13px;
+  cursor: pointer;
+  margin-bottom: 10px;
+  transition: all 0.18s ease;
+}
+
+.sld-back-btn:hover {
+  background-color: #2563eb;
+  border-color: #2563eb;
+  color: #ffffff;
+  box-shadow: 0 4px 12px rgba(37, 99, 235, 0.22);
+}
+
+.sld-title {
+  margin: 0;
+  font-size: 25px;
+  font-weight: 900;
+  color: #0f172a;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+}
+
+.sld-subtitle {
+  margin: 4px 0 0 0;
+  font-size: 13px;
+  color: #64748b;
+  font-weight: 500;
+}
+
+.sld-badges-row {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+  padding-top: 4px;
+}
+
+.sld-badge-college {
+  padding: 7px 14px;
+  border-radius: 999px;
+  background-color: #eff6ff;
+  border: 1px solid #dbeafe;
+  color: #1d4ed8;
+  font-weight: 800;
+  font-size: 12px;
+}
+
+.sld-badge-status {
+  padding: 7px 14px;
+  border-radius: 999px;
+  background-color: #dcfce7;
+  border: 1px solid #bbf7d0;
+  color: #166534;
+  font-weight: 800;
+  font-size: 12px;
+}
+
+.sld-card {
+  background-color: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 18px;
+  padding: 22px 24px;
+  box-shadow: 0 4px 18px rgba(15, 23, 42, 0.035);
+  box-sizing: border-box;
+  transition: border-color 0.18s ease;
+}
+
+.sld-card:hover {
+  border-color: #cbd5e1;
+}
+
+.sld-card-title {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin: 0 0 18px 0;
+  padding-bottom: 12px;
+  border-bottom: 1px solid #f1f5f9;
+  font-size: 16px;
+  font-weight: 800;
+  color: #0f172a;
+}
+
+.sld-card-title::before {
+  content: "";
+  width: 4px;
+  height: 16px;
+  border-radius: 999px;
+  background-color: #2563eb;
+  display: inline-block;
+  flex-shrink: 0;
+}
+
+.sld-grid-3 {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 16px 20px;
+}
+
+.sld-label {
+  font-size: 11px;
+  font-weight: 700;
+  color: #64748b;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  margin: 0 0 5px 0;
+}
+
+.sld-value {
+  font-size: 14px;
+  font-weight: 700;
+  color: #0f172a;
+  margin: 0;
+  word-break: break-word;
+}
+
+.sld-academic-top {
+  margin-bottom: 18px;
+}
+
+.sld-marks-wrap {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 6px;
+}
+
+.sld-mark-chip {
+  padding: 7px 14px;
+  border-radius: 10px;
+  background-color: #f8fafc;
+  border: 1px solid #e2e8f0;
+  color: #1e293b;
+  font-size: 12.5px;
+  font-weight: 700;
+  transition: all 0.15s ease;
+}
+
+.sld-mark-chip:hover {
+  background-color: #eff6ff;
+  border-color: #bfdbfe;
+  color: #1d4ed8;
+}
+
+.sld-muted-text {
+  margin: 0;
+  font-size: 13.5px;
+  color: #64748b;
+}
+
+.sld-edu-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.sld-edu-item {
+  border: 1px solid #e2e8f0;
+  border-left: 4px solid #2563eb;
+  border-radius: 12px;
+  padding: 14px 16px;
+  background-color: #f8fafc;
+}
+
+.sld-edu-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.sld-edu-title {
+  font-size: 14px;
+  font-weight: 800;
+  color: #0f172a;
+}
+
+.sld-edu-pill {
+  padding: 4px 11px;
+  border-radius: 999px;
+  background-color: #e0f2fe;
+  color: #0369a1;
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+.sld-edu-meta {
+  margin: 0;
+  font-size: 13px;
+  color: #475569;
+  line-height: 1.5;
+}
+
+.sld-family-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.sld-person-card {
+  border: 1px solid #e2e8f0;
+  border-radius: 14px;
+  padding: 16px;
+  background-color: #f8fafc;
+  transition: border-color 0.16s ease, background-color 0.16s ease;
+}
+
+.sld-person-card:hover {
+  border-color: #cbd5e1;
+  background-color: #ffffff;
+}
+
+.sld-person-line {
+  margin: 5px 0 0 0;
+  font-size: 12.5px;
+  color: #475569;
+  line-height: 1.45;
+}
+
+.sld-person-line:first-of-type {
+  margin-top: 7px;
+}
+
+.sld-span-full {
+  grid-column: 1 / -1;
+}
+
+.sld-siblings-wrap {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 6px;
+}
+
+.sld-sibling-chip {
+  padding: 10px 14px;
+  border-radius: 11px;
+  border: 1px solid #e2e8f0;
+  background-color: #ffffff;
+  color: #1e293b;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.sld-restricted-card {
+  background-color: #ffffff;
+  border: 1px solid #fecaca;
+  border-radius: 16px;
+  padding: 24px;
+  color: #991b1b;
+}
+
+.sld-restricted-title {
+  margin: 0 0 8px 0;
+  font-size: 18px;
+  font-weight: 800;
+}
+
+.sld-restricted-desc {
+  margin: 0;
+  font-size: 14px;
+}
+
+.sld-action-btn {
+  margin-top: 14px;
+  padding: 9px 16px;
+  border-radius: 10px;
+  border: none;
+  background-color: #2563eb;
+  color: #ffffff;
+  font-weight: 700;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.sld-action-btn:hover {
+  background-color: #1d4ed8;
+}
+.sld-bottom-bar {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  margin-top: 4px;
+}
+
+.sld-bottom-bar .sld-back-btn {
+  margin-bottom: 0;
+}

@@ -74,7 +74,30 @@ export async function requestOtp(req, res, next) {
       });
     }
 
-   const purpose = purposeResult.data;
+    const purpose = purposeResult.data;
+
+    // College staff activation OTP eligibility check.
+
+    // College and Consultation staff activation OTP eligibility check.
+    if (purpose === "registration") {
+      const existingStaff = await User.findOne({
+        mobileNumber: mobile,
+        role: { $in: ["collegeStaff", "consultationStaff"] },
+      }).select("_id status mobileVerifiedAt");
+
+      if (
+        existingStaff &&
+        (
+          existingStaff.status !== "pending" ||
+          existingStaff.mobileVerifiedAt
+        )
+      ) {
+        return res.status(200).json({
+          success: true,
+          message: "If eligible, a verification code will be sent.",
+        });
+      }
+    }
 
 // Allow password recovery only for active accounts.
 if (purpose === "passwordReset") {

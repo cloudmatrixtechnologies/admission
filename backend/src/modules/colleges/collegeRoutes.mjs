@@ -1,82 +1,192 @@
 
 import express from "express";
+import rateLimit from "express-rate-limit";
 
 import {
-  createCollegeController,
-  getPublishedCollegesController,
-  getCollegeByIdController,
-  getMyCollegesController,
-  updateCollegeController,
-  getPendingCollegeRequestsController,
-  approveCollegeController,
-  rejectCollegeController,
+    createCollegeController,
+    getPublishedCollegesController,
+    getCollegeByIdController,
+    getMyCollegesController,
+    updateCollegeController,
+    getPendingCollegeRequestsController,
+    approveCollegeController,
+    rejectCollegeController,
 } from "./collegeController.mjs";
 
 import {
-  requireAuth,
-  allowRoles,
-} from "../../middleware/authMiddleware.mjs";
+    getCollegeDashboardController,
+} from "./collegeDashboardController.mjs";
+
+import {
+    createCollegeStaffController,
+    getCollegeStaffController,
+    updateCollegeStaffController,
+    deleteCollegeStaffController,
+    activateCollegeStaffController,
+} from "./collegeStaffController.mjs";
+
+import {
+    uploadCollegeImagesController,
+    removeCollegeGalleryImageController,
+} from "./collegeImageController.mjs";
+
+import {
+    validateCollegeImages,
+} from "./collegeImageValidation.mjs";
+
+import { requireAuth } from "../auth/authMiddleware.mjs";
+import { allowRoles } from "../auth/roleMiddleware.mjs";
+import { requirePasswordChanged } from "../auth/requirePasswordChanged.mjs";
 
 const router = express.Router();
 
-// Get all published colleges
-router.get("/", getPublishedCollegesController);
+// Limit staff activation attempts.
+const staffActivationLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    limit: 5,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: {
+        success: false,
+        message: "Too many activation attempts. Please try again later.",
+    },
+});
 
-// Get college by ID
-router.get("/:collegeId", getCollegeByIdController);
-
-// Get logged-in college admin colleges
+// College Admin dashboard.
 router.get(
-  "/my-colleges",
-  requireAuth,
-  allowRoles("collegeAdmin"),
-  getMyCollegesController
+    "/dashboard",
+    requireAuth,
+    requirePasswordChanged,
+    allowRoles("collegeAdmin"),
+    getCollegeDashboardController
 );
 
-// Get pending college requests
+// Get all published colleges.
 router.get(
-  "/admin/requests",
-  requireAuth,
-  allowRoles("superAdmin"),
-  getPendingCollegeRequestsController
+    "/",
+    getPublishedCollegesController
 );
 
-// Create college
+// Staff mobile OTP activation.
 router.post(
-  "/",
-  requireAuth,
-  allowRoles("collegeAdmin"),
-  createCollegeController
+    "/staff/activate",
+    staffActivationLimiter,
+    activateCollegeStaffController
 );
 
-// Approve college
-router.patch(
-  "/:collegeId/approve",
-  requireAuth,
-  allowRoles("superAdmin"),
-  approveCollegeController
+// Get logged-in college admin colleges.
+router.get(
+    "/my-colleges",
+    requireAuth,
+    requirePasswordChanged,
+    allowRoles("collegeAdmin"),
+    getMyCollegesController
 );
 
-// Reject college
-router.patch(
-  "/:collegeId/reject",
-  requireAuth,
-
-  allowRoles("superAdmin"),
-  rejectCollegeController,
-  allowRoles("superAdmin"),
-  rejectCollegeController,
-  allowRoles("collegeAdmin"),
-  getMyCollegesController
-
+// Get pending college requests.
+router.get(
+    "/admin/requests",
+    requireAuth,
+    requirePasswordChanged,
+    allowRoles("superAdmin"),
+    getPendingCollegeRequestsController
 );
 
-// Update college
+// Upload college images.
+router.post(
+    "/:collegeId/images",
+    requireAuth,
+    requirePasswordChanged,
+    allowRoles("collegeAdmin"),
+    validateCollegeImages,
+    uploadCollegeImagesController
+);
+
+// Remove a college gallery image.
+router.delete(
+    "/:collegeId/images/gallery",
+    requireAuth,
+    requirePasswordChanged,
+    allowRoles("collegeAdmin"),
+    removeCollegeGalleryImageController
+);
+
+// Approve college.
 router.patch(
-  "/:collegeId",
-  requireAuth,
-  allowRoles("collegeAdmin"),
-  updateCollegeController
+    "/:collegeId/approve",
+    requireAuth,
+    requirePasswordChanged,
+    allowRoles("superAdmin"),
+    approveCollegeController
+);
+
+// Reject college.
+router.patch(
+    "/:collegeId/reject",
+    requireAuth,
+    requirePasswordChanged,
+    allowRoles("superAdmin"),
+    rejectCollegeController
+);
+
+// Update college.
+router.patch(
+    "/:collegeId",
+    requireAuth,
+    requirePasswordChanged,
+    allowRoles("collegeAdmin"),
+    updateCollegeController
+);
+
+// Create college staff.
+router.post(
+    "/:collegeId/staff",
+    requireAuth,
+    requirePasswordChanged,
+    allowRoles("collegeAdmin"),
+    createCollegeStaffController
+);
+
+// Get college staff list.
+router.get(
+    "/:collegeId/staff",
+    requireAuth,
+    requirePasswordChanged,
+    allowRoles("collegeAdmin"),
+    getCollegeStaffController
+);
+
+// Update college staff.
+router.patch(
+    "/:collegeId/staff/:staffId",
+    requireAuth,
+    requirePasswordChanged,
+    allowRoles("collegeAdmin"),
+    updateCollegeStaffController
+);
+
+// Delete college staff.
+router.delete(
+    "/:collegeId/staff/:staffId",
+    requireAuth,
+    requirePasswordChanged,
+    allowRoles("collegeAdmin"),
+    deleteCollegeStaffController
+);
+
+// Get college by ID.
+router.get(
+    "/:collegeId",
+    getCollegeByIdController
+);
+
+// Create college.
+router.post(
+    "/",
+    requireAuth,
+    requirePasswordChanged,
+    allowRoles("collegeAdmin"),
+    createCollegeController
 );
 
 export default router;

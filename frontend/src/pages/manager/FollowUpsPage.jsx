@@ -1,5 +1,6 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useCallback } from 'react';
 import './FollowUps.css';
+import { managerAdminApi } from '../../services/managerAdminApi';
 
 const MONTH_NAMES = [
   'January', 'February', 'March', 'April', 'May', 'June',
@@ -17,6 +18,22 @@ const INITIAL_FOLLOWUPS = [
   { id: 'FU-206', leadId: 'AP-1006', studentName: 'Divya S', mobile: '9567812345', telecaller: 'Keerthana', scheduledTime: 'Today, 01:15 PM', scheduledDate: '2026-11-20', notes: 'Scholarship eligibility checked', status: 'Completed' },
   { id: 'FU-207', leadId: 'AP-1007', studentName: 'Suresh R', mobile: '9023456781', telecaller: 'Manikandan', scheduledTime: 'Yesterday, 05:00 PM', scheduledDate: '2026-11-19', notes: 'Comparing with neighboring polytechnic', status: 'Overdue' },
 ];
+
+function normalizeFollowUp(item, idx = 0) {
+  return {
+    id: item.id || item._id || `FU-${201 + idx}`,
+    rawId: item._id || item.id,
+    leadId: item.leadId || item.lead?._id || item.lead?.personalId || item.lead?.id || '-',
+    rawLeadId: item.lead?._id || item.leadId || item.lead?.id,
+    studentName: item.studentName || item.student?.name || item.name || 'Student',
+    mobile: item.mobile || item.phone || item.student?.mobile || '',
+    telecaller: item.telecallerName || item.telecaller?.fullName || item.telecaller?.name || item.telecaller || '-',
+    scheduledTime: item.scheduledTime || item.scheduledAt || '-',
+    scheduledDate: item.scheduledDate || (item.scheduledAt ? String(item.scheduledAt).slice(0, 10) : ''),
+    notes: item.notes || item.remarks || '-',
+    status: item.status || 'Pending',
+  };
+}
 
 export default function FollowUpsPage() {
   const [followups, setFollowups] = useState(INITIAL_FOLLOWUPS);
@@ -47,20 +64,21 @@ export default function FollowUpsPage() {
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
-  useEffect(() => {
-    const fetchFollowups = async () => {
-      try {
-        const res = await fetch('/api/admin/manager/follow-ups');
-        if (res.ok) {
-          const data = await res.json();
-          if (Array.isArray(data) && data.length > 0) setFollowups(data);
-        }
-      } catch (err) {
-        // Fallback to initial followups
+  const fetchFollowups = useCallback(async (params = {}) => {
+    try {
+      const res = await managerAdminApi.getFollowUps(params);
+      const list = Array.isArray(res) ? res : res?.followUps || res?.followups || res?.data || [];
+      if (list.length > 0) {
+        setFollowups(list.map((item, idx) => normalizeFollowUp(item, idx)));
       }
-    };
-    fetchFollowups();
+    } catch {
+      // Fallback to initial followups
+    }
   }, []);
+
+  useEffect(() => {
+    fetchFollowups();
+  }, [fetchFollowups]);
 
   const toDateKey = (year, month, day) => {
     const m = String(month + 1).padStart(2, '0');
@@ -105,13 +123,20 @@ export default function FollowUpsPage() {
   };
 
   const handleApplyFilters = () => {
-    setAppliedFilters({
+    const next = {
       search: draftSearch.trim(),
       telecaller: draftTelecaller,
       status: draftStatus,
       date: draftDate,
-    });
+    };
+    setAppliedFilters(next);
     setShowCalendar(false);
+    fetchFollowups({
+      search: next.search || undefined,
+      telecaller: next.telecaller !== 'All Telecallers' ? next.telecaller : undefined,
+      status: next.status !== 'All Status' ? next.status : undefined,
+      date: next.date || undefined,
+    });
   };
 
   const handleResetFilters = () => {
@@ -126,18 +151,29 @@ export default function FollowUpsPage() {
       date: '',
     });
     setShowCalendar(false);
+    fetchFollowups();
   };
 
-  const handleToggleStatus = (id) => {
+  const handleToggleStatus = async (item) => {
+    const nextStatus = item.status === 'Completed' ? 'Pending' : 'Completed';
+
     setFollowups((prev) =>
-      prev.map((item) => {
-        if (item.id === id) {
-          const nextStatus = item.status === 'Completed' ? 'Pending' : 'Completed';
-          return { ...item, status: nextStatus };
-        }
-        return item;
-      })
+      prev.map((row) => (row.id === item.id ? { ...row, status: nextStatus } : row))
     );
+
+    const targetLeadId = item.rawLeadId || item.leadId;
+    const targetFollowUpId = item.rawId || item.id;
+    const isMockId = String(targetFollowUpId).startsWith('FU-') || String(targetLeadId).startsWith('AP-');
+
+    if (targetLeadId && targetFollowUpId && !isMockId) {
+      try {
+        await managerAdminApi.updateFollowUpActivity(targetLeadId, targetFollowUpId, {
+          status: nextStatus,
+        });
+      } catch {
+        // Keep UI state if backend update fails
+      }
+    }
   };
 
   const filteredFollowups = followups.filter((item) => {
@@ -183,13 +219,11 @@ export default function FollowUpsPage() {
 
   return (
     <div className="fu-container">
-      {/* Title & Breadcrumb */}
       <div>
         <h1 className="fu-title">Follow-ups Management</h1>
         <p className="fu-breadcrumb">Admizan Panel / Manager Admin / Follow-ups</p>
       </div>
 
-      {/* 4 Stat Metrics */}
       <div className="fu-metrics-grid">
         <div className="fu-metric-card">
           <div>
@@ -246,7 +280,6 @@ export default function FollowUpsPage() {
         </div>
       </div>
 
-      {/* Filter Bar */}
       <div className="fu-filter-card">
         <div className="fu-search-box">
           <svg className="fu-search-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -290,7 +323,6 @@ export default function FollowUpsPage() {
           <option value="Rescheduled">Rescheduled</option>
         </select>
 
-        {/* Single Date Interactive Calendar Picker */}
         <div className="fu-date-wrapper" ref={calendarRef}>
           <button
             type="button"
@@ -388,7 +420,6 @@ export default function FollowUpsPage() {
           )}
         </div>
 
-        {/* Apply & Reset Buttons */}
         <div className="fu-filter-actions">
           <button
             type="button"
@@ -407,7 +438,6 @@ export default function FollowUpsPage() {
         </div>
       </div>
 
-      {/* Follow-up Queue Table */}
       <div className="fu-table-card">
         <div className="fu-table-scroll">
           <table className="fu-table">
@@ -441,7 +471,7 @@ export default function FollowUpsPage() {
                     <td className="fu-td fu-td-last">
                       <button
                         type="button"
-                        onClick={() => handleToggleStatus(item.id)}
+                        onClick={() => handleToggleStatus(item)}
                         className={`fu-action-btn ${item.status === 'Completed' ? 'is-completed' : ''}`}
                       >
                         {item.status === 'Completed' ? 'Mark Pending' : 'Mark Done'}
@@ -462,7 +492,6 @@ export default function FollowUpsPage() {
           </table>
         </div>
 
-        {/* Footer Pagination */}
         <div className="fu-pagination">
           <span>
             Showing 1 to {filteredFollowups.length} of {followups.length} follow-ups

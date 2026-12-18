@@ -1,8 +1,8 @@
-
 import { Router } from "express";
 
 import { requireAuth } from "../auth/authMiddleware.mjs";
 import { allowRoles } from "../auth/roleMiddleware.mjs";
+import { requireStaffPermission } from "../auth/staffPermissionMiddleware.mjs";
 
 import {
   createLeadController,
@@ -17,13 +17,11 @@ import {
   reviewLeadController,
 } from "./leadController.mjs";
 
-import {
-  addLeadCallLogController,
-} from "./addLeadCallLogController.mjs";
+import { addLeadCallLogController } from "./addLeadCallLogController.mjs";
 
 const router = Router();
 
-// Create student or parent lead.
+// Create lead - Parent / Student
 router.post(
   "/",
   requireAuth,
@@ -31,7 +29,7 @@ router.post(
   createLeadController
 );
 
-// View leads.
+// Get leads - College Staff needs viewLeads permission
 router.get(
   "/",
   requireAuth,
@@ -40,12 +38,15 @@ router.get(
     "managerAdmin",
     "telecaller",
     "collegeAdmin",
-    "consultationAdmin"
+    "collegeStaff",
+   "consultationAdmin",
+    "consultationStaff"
   ),
+  requireStaffPermission("viewLeads"),
   getLeadsController
 );
 
-// View telecaller call history.
+// Telecaller call history
 router.get(
   "/call-history",
   requireAuth,
@@ -53,7 +54,7 @@ router.get(
   getTelecallerCallHistoryController
 );
 
-// View individual lead.
+// Get single lead - College Staff needs viewLeads permission
 router.get(
   "/:leadId",
   requireAuth,
@@ -62,12 +63,15 @@ router.get(
     "managerAdmin",
     "telecaller",
     "collegeAdmin",
-    "consultationAdmin"
+    "collegeStaff",
+    "consultationAdmin",
+    "consultationStaff"
   ),
+  requireStaffPermission("viewLeads"),
   getLeadByIdController
 );
 
-// Assign lead to telecaller.
+// Assign lead to telecaller
 router.patch(
   "/:leadId/assign-telecaller",
   requireAuth,
@@ -75,7 +79,7 @@ router.patch(
   assignLeadController
 );
 
-// Share lead with admin.
+// Share lead with admin
 router.patch(
   "/:leadId/share",
   requireAuth,
@@ -83,7 +87,7 @@ router.patch(
   shareLeadController
 );
 
-// Update lead call status.
+// Update telecaller call status
 router.patch(
   "/:leadId/call-status",
   requireAuth,
@@ -91,7 +95,7 @@ router.patch(
   updateLeadCallStatusController
 );
 
-// Add individual call log.
+// Add call log
 router.post(
   "/:leadId/call-logs",
   requireAuth,
@@ -99,7 +103,7 @@ router.post(
   addLeadCallLogController
 );
 
-// Add lead follow-up.
+// Add follow-up
 router.post(
   "/:leadId/follow-ups",
   requireAuth,
@@ -107,20 +111,26 @@ router.post(
   addLeadFollowUpController
 );
 
-// Update individual follow-up status.
+// Update follow-up status
 router.patch(
   "/:leadId/follow-ups/:followUpId/status",
   requireAuth,
   allowRoles("telecaller"),
   updateLeadFollowUpStatusController
 );
-
-// Review lead.
+// Review lead - College Admin, College Staff and Consultation roles.
 router.patch(
   "/:leadId/review",
   requireAuth,
-  allowRoles("collegeAdmin", "consultationAdmin"),
+  allowRoles(
+    "collegeAdmin",
+    "collegeStaff",
+    "consultationAdmin",
+    "consultationStaff"
+  ),
+  requireStaffPermission("updateLeads"),
   reviewLeadController
 );
+
 
 export default router;

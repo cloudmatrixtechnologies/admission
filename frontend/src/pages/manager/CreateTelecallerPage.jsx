@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import './CreateTelecaller.css';
+import { managerAdminApi } from '../../services/managerAdminApi';
 
 const INITIAL_TELECALLERS = [
   { sNo: 1, name: 'Keerthana', email: 'keerthana@company.com', mobile: '9876543210', username: 'keerthana01', status: 'Active', date: '10 Oct 2026' },
@@ -27,6 +28,26 @@ const PERMISSION_ITEMS = [
   { key: 'downloadReports', label: 'Download Reports' },
 ];
 
+function normalizeTelecaller(tc, idx = 0) {
+  return {
+    sNo: tc.sNo || tc._id || tc.id || idx + 1,
+    rawId: tc._id || tc.id,
+    name: tc.fullName || tc.name || 'Telecaller',
+    email: tc.email || '',
+    mobile: tc.mobile || tc.phone || '',
+    username: tc.username || '',
+    status: tc.status || (tc.isActive === false ? 'Inactive' : 'Active'),
+    permissions: tc.permissions || DEFAULT_PERMISSIONS,
+    date: tc.createdAt
+      ? new Date(tc.createdAt).toLocaleDateString('en-GB', {
+          day: '2-digit',
+          month: 'short',
+          year: 'numeric',
+        })
+      : tc.date || '-',
+  };
+}
+
 export default function CreateTelecallerPage({ onAccountCreated }) {
   const [editingTarget, setEditingTarget] = useState(null);
   const [fullDetailsAccount, setFullDetailsAccount] = useState(null);
@@ -45,6 +66,23 @@ export default function CreateTelecallerPage({ onAccountCreated }) {
   const [telecallers, setTelecallers] = useState(INITIAL_TELECALLERS);
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState('All Status');
+  const [submitting, setSubmitting] = useState(false);
+
+  const loadTelecallers = useCallback(async () => {
+    try {
+      const res = await managerAdminApi.getTelecallers();
+      const list = Array.isArray(res) ? res : res?.telecallers || res?.data || [];
+      if (list.length > 0) {
+        setTelecallers(list.map((tc, idx) => normalizeTelecaller(tc, idx)));
+      }
+    } catch {
+      // Keep initial mock telecallers when backend is unavailable
+    }
+  }, []);
+
+  useEffect(() => {
+    loadTelecallers();
+  }, [loadTelecallers]);
 
   const getInitials = (name) => {
     if (!name) return 'TC';
@@ -83,7 +121,7 @@ export default function CreateTelecallerPage({ onAccountCreated }) {
     }
 
     setFullDetailsAccount(null);
-    setEditingTarget({ sNo: account.sNo, username: account.username });
+    setEditingTarget({ sNo: account.sNo, username: account.username, rawId: account.rawId });
     setFullName(account.name || '');
     setEmail(account.email || '');
     setMobile(account.mobile || '');
@@ -98,7 +136,7 @@ export default function CreateTelecallerPage({ onAccountCreated }) {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
 
     if (!fullName || !email || !mobile || !username) {
@@ -137,28 +175,52 @@ export default function CreateTelecallerPage({ onAccountCreated }) {
       return;
     }
 
-    const newAccount = {
-      sNo: Date.now(),
+    const payload = {
+      fullName: fullName.trim(),
       name: fullName.trim(),
       email: email.trim(),
       mobile: mobile.trim(),
       username: username.trim(),
+      password,
       status,
+      isActive: status === 'Active',
       permissions,
-      date: new Date().toLocaleDateString('en-GB', {
-        day: '2-digit',
-        month: 'short',
-        year: 'numeric',
-      }),
     };
 
-    setTelecallers((prev) => [newAccount, ...prev]);
-    if (typeof onAccountCreated === 'function') {
-      onAccountCreated(newAccount);
-    } else {
-      alert(`Telecaller account "${fullName.trim()}" created successfully!`);
+    setSubmitting(true);
+    try {
+      const created = await managerAdminApi.createTelecaller(payload);
+      const createdRecord = created?.data || created?.telecaller || created;
+      const newAccount = normalizeTelecaller(
+        {
+          ...payload,
+          ...(typeof createdRecord === 'object' ? createdRecord : {}),
+        },
+        0
+      );
+      newAccount.sNo = newAccount.rawId || Date.now();
+      newAccount.date =
+        newAccount.date !== '-'
+          ? newAccount.date
+          : new Date().toLocaleDateString('en-GB', {
+              day: '2-digit',
+              month: 'short',
+              year: 'numeric',
+            });
+
+      setTelecallers((prev) => [newAccount, ...prev]);
+      await loadTelecallers();
+      if (typeof onAccountCreated === 'function') {
+        onAccountCreated(newAccount);
+      } else {
+        alert(`Telecaller account "${fullName.trim()}" created successfully!`);
+      }
+      handleClear();
+    } catch (err) {
+      alert(err?.message || 'Failed to create telecaller account.');
+    } finally {
+      setSubmitting(false);
     }
-    handleClear();
   };
 
   const handleDelete = (sNo) => {
@@ -523,8 +585,12 @@ export default function CreateTelecallerPage({ onAccountCreated }) {
             <button type="button" onClick={handleClear} className="ct-btn-clear">
               {editingTarget ? 'Cancel Edit' : 'Clear Form'}
             </button>
-            <button type="submit" className="ct-btn-submit">
-              {editingTarget ? 'Save Changes' : 'Create Account'}
+            <button type="submit" disabled={submitting} className="ct-btn-submit">
+              {submitting
+                ? 'Saving...'
+                : editingTarget
+                ? 'Save Changes'
+                : 'Create Account'}
             </button>
           </div>
         </div>

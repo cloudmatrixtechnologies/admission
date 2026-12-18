@@ -207,7 +207,7 @@ export async function loginController(req, res) {
     const user = await User.findOne({
       mobileNumber: normalizedMobile,
     }).select(
-      "+passwordHash +failedLoginAttempts +loginLockedUntil"
+      "+passwordHash +failedLoginAttempts +loginLockedUntil +mobileVerifiedAt"
     );
 
     if (!user) {
@@ -316,6 +316,7 @@ export async function loginController(req, res) {
     return res.status(200).json({
       success: true,
       message: "Login successful.",
+
       user: {
         id: user._id.toString(),
         mobileNumber: user.mobileNumber,
@@ -327,6 +328,14 @@ export async function loginController(req, res) {
             refreshToken,
           }
         : {}),
+
+     user: {
+  id: user._id.toString(),
+  mobileNumber: user.mobileNumber,
+  role: user.role,
+  mustChangePassword: user.mustChangePassword,
+},
+
     });
   } catch (error) {
     // If session creation succeeded but a later step failed,

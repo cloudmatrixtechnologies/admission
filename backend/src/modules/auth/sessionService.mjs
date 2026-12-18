@@ -11,7 +11,9 @@ const adminRoles = [
   "managerAdmin",
   "telecaller",
   "collegeAdmin",
+  "collegeStaff",
   "consultationAdmin",
+  "consultationStaff",
 ];
 
 

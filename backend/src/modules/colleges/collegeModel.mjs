@@ -52,6 +52,68 @@ const placementYearSchema = new mongoose.Schema(
   { _id: false }
 );
 
+// College course offering details.
+const collegeCourseSchema = new mongoose.Schema(
+  {
+    course: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Course",
+      required: true,
+    },
+    courseFees: {
+      type: Number,
+      min: 0,
+      default: 0,
+    },
+    availableSeats: {
+      type: Number,
+      min: 0,
+      default: 0,
+    },
+    eligibility: {
+      type: String,
+      trim: true,
+      maxlength: 1000,
+      default: "",
+    },
+    courseDescription: {
+      type: String,
+      trim: true,
+      maxlength: 2000,
+      default: "",
+    },
+    status: {
+      type: String,
+      enum: ["active", "inactive"],
+      default: "active",
+    },
+  },
+  { timestamps: true }
+);
+
+// College facilities details.
+const collegeFacilitySchema = new mongoose.Schema(
+  {
+    facilityName: {
+      type: String,
+      required: true,
+      trim: true,
+      maxlength: 150,
+    },
+    description: {
+      type: String,
+      trim: true,
+      maxlength: 1000,
+      default: "",
+    },
+    available: {
+      type: Boolean,
+      default: true,
+    },
+  },
+  { timestamps: true }
+);
+
 const collegeSchema = new mongoose.Schema(
   {
     collegeName: {
@@ -124,6 +186,19 @@ const collegeSchema = new mongoose.Schema(
       trim: true,
       maxlength: 200,
     },
+
+    // Courses offered by this college.
+    coursesOffered: {
+      type: [collegeCourseSchema],
+      default: [],
+    },
+
+    // Facilities available in this college.
+    facilities: {
+      type: [collegeFacilitySchema],
+      default: [],
+    },
+
     placementRecords: {
       type: [placementYearSchema],
       default: [],
@@ -210,6 +285,10 @@ collegeSchema.index({
 collegeSchema.index({
   approvalStatus: 1,
   submittedAt: -1,
+});
+
+collegeSchema.index({
+  "coursesOffered.course": 1,
 });
 
 const College = mongoose.model("College", collegeSchema);

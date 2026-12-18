@@ -1,48 +1,46 @@
 
-import { Router } from "express";
+import express from "express";
+
+import {
+    getTelecallerDashboardController,
+    getTelecallerAssignedLeadsController,
+    getTelecallerFollowUpsController,
+    getTelecallerCollegesController,
+} from "./telecallerController.mjs";
 
 import { requireAuth } from "../auth/authMiddleware.mjs";
 import { allowRoles } from "../auth/roleMiddleware.mjs";
+import { requirePasswordChanged } from "../auth/requirePasswordChanged.mjs";
 
-import {
-  getTelecallerDashboardController,
-  getTelecallerAssignedLeadsController,
-  getTelecallerFollowUpsController,
-  getTelecallerCollegesController,
-} from "./telecallerController.mjs";
+const router = express.Router();
 
-const router = Router();
+router.use(requireAuth);
+router.use(requirePasswordChanged);
+router.use(allowRoles("telecaller"));
 
-// Get telecaller dashboard.
+// Telecaller dashboard.
 router.get(
-  "/dashboard",
-  requireAuth,
-  allowRoles("telecaller"),
-  getTelecallerDashboardController
+    "/dashboard",
+    getTelecallerDashboardController
 );
 
-// Get assigned leads.
+// Assigned leads.
 router.get(
-  "/assigned-leads",
-  requireAuth,
-  allowRoles("telecaller"),
-  getTelecallerAssignedLeadsController
+    "/assigned-leads",
+    getTelecallerAssignedLeadsController
 );
 
-// Get telecaller follow-ups.
+// Follow-ups.
 router.get(
-  "/follow-ups",
-  requireAuth,
-  allowRoles("telecaller"),
-  getTelecallerFollowUpsController
+    "/follow-ups",
+    getTelecallerFollowUpsController
 );
 
-// Get existing colleges for filter.
+// Colleges.
 router.get(
-  "/colleges",
-  requireAuth,
-  allowRoles("telecaller"),
-  getTelecallerCollegesController
+    "/colleges",
+    getTelecallerCollegesController
 );
 
 export default router;
+

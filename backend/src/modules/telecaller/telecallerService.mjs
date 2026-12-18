@@ -1,299 +1,234 @@
 
-import User from "../users/userModel.mjs";
-import Session from "../auth/sessionModel.mjs";
-import TelecallerSchedulerLock from "./telecallerSchedulerLockModel.mjs";
+import mongoose from "mongoose";
+import Lead from "../leads/leadModel.mjs";
+import Student from "../students/studentModel.mjs";
+import College from "../colleges/collegeModel.mjs";
 
-import {
-  assignNewLeadsToTelecallers,
-} from "./telecallerAssignmentService.mjs";
-
-const istOffsetMs = 330 * 60 * 1000;
-
-const assignmentHour = 9;
-const logoutHour = 3;
-
-const lockDurationMs = 30 * 60 * 1000;
-
-let assignmentTimer = null;
-let logoutTimer = null;
-let schedulerStarted = false;
-
-const getIndiaDateKey = () => {
-  const indiaDate = new Date(
-    Date.now() + istOffsetMs
-  );
-
-  const year = indiaDate.getUTCFullYear();
-  const month = String(
-    indiaDate.getUTCMonth() + 1
-  ).padStart(2, "0");
-  const day = String(
-    indiaDate.getUTCDate()
-  ).padStart(2, "0");
-
-  return `${year}-${month}-${day}`;
+const createError = (message, statusCode = 500) => {
+  const error = new Error(message);
+  error.statusCode = statusCode;
+  return error;
 };
 
-// Get the next scheduled IST time.
-const getNextIstTime = (hour, minute = 0) => {
-  const currentDate = new Date();
-
-  const indiaDate = new Date(
-    currentDate.getTime() + istOffsetMs
-  );
-
-  indiaDate.setUTCHours(hour, minute, 0, 0);
-
-  if (
-    indiaDate.getTime() <=
-    currentDate.getTime() + istOffsetMs
-  ) {
-    indiaDate.setUTCDate(
-      indiaDate.getUTCDate() + 1
-    );
+// Get telecaller dashboard.
+export const getTelecallerDashboard = async (telecallerId) => {
+  if (!mongoose.isValidObjectId(telecallerId)) {
+    throw createError("Invalid telecaller ID.", 400);
   }
 
-  return new Date(
-    indiaDate.getTime() - istOffsetMs
-  );
-};
+  const assignedLeadFilter = {
+    assignedTelecaller: new mongoose.Types.ObjectId(telecallerId),
+    isActive: true,
+  };
 
-// Acquire a distributed lock for one daily job.
-const acquireSchedulerLock = async (lockName) => {
-  const currentTime = new Date();
-
-  const lockUntil = new Date(
-    currentTime.getTime() + lockDurationMs
-  );
-
-  const lock = await TelecallerSchedulerLock.findOneAndUpdate(
-    {
-      lockName,
-      lockedUntil: {
-        $lte: currentTime,
+  const [
+    totalAssignedLeads,
+    newLeads,
+    contactedLeads,
+    interestedLeads,
+    notInterestedLeads,
+    followUpLeads,
+    todayFollowUps,
+  ] = await Promise.all([
+    Lead.countDocuments(assignedLeadFilter),
+    Lead.countDocuments({
+      ...assignedLeadFilter,
+      status: "assigned",
+    }),
+    Lead.countDocuments({
+      ...assignedLeadFilter,
+      callStatus: "connected",
+    }),
+    Lead.countDocuments({
+      ...assignedLeadFilter,
+      status: "interested",
+    }),
+    Lead.countDocuments({
+      ...assignedLeadFilter,
+      status: "not_interested",
+    }),
+    Lead.countDocuments({
+      ...assignedLeadFilter,
+      status: "follow_up",
+    }),
+    Lead.countDocuments({
+      ...assignedLeadFilter,
+      followUps: {
+        $elemMatch: {
+          status: "pending",
+          followUpDate: {
+            $gte: new Date(new Date().setHours(0, 0, 0, 0)),
+            $lt: new Date(new Date().setHours(24, 0, 0, 0)),
+          },
+        },
       },
-    },
-    {
-      $set: {
-        lockedAt: currentTime,
-        lockedUntil: lockUntil,
-      },
-    },
-    {
-      new: true,
-    }
-  );
+    }),
+  ]);
 
-  if (lock) {
-    return lock;
-  }
-
-  try {
-    return await TelecallerSchedulerLock.create({
-      lockName,
-      lockedAt: currentTime,
-      lockedUntil: lockUntil,
-    });
-  } catch (error) {
-    if (error.code === 11000) {
-      return null;
-    }
-
-    throw error;
-  }
+  return {
+    totalAssignedLeads,
+    newLeads,
+    contactedLeads,
+    interestedLeads,
+    notInterestedLeads,
+    followUpLeads,
+    todayFollowUps,
+  };
 };
 
-// Release a distributed lock.
-const releaseSchedulerLock = async (
-  lockName,
-  lockId
+// Get assigned leads with student and parent details.
+export const getTelecallerAssignedLeads = async (
+  telecallerId,
+  filters = {}
 ) => {
-  await TelecallerSchedulerLock.updateOne(
-    {
-      _id: lockId,
-      lockName,
-    },
-    {
-      $set: {
-        lockedUntil: new Date(0),
-      },
+  if (!mongoose.isValidObjectId(telecallerId)) {
+    throw createError("Invalid telecaller ID.", 400);
+  }
+
+  const query = {
+    assignedTelecaller: new mongoose.Types.ObjectId(telecallerId),
+    isActive: true,
+  };
+
+  if (filters.callStatus) {
+    query.callStatus = filters.callStatus;
+  }
+
+  if (filters.collegeId) {
+    if (!mongoose.isValidObjectId(filters.collegeId)) {
+      throw createError("Invalid college ID.", 400);
     }
-  );
-};
 
-// Run a daily job with distributed locking.
-const runLockedTask = async (
-  lockName,
-  task
-) => {
-  const indiaDateKey = getIndiaDateKey();
-
-  const dailyLockName =
-    `${lockName}-${indiaDateKey}`;
-
-  const lock = await acquireSchedulerLock(
-    dailyLockName
-  );
-
-  if (!lock) {
-    console.log(
-      `${lockName} already executed or locked by another server.`
-    );
-    return;
-  }
-
-  try {
-    await task();
-  } finally {
-    await releaseSchedulerLock(
-      dailyLockName,
-      lock._id
+    query.interestedColleges = new mongoose.Types.ObjectId(
+      filters.collegeId
     );
   }
-};
 
-// Revoke all active telecaller sessions.
-const logoutTelecallers = async () => {
-  const telecallers = await User.find({
-    role: "telecaller",
-  })
-    .select("_id")
+  const leads = await Lead.find(query)
+    .populate({
+      path: "student",
+      model: Student,
+      select: "studentId fullName email studentMobile dateOfBirth gender academic parentUser",
+    })
+    .populate({
+      path: "interestedColleges",
+      model: College,
+      select: "collegeName category district state",
+    })
+    .populate({
+      path: "followUps.createdBy",
+      select: "fullName role",
+    })
+    .sort({ assignedAt: -1, createdAt: -1 })
     .lean();
 
-  if (telecallers.length === 0) {
-    console.log(
-      "No telecaller accounts found for auto logout."
-    );
-    return;
-  }
-
-  const telecallerIds = telecallers.map(
-    (telecaller) => telecaller._id
-  );
-
-  const result = await Session.updateMany(
-    {
-      user: {
-        $in: telecallerIds,
-      },
-      revokedAt: null,
-    },
-    {
-      $set: {
-        revokedAt: new Date(),
-      },
-    }
-  );
-
-  console.log(
-    `Telecaller auto logout completed. Sessions revoked: ${result.modifiedCount}`
-  );
+  return leads;
 };
 
-// Schedule a task every day at the selected IST time.
-const scheduleDailyTask = (
-  hour,
-  minute,
-  task,
-  taskName,
-  updateTimer
+// Get telecaller follow-ups.
+export const getTelecallerFollowUps = async (
+  telecallerId,
+  filters = {}
 ) => {
-  const nextRun = getNextIstTime(hour, minute);
+  if (!mongoose.isValidObjectId(telecallerId)) {
+    throw createError("Invalid telecaller ID.", 400);
+  }
 
-  const delay = Math.max(
-    0,
-    nextRun.getTime() - Date.now()
-  );
+  const query = {
+    assignedTelecaller: new mongoose.Types.ObjectId(telecallerId),
+    isActive: true,
+    followUps: {
+      $elemMatch: {},
+    },
+  };
 
-  const timer = setTimeout(async () => {
-    updateTimer(null);
+  if (filters.status) {
+    const allowedStatuses = [
+      "pending",
+      "completed",
+      "missed",
+    ];
 
-    try {
-      console.log(
-        `${taskName} started at ${new Date().toISOString()}`
-      );
+    if (!allowedStatuses.includes(filters.status)) {
+      throw createError("Invalid follow-up status.", 400);
+    }
 
-      await runLockedTask(taskName, task);
+    query.followUps.$elemMatch.status = filters.status;
+  }
 
-      console.log(
-        `${taskName} completed successfully.`
-      );
-    } catch (error) {
-      console.error(
-        `${taskName} failed:`,
-        error.message
-      );
-    } finally {
-      if (schedulerStarted) {
-        const nextTimer = scheduleDailyTask(
-          hour,
-          minute,
-          task,
-          taskName,
-          updateTimer
-        );
+  if (filters.timeSlot) {
+    const allowedTimeSlots = [
+      "morning",
+      "afternoon",
+      "evening",
+    ];
 
-        updateTimer(nextTimer);
+    if (!allowedTimeSlots.includes(filters.timeSlot)) {
+      throw createError("Invalid follow-up time slot.", 400);
+    }
+
+    query.followUps.$elemMatch.timeSlot = filters.timeSlot;
+  }
+
+  const leads = await Lead.find(query)
+    .populate({
+      path: "student",
+      model: Student,
+      select: "studentId fullName email dateOfBirth gender",
+    })
+    .populate({
+      path: "interestedColleges",
+      model: College,
+      select: "collegeName category",
+    })
+    .lean();
+
+  const followUps = [];
+
+  for (const lead of leads) {
+    for (const followUp of lead.followUps || []) {
+      if (
+        filters.status &&
+        followUp.status !== filters.status
+      ) {
+        continue;
       }
+
+      if (
+        filters.timeSlot &&
+        followUp.timeSlot !== filters.timeSlot
+      ) {
+        continue;
+      }
+
+      followUps.push({
+        leadId: lead._id,
+        student: lead.student,
+        interestedColleges: lead.interestedColleges,
+        followUp,
+      });
     }
-  }, delay);
+  }
 
-  timer.unref();
+  followUps.sort(
+    (first, second) =>
+      new Date(first.followUp.followUpDate) -
+      new Date(second.followUp.followUpDate)
+  );
 
-  return timer;
+  return followUps;
 };
 
-// Start daily telecaller schedulers.
-export const startTelecallerSchedulers = () => {
-  if (schedulerStarted) {
-    console.log(
-      "Telecaller schedulers are already running."
-    );
-    return;
-  }
+// Get colleges available for telecaller filters.
+export const getTelecallerColleges = async () => {
+  const colleges = await College.find({
+    status: "active",
+    approvalStatus: "approved",
+    visibility: "published",
+  })
+    .select("_id collegeName category district state")
+    .sort({ collegeName: 1 })
+    .lean();
 
-  schedulerStarted = true;
-
-  assignmentTimer = scheduleDailyTask(
-    assignmentHour,
-    0,
-    assignNewLeadsToTelecallers,
-    "daily-lead-assignment",
-    (timer) => {
-      assignmentTimer = timer;
-    }
-  );
-
-  logoutTimer = scheduleDailyTask(
-    logoutHour,
-    0,
-    logoutTelecallers,
-    "daily-telecaller-logout",
-    (timer) => {
-      logoutTimer = timer;
-    }
-  );
-
-  console.log(
-    "Telecaller schedulers started. Assignment: 9 AM IST, Logout: 3 AM IST."
-  );
-};
-
-// Stop schedulers during server shutdown.
-export const stopTelecallerSchedulers = () => {
-  schedulerStarted = false;
-
-  if (assignmentTimer) {
-    clearTimeout(assignmentTimer);
-    assignmentTimer = null;
-  }
-
-  if (logoutTimer) {
-    clearTimeout(logoutTimer);
-    logoutTimer = null;
-  }
-
-  console.log(
-    "Telecaller schedulers stopped."
-  );
+  return colleges;
 };

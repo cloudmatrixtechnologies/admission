@@ -72,14 +72,16 @@ export async function createAdminAccount(adminData, createdBy) {
 
   const passwordHash = await bcrypt.hash(finalPassword, 12);
 
-  const adminUser = await User.create({
-    fullName,
-    mobileNumber: normalizedMobile,
-    role,
-    passwordHash,
-    status: "active",
-    mobileVerifiedAt: new Date(),
-  });
+const adminUser = await User.create({
+  fullName,
+  mobileNumber: normalizedMobile,
+  role,
+  passwordHash,
+  createdBy,
+  status: "active",
+  mobileVerifiedAt: new Date(),
+  mustChangePassword: passwordMode === "auto",
+});
 
   return {
     id: adminUser._id.toString(),
