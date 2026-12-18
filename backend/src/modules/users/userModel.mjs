@@ -96,15 +96,21 @@ const userSchema = new mongoose.Schema(
 
     status: {
       type: String,
-      enum: ["pending", "active", "blocked"],
+      enum: ["pending", "active", "blocked", "deletionPending"],
       default: "pending",
     },
 
     passwordChangedAt: {
-      type: Date,
-      default: null,
-    },
+  type: Date,
+  default: null,
+},
 
+  mustChangePassword: {
+  type: Boolean,
+  default: false,
+},
+
+ 
     // Consecutive incorrect login password attempts.
     failedLoginAttempts: {
       type: Number,

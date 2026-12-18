@@ -73,15 +73,15 @@ export async function createTelecallerAccount(telecallerData) {
 
   const passwordHash = await bcrypt.hash(finalPassword, 12);
 
-  const telecaller = await User.create({
-    fullName,
-    mobileNumber: normalizedMobile,
-    role: "telecaller",
-    passwordHash,
-    status: "active",
-    mobileVerifiedAt: new Date(),
-  });
-
+ const telecaller = await User.create({
+  fullName,
+  mobileNumber: normalizedMobile,
+  role: "telecaller",
+  passwordHash,
+  status: "active",
+  mobileVerifiedAt: new Date(),
+  mustChangePassword: passwordMode === "auto",
+});
   return {
     id: telecaller._id.toString(),
     fullName: telecaller.fullName,

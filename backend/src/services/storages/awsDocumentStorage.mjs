@@ -239,15 +239,35 @@ export async function generateOriginalDownloadUrl({
 
 export async function deleteDocumentAsset({
     storageKey,
+    signal,
 }) {
     const safeStorageKey = validateStorageKey(storageKey);
+
+    if (
+        signal &&
+        typeof signal.addEventListener !== "function"
+    ) {
+        throw new Error("INVALID_DOCUMENT_DELETE_ABORT_SIGNAL");
+    }
+
+    if (signal?.aborted) {
+        throw signal.reason ||
+            new Error("STUDENT_DOCUMENT_DELETE_CANCELLED");
+    }
 
     await s3Client.send(
         new DeleteObjectCommand({
             Bucket: awsBucketName,
             Key: safeStorageKey,
-        })
+        }),
+        {
+            abortSignal: signal,
+        }
     );
+
+    if (signal?.aborted) {
+        throw new Error("DOCUMENT_ASSET_DELETE_ABORTED");
+    }
 
     return {
         deleted: true,

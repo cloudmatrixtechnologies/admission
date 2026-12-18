@@ -1,19 +1,28 @@
+
 import * as awsStorage from "./s3Storage.mjs";
 
 export async function uploadStudentPhoto(
     fileBuffer,
     studentId,
-    detectedFileType
+    detectedFileType,
+    { signal } = {}
 ) {
     return awsStorage.uploadStudentPhoto(
         fileBuffer,
         studentId,
-        detectedFileType
+        detectedFileType,
+        { signal }
     );
 }
 
-export async function deleteStudentPhoto(storageKey) {
-    return awsStorage.deleteStudentPhoto(storageKey);
+export async function deleteStudentPhoto(
+    storageKey,
+    options = {}
+) {
+    return awsStorage.deleteStudentPhoto(
+        storageKey,
+        options
+    );
 }
 
 export async function generateStudentPhotoUrl(

@@ -3,7 +3,7 @@ import "./AllLeads.css";
 import StudentLeadDetailsPage from "./StudentLeadDetailsPage";
 
 // Backend API connect aanadhum indha toggle-ai false-aaga maathavum
-const USE_DUMMY_API = true;
+const USE_DUMMY_API = false;
 
 // Backend Lead schema structure-kku yetha dummy data
 const DUMMY_ALL_LEADS = [
@@ -169,28 +169,48 @@ function normalizeLead(lead) {
     typeof lead.interestedCollege === "object" && lead.interestedCollege !== null
       ? lead.interestedCollege
       : {};
-  const courses = Array.isArray(lead.interestedCourses) ? lead.interestedCourses : [];
 
-  const tenthRaw = student.tenth ?? student.tenthPercentage ?? lead.tenth;
-  const twelfthRaw = student.twelfth ?? student.twelfthPercentage ?? lead.twelfth;
+  const colleges = Array.isArray(lead.interestedColleges)
+    ? lead.interestedColleges
+    : [];
+
+  const courses = Array.isArray(lead.interestedCourses)
+    ? lead.interestedCourses
+    : [];
 
   const formatPct = (val) => {
-    if (val === undefined || val === null || val === "") return "N/A";
+    if (val === undefined || val === null || val === "") {
+      return "N/A";
+    }
+
     const str = String(val);
     return str.endsWith("%") ? str : `${str}%`;
   };
 
-  const resolvedName = student.name || lead.fullName || lead.name || "N/A";
+  const resolvedName = student.fullName || student.name || lead.fullName || lead.name || "N/A";
   const resolvedCollege =
-    college.name || college.collegeName || lead.selectedCollege || lead.college || "N/A";
+    colleges
+      .map((c) => (typeof c === "object" ? c.collegeName || c.name : c))
+      .filter(Boolean)
+      .join(", ") ||
+    college.name ||
+    college.collegeName ||
+    lead.selectedCollege ||
+    lead.college ||
+    "N/A";
   const resolvedCourse =
     courses
-      .map((c) => (typeof c === "object" ? c.name || c.courseName : c))
+      .map((c) => (typeof c === "object" ? c.courseName || c.name : c))
       .filter(Boolean)
       .join(", ") ||
     lead.selectedCourse ||
     lead.course ||
     "N/A";
+
+  const tenthRaw =
+    student.tenthPercentage ?? student.tenth ?? lead.tenthPercentage ?? lead.tenth;
+  const twelfthRaw =
+    student.twelfthPercentage ?? student.twelfth ?? lead.twelfthPercentage ?? lead.twelfth;
 
   const fullStudentRecord = {
     id: lead._id || lead.id,
@@ -218,7 +238,7 @@ function normalizeLead(lead) {
 
   return {
     _id: lead._id || lead.id,
-    displayId: lead.id || student.personalId || lead.studentId || lead._id || "N/A",
+    displayId: lead.id || student.personalId || student.studentId || lead.studentId || lead._id || "N/A",
     name: resolvedName,
     college: resolvedCollege,
     course: resolvedCourse,

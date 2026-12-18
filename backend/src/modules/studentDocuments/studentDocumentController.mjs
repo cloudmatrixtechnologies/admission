@@ -12,6 +12,7 @@ import {
     generateOriginalViewUrl,
     generateOriginalDownloadUrl,
     getOriginalDocumentStream,
+    deleteDocumentAsset,
 } from "../../services/storages/studentDocumentStorageService.mjs";
 
 const signedUrlExpirationSeconds = 300;
@@ -389,6 +390,68 @@ export async function downloadStudentDocumentController(
             expiresIn: signedUrlExpirationSeconds,
         });
     } catch (error) {
+        return next(error);
+    }
+}
+export async function deleteStudentDocumentController(
+    req,
+    res,
+    next
+) {
+    try {
+        const studentProfile = req.studentProfile;
+
+        if (!studentProfile) {
+            return res.status(404).json({
+                success: false,
+                message: "Student profile not found.",
+            });
+        }
+
+        // Find document belonging to this student
+        const document = await findActiveStudentDocument(
+            studentProfile,
+            req.params.documentId
+        );
+
+        if (!document) {
+            return res.status(404).json({
+                success: false,
+                message: "Student document not found.",
+            });
+        }
+
+        // Delete original file from AWS S3
+        await deleteDocumentAsset({
+            storageKey: document.originalStorageKey,
+        });
+
+        // Delete document record from MongoDB
+        const deleteResult = await StudentDocument.deleteOne({
+            _id: document._id,
+            student: studentProfile._id,
+            status: "active",
+        });
+
+        if (deleteResult.deletedCount !== 1) {
+            return res.status(409).json({
+                success: false,
+                message: "Document could not be deleted.",
+            });
+        }
+
+        return res.status(200).json({
+            success: true,
+            message: "Student document deleted successfully.",
+            documentId: document._id.toString(),
+        });
+
+    } catch (error) {
+        console.error(
+            "Student document deletion failed:",
+            error
+        );
+
         return next(error);
     }
 }

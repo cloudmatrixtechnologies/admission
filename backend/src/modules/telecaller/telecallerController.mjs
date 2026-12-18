@@ -1,5 +1,4 @@
 
-<<<<<<< Updated upstream
 import {
   getTelecallerDashboard,
   getTelecallerAssignedLeads,
@@ -8,9 +7,9 @@ import {
 } from "./telecallerService.mjs";
 
 // Dashboard
-=======
+
 // Get telecaller dashboard.
->>>>>>> Stashed changes
+
 export const getTelecallerDashboardController = async (
   req,
   res,
