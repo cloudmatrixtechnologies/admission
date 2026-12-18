@@ -30,6 +30,7 @@ dotenv.config();
 
 const app = express();
 
+app.set("trust proxy", 1);
 app.disable("x-powered-by");
 app.use(helmet());
 
@@ -74,9 +75,14 @@ app.use(
   "/api",
   rateLimit({
     windowMs: 15 * 60 * 1000,
-    limit: 100,
+    limit: 500,
+    skip: (req) => req.path.startsWith("/auth"),
     standardHeaders: true,
     legacyHeaders: false,
+    message: {
+      success: false,
+      message: "Too many requests. Please try again later.",
+    },
   })
 );
 

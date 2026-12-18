@@ -1,4 +1,3 @@
-
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import dotenv from "dotenv";
@@ -31,6 +30,18 @@ const LOGIN_COOLDOWNS = {
   fifteenAttempts: 10 * 60 * 1000,
 };
 
+function isMobileRequest(req) {
+  const headerPlatform = req.headers?.["x-client-platform"];
+  const bodyPlatform = req.body?.platform;
+
+  return (
+    (typeof headerPlatform === "string" &&
+      headerPlatform.toLowerCase() === "mobile") ||
+    (typeof bodyPlatform === "string" &&
+      bodyPlatform.toLowerCase() === "mobile")
+  );
+}
+
 function getAccessCookieOptions() {
   const isProduction = process.env.NODE_ENV === "production";
 
@@ -61,7 +72,6 @@ function invalidCredentialsResponse(res) {
     message: "Invalid mobile number or password.",
   });
 }
-
 
 async function recordFailedLogin(userId) {
   const now = new Date();
@@ -129,7 +139,6 @@ async function recordFailedLogin(userId) {
     }
   );
 }
-
 
 async function resetFailedLoginAttempts(userId) {
   const now = new Date();
@@ -252,7 +261,6 @@ export async function loginController(req, res) {
     }
 
     // 9. Generate a new refresh token.
-    // The raw token will only be sent in the HttpOnly cookie.
     const refreshToken = generateRefreshToken();
 
     // 10. Store only the SHA-256 hash in MongoDB.
@@ -302,7 +310,9 @@ export async function loginController(req, res) {
       getRefreshCookieOptions(refreshCookieMaxAge)
     );
 
-    // 15. Return the normal login response.
+    // 15. Return the login response, including tokens in JSON for mobile clients.
+    const mobileClient = isMobileRequest(req);
+
     return res.status(200).json({
       success: true,
       message: "Login successful.",
@@ -311,6 +321,12 @@ export async function loginController(req, res) {
         mobileNumber: user.mobileNumber,
         role: user.role,
       },
+      ...(mobileClient
+        ? {
+            accessToken,
+            refreshToken,
+          }
+        : {}),
     });
   } catch (error) {
     // If session creation succeeded but a later step failed,
