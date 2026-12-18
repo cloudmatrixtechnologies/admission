@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import {
   Alert,
   Image,
@@ -13,16 +13,13 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import { useFocusEffect } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import DashboardSidebarDrawer from '../../components/dashboard/DashboardSidebarDrawer';
 import ProfileCompletionCard from '../../components/dashboard/ProfileCompletionCard';
 import { useMobileAuth } from '../../context/MobileAuthContext';
 import { apiRequest, USE_MOCK_AUTH } from '../../services/mobileApiClient';
 
-
-const EDUCATION_HISTORY_KEY = 'admizan_mobile_education_history';
-const USER_STORAGE_KEY = 'admizan_mobile_user';
 const BRAND_LOGO = require('../../../assets/brand_icon.png');
 
 const RESULT_STRUCTURES = ['semester', 'year', 'professionalPhase'];
@@ -60,7 +57,7 @@ function createEmptySubjectRow() {
 }
 
 export default function AcademicMarksScreen({ navigation }) {
-  const { user, setUser, logout, signOut } = useMobileAuth();
+  const { user, logout, signOut } = useMobileAuth();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [educationRecords, setEducationRecords] = useState([]);
   const [selectedRecordId, setSelectedRecordId] = useState('');
@@ -94,72 +91,59 @@ export default function AcademicMarksScreen({ navigation }) {
 
   const insets = useSafeAreaInsets();
 
-  useEffect(() => {
-    async function loadEducationData() {
-      try {
-        if (!USE_MOCK_AUTH && (user?.id || user?._id)) {
-          const studentId = user.id || user._id;
-          const res = await apiRequest(`/students/${studentId}`);
-          const history = res?.student?.educationHistory;
-          if (Array.isArray(history)) {
-            setEducationRecords(history);
-            await AsyncStorage.setItem(
-              EDUCATION_HISTORY_KEY,
-              JSON.stringify(history)
-            );
-            const firstHigher = history.find(
-              (r) => r.educationLevel && r.educationLevel !== 'school'
-            );
-            if (firstHigher) {
-              setSelectedRecordId(getRecordId(firstHigher));
-            }
-            return;
-          }
-        }
+  const resolveStudentProfileId = useCallback(async () => {
+    const directCandidate = user?.student?.id || user?.student?._id;
+    if (directCandidate) return String(directCandidate);
 
-        const raw = await AsyncStorage.getItem(EDUCATION_HISTORY_KEY);
-        if (raw) {
-          const parsed = JSON.parse(raw);
-          if (Array.isArray(parsed)) {
-            setEducationRecords(parsed);
-            const firstHigher = parsed.find(
-              (r) => r.educationLevel && r.educationLevel !== 'school'
-            );
-            if (firstHigher) {
-              setSelectedRecordId(getRecordId(firstHigher));
-            }
-            return;
-          }
-        }
-
-        if (Array.isArray(user?.educationHistory)) {
-          setEducationRecords(user.educationHistory);
-          const firstHigher = user.educationHistory.find(
-            (r) => r.educationLevel && r.educationLevel !== 'school'
-          );
-          if (firstHigher) {
-            setSelectedRecordId(getRecordId(firstHigher));
-          }
-        }
-      } catch {
-        // Fallback to cached records
-      }
+    const listRes = await apiRequest('/students');
+    const firstStudent = Array.isArray(listRes?.students)
+      ? listRes.students[0]
+      : null;
+    if (firstStudent?.id || firstStudent?._id) {
+      return String(firstStudent.id || firstStudent._id);
     }
-    loadEducationData();
+
+    if (user?.role === 'student') {
+      return String(user?.id || user?._id || '');
+    }
+    return '';
   }, [user]);
 
-  const persistEducationRecords = async (nextRecords) => {
-    setEducationRecords(nextRecords);
-    await AsyncStorage.setItem(
-      EDUCATION_HISTORY_KEY,
-      JSON.stringify(nextRecords)
-    );
-    if (user) {
-      const updatedUser = { ...user, educationHistory: nextRecords };
-      setUser?.(updatedUser);
-      await AsyncStorage.setItem(USER_STORAGE_KEY, JSON.stringify(updatedUser));
+  const fetchAcademicFromBackend = useCallback(async () => {
+    if (USE_MOCK_AUTH || !user) {
+      setEducationRecords([]);
+      return;
     }
-  };
+    try {
+      const studentId = await resolveStudentProfileId();
+      if (!studentId) {
+        setEducationRecords([]);
+        return;
+      }
+      const res = await apiRequest(`/students/${studentId}`);
+      const history = Array.isArray(res?.student?.educationHistory)
+        ? res.student.educationHistory
+        : [];
+      setEducationRecords(history);
+
+      const nextHigher = history.filter(
+        (r) => r.educationLevel && r.educationLevel !== 'school'
+      );
+      setSelectedRecordId((prevId) => {
+        const stillExists = nextHigher.some((r) => getRecordId(r) === prevId);
+        if (stillExists) return prevId;
+        return nextHigher[0] ? getRecordId(nextHigher[0]) : '';
+      });
+    } catch {
+      setEducationRecords([]);
+    }
+  }, [user, resolveStudentProfileId]);
+
+  useFocusEffect(
+    useCallback(() => {
+      fetchAcademicFromBackend();
+    }, [fetchAcademicFromBackend])
+  );
 
   const resetForm = (targetRecord = activeRecord) => {
     const defaultStructure =
@@ -226,7 +210,8 @@ export default function AcademicMarksScreen({ navigation }) {
             subjectName: s.subjectName || '',
             marksObtained:
               s.marksObtained != null ? String(s.marksObtained) : '',
-            maximumMarks: s.maximumMarks != null ? String(s.maximumMarks) : '',
+            maximumMarks:
+              s.maximumMarks != null ? String(s.maximumMarks) : '',
           }))
         : []
     );
@@ -239,7 +224,9 @@ export default function AcademicMarksScreen({ navigation }) {
 
   const updateSubjectRow = (rowKey, field, value) => {
     setSubjectRows((prev) =>
-      prev.map((row) => (row.rowKey === rowKey ? { ...row, [field]: value } : row))
+      prev.map((row) =>
+        row.rowKey === rowKey ? { ...row, [field]: value } : row
+      )
     );
   };
 
@@ -300,7 +287,10 @@ export default function AcademicMarksScreen({ navigation }) {
     return entry;
   };
 
-  const saveUpdatedPeriodList = async (nextList, targetStructure = resultStructure) => {
+  const saveUpdatedPeriodList = async (
+    nextList,
+    targetStructure = resultStructure
+  ) => {
     if (!activeRecord) return;
     const targetId = getRecordId(activeRecord);
     const arrayField = getResultsArrayFieldByStructure(targetStructure);
@@ -316,31 +306,30 @@ export default function AcademicMarksScreen({ navigation }) {
 
     setSaving(true);
     try {
-      let nextRecords = educationRecords;
-
-      if (!USE_MOCK_AUTH && (user?.id || user?._id) && targetId) {
-        const studentId = user.id || user._id;
-        const res = await apiRequest(
-          `/students/${studentId}/education/${targetId}`,
-          {
-            method: 'PATCH',
-            body: patchBody,
-          }
-        );
-
-        const updatedEducation = res?.education;
-        if (updatedEducation) {
-          nextRecords = educationRecords.map((rec) =>
-            getRecordId(rec) === targetId ? updatedEducation : rec
+      if (!USE_MOCK_AUTH && user && targetId) {
+        const studentId = await resolveStudentProfileId();
+        if (!studentId) {
+          Alert.alert(
+            'Profile Not Ready',
+            'Student profile ID is not available yet.'
           );
+          return;
         }
+
+        await apiRequest(`/students/${studentId}/education/${targetId}`, {
+          method: 'PATCH',
+          body: patchBody,
+        });
+
+        await fetchAcademicFromBackend();
       } else {
-        nextRecords = educationRecords.map((rec) =>
-          getRecordId(rec) === targetId ? { ...rec, ...patchBody } : rec
+        setEducationRecords((prev) =>
+          prev.map((rec) =>
+            getRecordId(rec) === targetId ? { ...rec, ...patchBody } : rec
+          )
         );
       }
 
-      await persistEducationRecords(nextRecords);
       setModalVisible(false);
     } catch (err) {
       Alert.alert(
@@ -517,7 +506,8 @@ export default function AcademicMarksScreen({ navigation }) {
                 <View style={styles.resultTopRow}>
                   <View style={styles.resultHeadingWrap}>
                     <Text style={styles.resultTitle}>
-                      {resultStructureLabel(activeStructure)} #{item[activePeriodField]}
+                      {resultStructureLabel(activeStructure)} #
+                      {item[activePeriodField]}
                     </Text>
                     {item.phaseName ? (
                       <Text style={styles.semTag}>{item.phaseName}</Text>
@@ -527,15 +517,27 @@ export default function AcademicMarksScreen({ navigation }) {
                   <View style={styles.actionRow}>
                     <TouchableOpacity
                       style={styles.iconBtn}
-                      onPress={() => openEditModal(item, idx, activeStructure)}
+                      onPress={() =>
+                        openEditModal(item, idx, activeStructure)
+                      }
                     >
-                      <Ionicons name="create-outline" size={18} color="#2563EB" />
+                      <Ionicons
+                        name="create-outline"
+                        size={18}
+                        color="#2563EB"
+                      />
                     </TouchableOpacity>
                     <TouchableOpacity
                       style={styles.iconBtn}
-                      onPress={() => handleDeletePeriodResult(idx, activeStructure)}
+                      onPress={() =>
+                        handleDeletePeriodResult(idx, activeStructure)
+                      }
                     >
-                      <Ionicons name="trash-outline" size={18} color="#DC2626" />
+                      <Ionicons
+                        name="trash-outline"
+                        size={18}
+                        color="#DC2626"
+                      />
                     </TouchableOpacity>
                   </View>
                 </View>
@@ -569,10 +571,14 @@ export default function AcademicMarksScreen({ navigation }) {
                   ) : null}
                 </View>
 
-                {Array.isArray(item.subjectMarks) && item.subjectMarks.length > 0 ? (
+                {Array.isArray(item.subjectMarks) &&
+                item.subjectMarks.length > 0 ? (
                   <View style={styles.subjectsTable}>
                     {item.subjectMarks.map((sub, sIdx) => (
-                      <View key={`${sub.subjectName}_${sIdx}`} style={styles.subjectRow}>
+                      <View
+                        key={`${sub.subjectName}_${sIdx}`}
+                        style={styles.subjectRow}
+                      >
                         <Text style={styles.subjectName} numberOfLines={1}>
                           {sub.subjectName}
                         </Text>
@@ -590,30 +596,30 @@ export default function AcademicMarksScreen({ navigation }) {
       </ScrollView>
 
       <Modal
-  visible={modalVisible}
-  animationType="slide"
-  transparent
-  onRequestClose={() => setModalVisible(false)}
->
-  <KeyboardAvoidingView
-    style={styles.modalOverlay}
-    behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-  >
-    <View style={styles.modalCard}>
-      <View style={styles.modalHeader}>
-        <Text style={styles.modalTitle}>
-          {editingIndex !== null ? 'Edit Result' : 'Add Result'}
-        </Text>
-        <TouchableOpacity onPress={() => setModalVisible(false)}>
-          <Ionicons name="close" size={22} color="#0F172A" />
-        </TouchableOpacity>
-      </View>
-
-      <ScrollView
-        contentContainerStyle={[styles.modalForm, { paddingBottom: 24 }]}
-        keyboardShouldPersistTaps="handled"
-        showsVerticalScrollIndicator={true}
+        visible={modalVisible}
+        animationType="slide"
+        transparent
+        onRequestClose={() => setModalVisible(false)}
       >
+        <KeyboardAvoidingView
+          style={styles.modalOverlay}
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        >
+          <View style={styles.modalCard}>
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>
+                {editingIndex !== null ? 'Edit Result' : 'Add Result'}
+              </Text>
+              <TouchableOpacity onPress={() => setModalVisible(false)}>
+                <Ionicons name="close" size={22} color="#0F172A" />
+              </TouchableOpacity>
+            </View>
+
+            <ScrollView
+              contentContainerStyle={[styles.modalForm, { paddingBottom: 24 }]}
+              keyboardShouldPersistTaps="handled"
+              showsVerticalScrollIndicator={true}
+            >
               <Text style={styles.inputLabel}>Result Structure *</Text>
               <View style={styles.chipRow}>
                 {RESULT_STRUCTURES.map((st) => (
@@ -825,7 +831,7 @@ export default function AcademicMarksScreen({ navigation }) {
                   />
                 </>
               ) : null}
-          </ScrollView>
+            </ScrollView>
 
             <View
               style={[
@@ -834,7 +840,11 @@ export default function AcademicMarksScreen({ navigation }) {
               ]}
             >
               <TouchableOpacity
-                style={[styles.saveBtn, { marginTop: 0 }, saving && styles.saveBtnDisabled]}
+                style={[
+                  styles.saveBtn,
+                  { marginTop: 0 },
+                  saving && styles.saveBtnDisabled,
+                ]}
                 onPress={handleSavePeriodResult}
                 disabled={saving}
               >
@@ -1015,7 +1025,8 @@ const styles = StyleSheet.create({
     borderTopLeftRadius: 18,
     borderTopRightRadius: 18,
     maxHeight: '88%',
-    padding: 16,
+    paddingTop: 16,
+    paddingHorizontal: 16,
   },
   modalHeader: {
     flexDirection: 'row',
@@ -1025,6 +1036,12 @@ const styles = StyleSheet.create({
   },
   modalTitle: { fontFamily: 'Prompt_700Bold', fontSize: 16, color: '#0F172A' },
   modalForm: { paddingBottom: 24, gap: 8 },
+  modalFooter: {
+    paddingTop: 10,
+    borderTopWidth: 1,
+    borderTopColor: '#E2E8F0',
+    backgroundColor: '#FFFFFF',
+  },
   inputLabel: {
     fontFamily: 'Prompt_600SemiBold',
     fontSize: 12.5,
@@ -1076,7 +1093,11 @@ const styles = StyleSheet.create({
     borderRadius: 8,
     backgroundColor: '#EFF6FF',
   },
-  addSubBtnText: { fontFamily: 'Prompt_600SemiBold', fontSize: 12, color: '#2563EB' },
+  addSubBtnText: {
+    fontFamily: 'Prompt_600SemiBold',
+    fontSize: 12,
+    color: '#2563EB',
+  },
   subjectBox: {
     padding: 10,
     borderRadius: 12,
@@ -1096,7 +1117,11 @@ const styles = StyleSheet.create({
     gap: 8,
     marginTop: 6,
   },
-  arrearLabel: { fontFamily: 'Prompt_600SemiBold', fontSize: 13, color: '#334155' },
+  arrearLabel: {
+    fontFamily: 'Prompt_600SemiBold',
+    fontSize: 13,
+    color: '#334155',
+  },
   saveBtn: {
     backgroundColor: '#2563EB',
     borderRadius: 12,
@@ -1105,5 +1130,9 @@ const styles = StyleSheet.create({
     marginTop: 14,
   },
   saveBtnDisabled: { opacity: 0.65 },
-  saveBtnText: { fontFamily: 'Prompt_700Bold', fontSize: 14.5, color: '#FFFFFF' },
+  saveBtnText: {
+    fontFamily: 'Prompt_700Bold',
+    fontSize: 14.5,
+    color: '#FFFFFF',
+  },
 });
