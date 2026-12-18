@@ -10,6 +10,17 @@ const RAW_API_BASE =
 
 const STUDENTS_ENDPOINT = "/api/students";
 
+const STUDENTS_CACHE_TTL_MS = 60 * 1000;
+const FAMILY_HIT_TTL_MS = 5 * 60 * 1000;
+const FAMILY_MISS_TTL_MS = 60 * 1000;
+const DEFAULT_RATE_LIMIT_COOLDOWN_MS = 60 * 1000;
+
+let inFlightFetchPromise = null;
+let lastSuccessfulStudents = null;
+let lastFetchAt = 0;
+let rateLimitUntil = 0;
+const familyCache = new Map();
+
 export function normalizeRoleKey(role) {
   return String(role || "")
     .replace(/[\s_-]+/g, "")
@@ -82,72 +93,187 @@ function extractFamily(payload) {
   return null;
 }
 
-async function fetchStudentsFromBackend() {
-  const targetUrl = buildUrl(STUDENTS_ENDPOINT);
-  const res = await fetch(targetUrl, {
-    method: "GET",
-    credentials: "include",
-    headers: { Accept: "application/json" },
-  });
+function getRateLimitCooldownMs(res) {
+  const retryAfter = res.headers.get("retry-after");
+  if (retryAfter) {
+    const seconds = Number(retryAfter);
+    if (!Number.isNaN(seconds) && seconds > 0) {
+      return Math.min(seconds * 1000, 15 * 60 * 1000);
+    }
+    const dateMs = Date.parse(retryAfter);
+    if (!Number.isNaN(dateMs)) {
+      const diff = dateMs - Date.now();
+      if (diff > 0) return Math.min(diff, 15 * 60 * 1000);
+    }
+  }
+  return DEFAULT_RATE_LIMIT_COOLDOWN_MS;
+}
 
-  if (res.status === 401 || res.status === 403) {
-    return { students: [], unauthorized: true };
+async function fetchStudentsFromBackend(isManualRetry = false) {
+  const now = Date.now();
+
+  if (now < rateLimitUntil) {
+    return {
+      students: lastSuccessfulStudents || [],
+      unauthorized: false,
+      rateLimited: true,
+    };
   }
 
-  if (!res.ok) {
-    return { students: [], unauthorized: false };
+  if (
+    !isManualRetry &&
+    lastSuccessfulStudents !== null &&
+    now - lastFetchAt < STUDENTS_CACHE_TTL_MS
+  ) {
+    return {
+      students: lastSuccessfulStudents,
+      unauthorized: false,
+      rateLimited: false,
+    };
   }
 
-  const contentType = res.headers.get("content-type") || "";
-  if (!contentType.includes("application/json")) {
-    return { students: [], unauthorized: false };
+  if (inFlightFetchPromise) {
+    return inFlightFetchPromise;
   }
 
-  const data = await res.json();
-  const rawStudents = Array.isArray(data?.students)
-    ? data.students
-    : Array.isArray(data?.data)
-    ? data.data
-    : Array.isArray(data)
-    ? data
-    : [];
+  inFlightFetchPromise = (async () => {
+    try {
+      const targetUrl = buildUrl(STUDENTS_ENDPOINT);
+      const res = await fetch(targetUrl, {
+        method: "GET",
+        credentials: "include",
+        headers: { Accept: "application/json" },
+      });
 
-  const withFamily = await Promise.all(
-    rawStudents.map(async (stu) => {
-      const docId = stu.id || stu._id;
-      let family = stu.family || null;
+      if (res.status === 429) {
+        rateLimitUntil = Date.now() + getRateLimitCooldownMs(res);
+        return {
+          students: lastSuccessfulStudents || [],
+          unauthorized: false,
+          rateLimited: true,
+        };
+      }
 
-      if (!family && docId) {
-        try {
-          const famRes = await fetch(buildUrl(`${STUDENTS_ENDPOINT}/${docId}/family`), {
-            method: "GET",
-            credentials: "include",
-            headers: { Accept: "application/json" },
-          });
-          if (famRes.ok && famRes.headers.get("content-type")?.includes("application/json")) {
-            const famJson = await famRes.json();
-            family = extractFamily(famJson);
+      if (res.status === 401 || res.status === 403) {
+        return { students: [], unauthorized: true, rateLimited: false };
+      }
+
+      if (!res.ok) {
+        return {
+          students: lastSuccessfulStudents || [],
+          unauthorized: false,
+          rateLimited: false,
+        };
+      }
+
+      const contentType = res.headers.get("content-type") || "";
+      if (!contentType.includes("application/json")) {
+        return {
+          students: lastSuccessfulStudents || [],
+          unauthorized: false,
+          rateLimited: false,
+        };
+      }
+
+      const data = await res.json();
+      const rawStudents = Array.isArray(data?.students)
+        ? data.students
+        : Array.isArray(data?.data)
+        ? data.data
+        : Array.isArray(data)
+        ? data
+        : [];
+
+      const withFamily = [];
+      let rateLimited = false;
+      let unauthorized = false;
+
+      for (const stu of rawStudents) {
+        const docId = stu.id || stu._id;
+        const cacheKey = docId ? String(docId) : "";
+        let family = stu.family || null;
+
+        if (!family && cacheKey && !rateLimited && !unauthorized) {
+          const cached = familyCache.get(cacheKey);
+          const isValidCache =
+            cached &&
+            cached.expiresAt > Date.now() &&
+            !(isManualRetry && cached.value === null);
+
+          if (isValidCache) {
+            family = cached.value;
+          } else {
+            try {
+              const famRes = await fetch(
+                buildUrl(`${STUDENTS_ENDPOINT}/${docId}/family`),
+                {
+                  method: "GET",
+                  credentials: "include",
+                  headers: { Accept: "application/json" },
+                }
+              );
+
+              if (famRes.status === 429) {
+                rateLimitUntil = Date.now() + getRateLimitCooldownMs(famRes);
+                rateLimited = true;
+              } else if (famRes.status === 401 || famRes.status === 403) {
+                unauthorized = true;
+              } else if (famRes.status === 404) {
+                familyCache.set(cacheKey, {
+                  value: null,
+                  expiresAt: Date.now() + FAMILY_MISS_TTL_MS,
+                });
+              } else if (
+                famRes.ok &&
+                famRes.headers.get("content-type")?.includes("application/json")
+              ) {
+                const famJson = await famRes.json();
+                family = extractFamily(famJson);
+                familyCache.set(cacheKey, {
+                  value: family,
+                  expiresAt: Date.now() + FAMILY_HIT_TTL_MS,
+                });
+              }
+            } catch {
+              // Ignore if no family document exists yet
+            }
           }
-        } catch {
-          // Ignore if no family document exists yet
+        }
+
+        withFamily.push({
+          ...stu,
+          id: docId || stu.studentId,
+          family,
+        });
+      }
+
+      if (!unauthorized) {
+        lastSuccessfulStudents = withFamily;
+        if (!rateLimited) {
+          lastFetchAt = Date.now();
         }
       }
 
+      return { students: withFamily, unauthorized, rateLimited };
+    } catch {
       return {
-        ...stu,
-        id: docId || stu.studentId,
-        family,
+        students: lastSuccessfulStudents || [],
+        unauthorized: false,
+        rateLimited: false,
       };
-    })
-  );
+    } finally {
+      inFlightFetchPromise = null;
+    }
+  })();
 
-  return { students: withFamily, unauthorized: false };
+  return inFlightFetchPromise;
 }
 
 export default function RegistrationLeadsPage({ currentUserRole = "Super Admin" }) {
   const [records, setRecords] = useState(() => getRegistrationLeads());
   const [selectedStudent, setSelectedStudent] = useState(null);
   const [loading, setLoading] = useState(false);
+  const [rateLimitNotice, setRateLimitNotice] = useState("");
   const authBlockedRef = useRef(false);
 
   const syncFromBackend = async (activeRef = { current: true }, isManualRetry = false) => {
@@ -158,10 +284,16 @@ export default function RegistrationLeadsPage({ currentUserRole = "Super Admin" 
 
     setLoading(true);
     try {
-      const { students, unauthorized } = await fetchStudentsFromBackend();
+      const { students, unauthorized, rateLimited } =
+        await fetchStudentsFromBackend(isManualRetry);
       if (!activeRef.current) return;
 
       authBlockedRef.current = Boolean(unauthorized);
+      setRateLimitNotice(
+        rateLimited
+          ? "Too many requests. Sync paused briefly—please wait a minute before retrying."
+          : ""
+      );
 
       const localLeads = getRegistrationLeads();
       const merged = new Map();
@@ -238,6 +370,7 @@ export default function RegistrationLeadsPage({ currentUserRole = "Super Admin" 
         <div className="rl-header-actions">
           <button
             type="button"
+            disabled={loading}
             onClick={() => syncFromBackend({ current: true }, true)}
             className="rl-sync-btn"
           >
@@ -246,6 +379,8 @@ export default function RegistrationLeadsPage({ currentUserRole = "Super Admin" 
           <span className="rl-total-badge">Total: {records.length}</span>
         </div>
       </div>
+
+      {rateLimitNotice && <p className="rl-empty-text">{rateLimitNotice}</p>}
 
       {loading && records.length === 0 ? (
         <p className="rl-empty-text">Loading registration leads...</p>
