@@ -96,7 +96,7 @@ const userSchema = new mongoose.Schema(
 
     status: {
       type: String,
-      enum: ["pending", "active", "blocked"],
+      enum: ["pending", "active", "blocked", "deletionPending"],
       default: "pending",
     },
 

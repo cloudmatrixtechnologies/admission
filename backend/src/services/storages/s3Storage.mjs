@@ -1,4 +1,3 @@
-
 import { randomUUID } from "node:crypto";
 
 import {
@@ -41,10 +40,29 @@ function validateStudentPhotoStorageKey(storageKey) {
     return storageKey;
 }
 
+function validateAbortSignal(signal) {
+    if (
+        signal !== undefined &&
+        (
+            typeof signal.aborted !== "boolean" ||
+            typeof signal.addEventListener !== "function"
+        )
+    ) {
+        throw new Error("INVALID_ABORT_SIGNAL");
+    }
+}
+
+function throwIfAborted(signal, errorCode) {
+    if (signal?.aborted) {
+        throw signal.reason || new Error(errorCode);
+    }
+}
+
 export async function uploadStudentPhoto(
     fileBuffer,
     studentId,
-    detectedFileType
+    detectedFileType,
+    { signal } = {}
 ) {
     if (!Buffer.isBuffer(fileBuffer) || fileBuffer.length === 0) {
         throw new Error("INVALID_IMAGE_BUFFER");
@@ -56,6 +74,9 @@ export async function uploadStudentPhoto(
     ) {
         throw new Error("INVALID_STUDENT_ID");
     }
+
+    validateAbortSignal(signal);
+    throwIfAborted(signal, "STUDENT_PHOTO_UPLOAD_ABORTED");
 
     const mimeType = detectedFileType?.mime;
     const format = allowedImageTypes[mimeType];
@@ -74,8 +95,13 @@ export async function uploadStudentPhoto(
             Body: fileBuffer,
             ContentType: mimeType,
             CacheControl: "private, no-cache",
-        })
+        }),
+        {
+            abortSignal: signal,
+        }
     );
+
+    throwIfAborted(signal, "STUDENT_PHOTO_UPLOAD_ABORTED");
 
     return {
         storageKey,
@@ -118,14 +144,28 @@ export async function generateStudentPhotoUrl(
     );
 }
 
-export async function deleteStudentPhoto(storageKey) {
+export async function deleteStudentPhoto(
+    storageKey,
+    { signal } = {}
+) {
     const safeStorageKey =
         validateStudentPhotoStorageKey(storageKey);
+
+    validateAbortSignal(signal);
+    throwIfAborted(signal, "STUDENT_PHOTO_DELETE_ABORTED");
 
     await s3Client.send(
         new DeleteObjectCommand({
             Bucket: awsBucketName,
             Key: safeStorageKey,
-        })
+        }),
+        {
+            abortSignal: signal,
+        }
+    );
+
+    throwIfAborted(
+        signal,
+        "STUDENT_PHOTO_DELETE_ABORTED"
     );
 }

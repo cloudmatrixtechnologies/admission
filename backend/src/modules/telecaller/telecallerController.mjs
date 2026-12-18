@@ -1,10 +1,4 @@
 
-import {
-  getTelecallerDashboard,
-  getTelecallerAssignedLeads,
-  getTelecallerFollowUps,
-  getTelecallerColleges,
-} from "./telecallerService.mjs";
 
 // Dashboard
 export const getTelecallerDashboardController = async (

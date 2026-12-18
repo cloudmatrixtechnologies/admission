@@ -1,21 +1,54 @@
 
+import mongoose from "mongoose";
+
+import Student from "./studentModel.mjs";
+
 import {
     uploadStudentPhoto,
     deleteStudentPhoto,
 } from "../../services/storages/studentPhotoStorageService.mjs";
 
+import {
+    acquireStudentOperationLease,
+    commitStudentOperation,
+    startStudentOperationLeaseHeartbeat,
+    releaseStudentOperationLease,
+} from "../accountDeletion/studentDeletionGuardService.mjs";
+
 export async function uploadStudentPhotoController(req, res, next) {
     let uploadedPhoto;
+    let operationLease;
+    let leaseHeartbeat;
+    let session;
 
     try {
         const student = req.studentProfile;
+        const studentId = student._id.toString();
 
-        // Upload the new photo to AWS S3.
+        // Acquire deletion protection before starting the S3 upload.
+        operationLease = await acquireStudentOperationLease({
+            studentId,
+            operationType: "photoUpload",
+        });
+
+        // Keep the lease active while the upload is running.
+        leaseHeartbeat = startStudentOperationLeaseHeartbeat({
+            studentId,
+            operationId: operationLease.operationId,
+            leaseDurationMs: operationLease.leaseDurationMs,
+        });
+
         uploadedPhoto = await uploadStudentPhoto(
             req.file.buffer,
-            student._id.toString(),
-            req.studentPhotoFileType
+            studentId,
+            req.studentPhotoFileType,
+            {
+                signal: leaseHeartbeat.signal,
+            }
         );
+
+        // Never save photo metadata after losing deletion protection.
+        leaseHeartbeat.throwIfLeaseLost();
 
         const oldStorageKey = student.photo?.storageKey;
 
@@ -24,9 +57,22 @@ export async function uploadStudentPhotoController(req, res, next) {
             format: uploadedPhoto.format,
         };
 
-        await student.save();
+        // The guard write and Student metadata save must commit together.
+        session = await mongoose.startSession();
 
-        // Delete the old photo only after the new photo is saved.
+        await session.withTransaction(async () => {
+            leaseHeartbeat.throwIfLeaseLost();
+
+            await commitStudentOperation({
+                studentId,
+                operationId: operationLease.operationId,
+                session,
+            });
+
+            await student.save({ session });
+        });
+
+        // Delete the old photo only after the new photo is committed.
         if (
             oldStorageKey &&
             oldStorageKey !== uploadedPhoto.storageKey
@@ -53,16 +99,40 @@ export async function uploadStudentPhotoController(req, res, next) {
             },
         });
     } catch (error) {
-        // If the upload succeeded but MongoDB save failed,
-        // remove the newly uploaded photo to avoid an orphaned asset.
+        // Verify MongoDB before deleting a newly uploaded S3 object.
         if (uploadedPhoto?.storageKey) {
+            let safeToDeleteUploadedPhoto = false;
+
             try {
-                await deleteStudentPhoto(uploadedPhoto.storageKey);
-            } catch (deleteError) {
+                const currentStudent = await Student.findById(
+                    req.studentProfile._id
+                )
+                    .select("photo.storageKey")
+                    .read("primary")
+                    .lean();
+
+                // Delete only when the database confirms that this
+                // Student no longer references the uploaded object.
+                safeToDeleteUploadedPhoto =
+                    currentStudent?.photo?.storageKey !==
+                    uploadedPhoto.storageKey;
+            } catch (verificationError) {
+                // If verification fails, preserve the S3 object.
                 console.error(
-                    "New student photo cleanup failed:",
-                    deleteError
+                    "Unable to verify uploaded student photo reference:",
+                    verificationError
                 );
+            }
+
+            if (safeToDeleteUploadedPhoto) {
+                try {
+                    await deleteStudentPhoto(uploadedPhoto.storageKey);
+                } catch (deleteError) {
+                    console.error(
+                        "New student photo cleanup failed:",
+                        deleteError
+                    );
+                }
             }
         }
 
@@ -71,8 +141,47 @@ export async function uploadStudentPhotoController(req, res, next) {
         return next(
             Object.assign(
                 new Error("Unable to upload student photo. Please try again."),
-                { statusCode: 502 }
+                {
+                    statusCode: [
+                        "STUDENT_DELETION_IN_PROGRESS",
+                        "OPERATION_COMMIT_REJECTED",
+                        "OPERATION_LEASE_LOST",
+                    ].includes(error.code)
+                        ? 409
+                        : 502,
+                }
             )
         );
+    } finally {
+        // Stop heartbeat before releasing the lease.
+        if (leaseHeartbeat) {
+            await leaseHeartbeat.stop().catch((heartbeatError) => {
+                console.error(
+                    "Student photo lease heartbeat shutdown failed:",
+                    heartbeatError
+                );
+            });
+        }
+
+        if (operationLease) {
+            await releaseStudentOperationLease({
+                studentId: operationLease.studentId,
+                operationId: operationLease.operationId,
+            }).catch((releaseError) => {
+                console.error(
+                    "Student photo operation lease release failed:",
+                    releaseError
+                );
+            });
+        }
+
+        if (session) {
+            await session.endSession().catch((sessionError) => {
+                console.error(
+                    "Student photo MongoDB session cleanup failed:",
+                    sessionError
+                );
+            });
+        }
     }
 }
