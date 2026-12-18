@@ -55,6 +55,14 @@ const ADMIN_PATH_PREFIXES = [
   '/consultation',
 ];
 
+const USER_STORAGE_KEYS = [
+  'admizan_auth_user_v1',
+  'adminUser',
+  'authUser',
+  'currentUser',
+  'user',
+];
+
 function normalizeRole(role) {
   return typeof role === 'string'
     ? role.replace(/[\s_-]+/g, '').toLowerCase()
@@ -67,8 +75,35 @@ function isAdminPath(pathname = '') {
   );
 }
 
+function readCachedUser() {
+  for (const key of USER_STORAGE_KEYS) {
+    try {
+      const raw = localStorage.getItem(key);
+      if (!raw) continue;
+      const parsed = JSON.parse(raw);
+      const candidate = parsed?.user || parsed;
+      if (candidate && typeof candidate === 'object' && candidate.role) {
+        return candidate;
+      }
+    } catch {
+      // Ignore malformed storage entries
+    }
+  }
+  return null;
+}
+
+function clearCachedUser() {
+  for (const key of USER_STORAGE_KEYS) {
+    try {
+      localStorage.removeItem(key);
+    } catch {
+      // Ignore storage errors
+    }
+  }
+}
+
 // ==========================================
-// Protected Wrapper for Admin Portals (Handles 3:00 AM IST Auto-Logout & Dummy Session)
+// Protected Wrapper for Admin Portals
 // ==========================================
 function ProtectedAdminRoute({ children, allowedRoles = [] }) {
   const { user, isAuthenticated, loadingAuth } = useAuth();
@@ -81,8 +116,10 @@ function ProtectedAdminRoute({ children, allowedRoles = [] }) {
     );
   }
 
-  const roleKey = normalizeRole(user?.role);
-  const hasValidSession = isAuthenticated || Boolean(user?.isDummy);
+  const activeUser = user || readCachedUser();
+  const roleKey = normalizeRole(activeUser?.role);
+  const hasValidSession =
+    isAuthenticated || Boolean(activeUser?.isDummy) || ADMIN_ROLES.has(roleKey);
 
   if (!hasValidSession || !ADMIN_ROLES.has(roleKey)) {
     return <Navigate to="/login" replace />;
@@ -103,6 +140,7 @@ function SuperAdminWrapper() {
   const { handleLogout } = useAuth();
   const onLogout = async () => {
     await handleLogout();
+    clearCachedUser();
     navigate('/login', { replace: true });
   };
   return (
@@ -117,6 +155,7 @@ function ManagerAdminWrapper() {
   const { handleLogout } = useAuth();
   const onLogout = async () => {
     await handleLogout();
+    clearCachedUser();
     navigate('/login', { replace: true });
   };
   return (
@@ -131,6 +170,7 @@ function TelecallerWrapper() {
   const { handleLogout } = useAuth();
   const onLogout = async () => {
     await handleLogout();
+    clearCachedUser();
     navigate('/login', { replace: true });
   };
   return (
@@ -145,6 +185,7 @@ function CollegeAdminWrapper() {
   const { handleLogout } = useAuth();
   const onLogout = async () => {
     await handleLogout();
+    clearCachedUser();
     navigate('/login', { replace: true });
   };
   return (
@@ -159,6 +200,7 @@ function ConsultationAdminWrapper() {
   const { handleLogout } = useAuth();
   const onLogout = async () => {
     await handleLogout();
+    clearCachedUser();
     navigate('/login', { replace: true });
   };
   return (
@@ -175,24 +217,43 @@ function SessionRedirectBridge() {
   const navigate = useNavigate();
   const location = useLocation();
   const { user, isAuthenticated, loadingAuth, sessionExpiredMessage } = useAuth();
-  const wasAuthenticatedRef = useRef(isAuthenticated || Boolean(user?.isDummy));
-  const lastRoleRef = useRef(normalizeRole(user?.role));
+
+  const effectiveUser = user || readCachedUser();
+  const currentlyActive =
+    isAuthenticated ||
+    Boolean(effectiveUser?.isDummy) ||
+    Boolean(effectiveUser?.role);
+
+  const hasInitializedRef = useRef(false);
+  const wasAuthenticatedRef = useRef(false);
+  const lastRoleRef = useRef(normalizeRole(effectiveUser?.role));
 
   useEffect(() => {
-    if (user?.role) {
-      lastRoleRef.current = normalizeRole(user.role);
+    if (effectiveUser?.role) {
+      lastRoleRef.current = normalizeRole(effectiveUser.role);
+      try {
+        localStorage.setItem('admizan_auth_user_v1', JSON.stringify(effectiveUser));
+      } catch {
+        // Ignore storage errors
+      }
     }
-  }, [user]);
+  }, [effectiveUser]);
 
   useEffect(() => {
     if (loadingAuth) return;
 
-    const currentlyActive = isAuthenticated || Boolean(user?.isDummy);
+    if (!hasInitializedRef.current) {
+      hasInitializedRef.current = true;
+      wasAuthenticatedRef.current = currentlyActive;
+      return;
+    }
+
     const expiredOrLoggedOut =
       Boolean(sessionExpiredMessage) ||
       (wasAuthenticatedRef.current && !currentlyActive);
 
     if (expiredOrLoggedOut && !currentlyActive) {
+      clearCachedUser();
       const onAdminSide =
         isAdminPath(location.pathname) || ADMIN_ROLES.has(lastRoleRef.current);
 
@@ -215,7 +276,7 @@ function SessionRedirectBridge() {
   }, [
     loadingAuth,
     isAuthenticated,
-    user,
+    currentlyActive,
     sessionExpiredMessage,
     location.pathname,
     navigate,
@@ -235,6 +296,7 @@ function SessionWarningOverlay() {
 
   const onStudentLogout = async () => {
     await handleLogout();
+    clearCachedUser();
     navigate('/', { replace: true });
   };
 

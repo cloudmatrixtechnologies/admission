@@ -8,9 +8,26 @@ const USE_DUMMY_API = true;
 
 export const DUMMY_ADMIN_ACCOUNTS = [
   {
+    id: 'ADM-5102',
+    name: 'Gopal',
+    email: 'gopal.manager@admizan.com',
+    type: 'Manager Admin',
+    assigned: 'Telecaller Supervision (Head Office)',
+    status: 'Active',
+    created: '27 Nov 2026, 11:30 AM',
+    lastLogin: 'Never logged in',
+    permissions: {
+      viewLeads: true,
+      manageCollegeDetails: false,
+      manageApplications: true,
+      accessReports: true,
+      updateStatus: true,
+      manageOtherAdmins: true,
+    },
+  },
+  {
     id: 'ADM-7457',
     name: 'dhanush',
-    username: 'kumar',
     email: 'dhanush.kumar@abceng.edu.in',
     type: 'College Admin',
     assigned: 'ABC Engineering College',
@@ -29,7 +46,6 @@ export const DUMMY_ADMIN_ACCOUNTS = [
   {
     id: 'ADM-2890',
     name: 'prabu',
-    username: 'arul',
     email: 'vijay936311@gmail.com',
     type: 'Consultation Admin',
     assigned: 'XYZ Educational Consultancy',
@@ -48,7 +64,6 @@ export const DUMMY_ADMIN_ACCOUNTS = [
   {
     id: 'ADM-9189',
     name: 'Ramesh Kumar',
-    username: 'ramesh_col',
     email: 'ramesh@abcollege.edu.in',
     type: 'College Admin',
     assigned: 'ABC Engineering College',
@@ -142,7 +157,7 @@ export default function AdminAccountsPage({
 
     setLocalAccounts((prev) =>
       prev.map((item) =>
-        (item.id || item.username) === (editingAccount.id || editingAccount.username)
+        (item.id || item.name) === (editingAccount.id || editingAccount.name)
           ? { ...item, ...editingAccount }
           : item
       )
@@ -154,8 +169,8 @@ export default function AdminAccountsPage({
 
     if (
       viewingAccount &&
-      (viewingAccount.id || viewingAccount.username) ===
-        (editingAccount.id || editingAccount.username)
+      (viewingAccount.id || viewingAccount.name) ===
+        (editingAccount.id || editingAccount.name)
     ) {
       setViewingAccount(editingAccount);
     }
@@ -165,10 +180,10 @@ export default function AdminAccountsPage({
 
   const handleConfirmDelete = () => {
     if (!deletingAccount) return;
-    const targetKey = deletingAccount.id || deletingAccount.username;
+    const targetKey = deletingAccount.id || deletingAccount.name;
 
     setLocalAccounts((prev) =>
-      prev.filter((item) => (item.id || item.username) !== targetKey)
+      prev.filter((item) => (item.id || item.name) !== targetKey)
     );
 
     if (onDeleteAccount) {
@@ -177,7 +192,7 @@ export default function AdminAccountsPage({
 
     if (
       viewingAccount &&
-      (viewingAccount.id || viewingAccount.username) === targetKey
+      (viewingAccount.id || viewingAccount.name) === targetKey
     ) {
       setViewingAccount(null);
     }
@@ -200,11 +215,12 @@ export default function AdminAccountsPage({
     const matchesSearch =
       !q ||
       (item.name || '').toLowerCase().includes(q) ||
-      (item.username || '').toLowerCase().includes(q) ||
       (item.email || '').toLowerCase().includes(q) ||
       (item.assigned || '').toLowerCase().includes(q) ||
       (item.id || '').toLowerCase().includes(q);
-    const matchesType = typeFilter === 'All' || item.type === typeFilter;
+    const matchesType =
+      typeFilter === 'All' ||
+      (item.type || '').toLowerCase() === typeFilter.toLowerCase();
     const matchesStatus = statusFilter === 'All' || item.status === statusFilter;
     return matchesSearch && matchesType && matchesStatus;
   });
@@ -213,7 +229,7 @@ export default function AdminAccountsPage({
     <div className="aa-container">
       {/* Header */}
       <div className="aa-header-row">
-        <div>
+        <div className='dashboard-header-box'>
           <h1 className="aa-title">Admin Accounts</h1>
           <p className="aa-breadcrumb">
             Admizan Panel / Super Admin / Admin Accounts
@@ -228,6 +244,7 @@ export default function AdminAccountsPage({
           <span>+ Create Admin Account</span>
         </button>
       </div>
+    
 
       {/* Filters */}
       <div className="aa-filter-card">
@@ -236,7 +253,7 @@ export default function AdminAccountsPage({
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search by ID, name, username, email, or assigned college..."
+            placeholder="Search by ID, name, email, or assigned college..."
             className="aa-search-input aa-search-input-plain"
           />
         </div>
@@ -249,6 +266,7 @@ export default function AdminAccountsPage({
             className="aa-select"
           >
             <option value="All">All Types</option>
+            <option value="Manager Admin">Manager Admin</option>
             <option value="College Admin">College Admin</option>
             <option value="Consultation Admin">Consultation Admin</option>
           </select>
@@ -288,7 +306,6 @@ export default function AdminAccountsPage({
               <tr>
                 <th>Admin ID</th>
                 <th>Full Name</th>
-                <th>Username</th>
                 <th>Account Type</th>
                 <th>Assigned College / Consultancy</th>
                 <th>Status</th>
@@ -298,16 +315,15 @@ export default function AdminAccountsPage({
             <tbody>
               {loading ? (
                 <tr>
-                  <td colSpan="7" className="aa-loading-cell">
+                  <td colSpan="6" className="aa-loading-cell">
                     Loading admin accounts...
                   </td>
                 </tr>
               ) : filteredAccounts.length > 0 ? (
                 filteredAccounts.map((acc) => (
-                  <tr key={acc.id || acc.username} className="aa-tr">
+                  <tr key={acc.id || acc.name} className="aa-tr">
                     <td className="aa-td aa-td-id">{acc.id}</td>
                     <td className="aa-td aa-td-name">{acc.name}</td>
-                    <td className="aa-td aa-td-user">{acc.username}</td>
                     <td className="aa-td">
                       <span className="aad-type-pill">{acc.type}</span>
                     </td>
@@ -350,7 +366,7 @@ export default function AdminAccountsPage({
                 ))
               ) : (
                 <tr>
-                  <td colSpan="7">
+                  <td colSpan="6">
                     <div className="aa-empty-box">
                       <p className="aa-empty-title">No Admin Accounts Found</p>
                       <p className="aa-empty-desc">
@@ -415,21 +431,6 @@ export default function AdminAccountsPage({
                 </div>
 
                 <div>
-                  <label className="ca-label">Username *</label>
-                  <input
-                    type="text"
-                    className="ca-input"
-                    value={editingAccount.username || ''}
-                    onChange={(e) =>
-                      setEditingAccount((prev) => ({ ...prev, username: e.target.value }))
-                    }
-                    required
-                  />
-                </div>
-              </div>
-
-              <div className="ca-grid-2">
-                <div>
                   <label className="ca-label">Account Type *</label>
                   <select
                     className="ca-input"
@@ -438,24 +439,25 @@ export default function AdminAccountsPage({
                       setEditingAccount((prev) => ({ ...prev, type: e.target.value }))
                     }
                   >
+                    <option value="Manager Admin">Manager Admin</option>
                     <option value="College Admin">College Admin</option>
                     <option value="Consultation Admin">Consultation Admin</option>
                   </select>
                 </div>
+              </div>
 
-                <div>
-                  <label className="ca-label">Status *</label>
-                  <select
-                    className="ca-input"
-                    value={editingAccount.status || 'Active'}
-                    onChange={(e) =>
-                      setEditingAccount((prev) => ({ ...prev, status: e.target.value }))
-                    }
-                  >
-                    <option value="Active">Active</option>
-                    <option value="Inactive">Inactive</option>
-                  </select>
-                </div>
+              <div>
+                <label className="ca-label">Status *</label>
+                <select
+                  className="ca-input"
+                  value={editingAccount.status || 'Active'}
+                  onChange={(e) =>
+                    setEditingAccount((prev) => ({ ...prev, status: e.target.value }))
+                  }
+                >
+                  <option value="Active">Active</option>
+                  <option value="Inactive">Inactive</option>
+                </select>
               </div>
 
               <div>

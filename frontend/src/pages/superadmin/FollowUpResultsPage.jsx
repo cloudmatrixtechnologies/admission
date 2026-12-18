@@ -389,7 +389,7 @@ export default function FollowUpResultsPage() {
   return (
     <div className="fur-container">
       {/* Page Header */}
-      <div>
+      <div className='dashboard-header-box'>
         <h1 className="fur-title">Follow-up Results</h1>
         <p className="fur-breadcrumb">Admizan Panel / Super Admin / Follow-up Results</p>
       </div>
