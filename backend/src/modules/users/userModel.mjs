@@ -101,10 +101,16 @@ const userSchema = new mongoose.Schema(
     },
 
     passwordChangedAt: {
-      type: Date,
-      default: null,
-    },
+  type: Date,
+  default: null,
+},
 
+  mustChangePassword: {
+  type: Boolean,
+  default: false,
+},
+
+ 
     // Consecutive incorrect login password attempts.
     failedLoginAttempts: {
       type: Number,

@@ -2,7 +2,7 @@ import React, { useState, useRef, useEffect, useMemo } from "react";
 import "./AllLeads.css";
 
 // Backend API connect aanadhum indha toggle-ai false-aaga maathavum
-const USE_DUMMY_API = true;
+const USE_DUMMY_API = false;
 
 // Backend Lead schema structure-kku yetha dummy data
 const DUMMY_ALL_LEADS = [
@@ -64,36 +64,61 @@ const DUMMY_ALL_LEADS = [
 
 // Normalize backend Lead document into UI-friendly row
 function normalizeLead(lead) {
-  const student = typeof lead.student === "object" && lead.student !== null ? lead.student : {};
-  const college =
-    typeof lead.interestedCollege === "object" && lead.interestedCollege !== null
-      ? lead.interestedCollege
+  const student =
+    typeof lead.student === "object" && lead.student !== null
+      ? lead.student
       : {};
-  const courses = Array.isArray(lead.interestedCourses) ? lead.interestedCourses : [];
 
-  const tenthRaw = student.tenth ?? student.tenthPercentage ?? lead.tenth;
-  const twelfthRaw = student.twelfth ?? student.twelfthPercentage ?? lead.twelfth;
+  const colleges = Array.isArray(lead.interestedColleges)
+    ? lead.interestedColleges
+    : [];
+
+  const courses = Array.isArray(lead.interestedCourses)
+    ? lead.interestedCourses
+    : [];
 
   const formatPct = (val) => {
-    if (val === undefined || val === null || val === "") return "N/A";
+    if (val === undefined || val === null || val === "") {
+      return "N/A";
+    }
+
     const str = String(val);
     return str.endsWith("%") ? str : `${str}%`;
   };
 
   return {
-    _id: lead._id || lead.id,
-    displayId: lead.id || student.personalId || lead._id || "N/A",
-    name: student.name || lead.name || "N/A",
-    college: college.name || college.collegeName || lead.college || "N/A",
+    _id: lead._id,
+    displayId: student.studentId || lead._id || "N/A",
+    name: student.fullName || "N/A",
+
+    college:
+      colleges
+        .map((college) =>
+          typeof college === "object"
+            ? college.collegeName
+            : college
+        )
+        .filter(Boolean)
+        .join(", ") || "N/A",
+
     course:
       courses
-        .map((c) => (typeof c === "object" ? c.name || c.courseName : c))
+        .map((course) =>
+          typeof course === "object"
+            ? course.courseName || course.name
+            : course
+        )
         .filter(Boolean)
-        .join(", ") ||
-      lead.course ||
-      "N/A",
-    tenth: formatPct(tenthRaw),
-    twelfth: formatPct(twelfthRaw),
+        .join(", ") || "N/A",
+
+    tenth: formatPct(
+      student.tenthPercentage ?? student.tenth
+    ),
+
+    twelfth: formatPct(
+      student.twelfthPercentage ?? student.twelfth
+    ),
+
     status: lead.status || "new",
     createdAt: lead.createdAt,
     original: lead,

@@ -3,6 +3,7 @@ import express from "express";
 
 import { requireAuth } from "../auth/authMiddleware.mjs";
 import { allowRoles } from "../auth/roleMiddleware.mjs";
+import { requirePasswordChanged } from "../auth/requirePasswordChanged.mjs";
 
 import { createTelecallerController } from "./createTelecallerController.mjs";
 import { getTelecallersController } from "./getTelecallersController.mjs";
@@ -16,66 +17,68 @@ import { bulkAssignLeadsController } from "./bulkAssignLeadsController.mjs";
 
 const router = express.Router();
 
+// Protect all Manager Admin routes.
 router.use(requireAuth);
+router.use(requirePasswordChanged);
 
-// Telecaller management
+// Telecaller management.
 router.post(
-  "/telecallers",
-  allowRoles("managerAdmin"),
-  createTelecallerController
+    "/telecallers",
+    allowRoles("managerAdmin"),
+    createTelecallerController
 );
 
 router.get(
-  "/telecallers",
-  allowRoles("managerAdmin"),
-  getTelecallersController
+    "/telecallers",
+    allowRoles("managerAdmin"),
+    getTelecallersController
 );
 
-// Manager dashboard
+// Manager dashboard.
 router.get(
-  "/dashboard",
-  allowRoles("managerAdmin"),
-  getManagerDashboardController
+    "/dashboard",
+    allowRoles("managerAdmin"),
+    getManagerDashboardController
 );
 
-// Lead management
+// Lead management.
 router.get(
-  "/unassigned-leads",
-  allowRoles("managerAdmin"),
-  getUnassignedLeadsController
+    "/unassigned-leads",
+    allowRoles("managerAdmin"),
+    getUnassignedLeadsController
 );
 
 router.get(
-  "/assigned-leads",
-  allowRoles("managerAdmin"),
-  getAssignedLeadsController
+    "/assigned-leads",
+    allowRoles("managerAdmin"),
+    getAssignedLeadsController
 );
 
-// Bulk assign leads to a telecaller
+// Bulk assign leads to a telecaller.
 router.patch(
-  "/assign-leads",
-  allowRoles("managerAdmin"),
-  bulkAssignLeadsController
+    "/assign-leads",
+    allowRoles("managerAdmin"),
+    bulkAssignLeadsController
 );
 
-// Call activity
+// Call activity.
 router.get(
-  "/call-activity",
-  allowRoles("managerAdmin"),
-  getCallActivityController
+    "/call-activity",
+    allowRoles("managerAdmin"),
+    getCallActivityController
 );
 
-// Follow-up activity
+// Follow-up activity.
 router.get(
-  "/follow-ups",
-  allowRoles("managerAdmin"),
-  getFollowUpActivityController
+    "/follow-ups",
+    allowRoles("managerAdmin"),
+    getFollowUpActivityController
 );
 
 router.patch(
-  "/leads/:leadId/follow-ups/:followUpId",
-  allowRoles("managerAdmin"),
-  updateFollowUpActivityController
+    "/leads/:leadId/follow-ups/:followUpId",
+    allowRoles("managerAdmin"),
+    updateFollowUpActivityController
 );
 
 export default router;

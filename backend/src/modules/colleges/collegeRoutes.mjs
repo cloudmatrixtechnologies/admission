@@ -36,6 +36,7 @@ import {
 
 import { requireAuth } from "../auth/authMiddleware.mjs";
 import { allowRoles } from "../auth/roleMiddleware.mjs";
+import { requirePasswordChanged } from "../auth/requirePasswordChanged.mjs";
 
 const router = express.Router();
 
@@ -55,12 +56,16 @@ const staffActivationLimiter = rateLimit({
 router.get(
     "/dashboard",
     requireAuth,
+    requirePasswordChanged,
     allowRoles("collegeAdmin"),
     getCollegeDashboardController
 );
 
 // Get all published colleges.
-router.get("/", getPublishedCollegesController);
+router.get(
+    "/",
+    getPublishedCollegesController
+);
 
 // Staff mobile OTP activation.
 router.post(
@@ -73,6 +78,7 @@ router.post(
 router.get(
     "/my-colleges",
     requireAuth,
+    requirePasswordChanged,
     allowRoles("collegeAdmin"),
     getMyCollegesController
 );
@@ -81,6 +87,7 @@ router.get(
 router.get(
     "/admin/requests",
     requireAuth,
+    requirePasswordChanged,
     allowRoles("superAdmin"),
     getPendingCollegeRequestsController
 );
@@ -89,6 +96,7 @@ router.get(
 router.post(
     "/:collegeId/images",
     requireAuth,
+    requirePasswordChanged,
     allowRoles("collegeAdmin"),
     validateCollegeImages,
     uploadCollegeImagesController
@@ -98,6 +106,7 @@ router.post(
 router.delete(
     "/:collegeId/images/gallery",
     requireAuth,
+    requirePasswordChanged,
     allowRoles("collegeAdmin"),
     removeCollegeGalleryImageController
 );
@@ -106,6 +115,7 @@ router.delete(
 router.patch(
     "/:collegeId/approve",
     requireAuth,
+    requirePasswordChanged,
     allowRoles("superAdmin"),
     approveCollegeController
 );
@@ -114,6 +124,7 @@ router.patch(
 router.patch(
     "/:collegeId/reject",
     requireAuth,
+    requirePasswordChanged,
     allowRoles("superAdmin"),
     rejectCollegeController
 );
@@ -122,6 +133,7 @@ router.patch(
 router.patch(
     "/:collegeId",
     requireAuth,
+    requirePasswordChanged,
     allowRoles("collegeAdmin"),
     updateCollegeController
 );
@@ -130,6 +142,7 @@ router.patch(
 router.post(
     "/:collegeId/staff",
     requireAuth,
+    requirePasswordChanged,
     allowRoles("collegeAdmin"),
     createCollegeStaffController
 );
@@ -138,6 +151,7 @@ router.post(
 router.get(
     "/:collegeId/staff",
     requireAuth,
+    requirePasswordChanged,
     allowRoles("collegeAdmin"),
     getCollegeStaffController
 );
@@ -146,6 +160,7 @@ router.get(
 router.patch(
     "/:collegeId/staff/:staffId",
     requireAuth,
+    requirePasswordChanged,
     allowRoles("collegeAdmin"),
     updateCollegeStaffController
 );
@@ -154,17 +169,22 @@ router.patch(
 router.delete(
     "/:collegeId/staff/:staffId",
     requireAuth,
+    requirePasswordChanged,
     allowRoles("collegeAdmin"),
     deleteCollegeStaffController
 );
 
 // Get college by ID.
-router.get("/:collegeId", getCollegeByIdController);
+router.get(
+    "/:collegeId",
+    getCollegeByIdController
+);
 
 // Create college.
 router.post(
     "/",
     requireAuth,
+    requirePasswordChanged,
     allowRoles("collegeAdmin"),
     createCollegeController
 );
