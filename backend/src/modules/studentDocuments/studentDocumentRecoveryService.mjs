@@ -72,13 +72,29 @@ function validateStudentDocumentStorageKey(
 }
 
 function validateExistingDocument(attempt, document) {
+    const educationRecordMatches =
+        attempt.educationRecordId == null &&
+        document.educationRecordId == null
+            ? true
+            : attempt.educationRecordId != null &&
+              document.educationRecordId != null &&
+              String(attempt.educationRecordId) ===
+                  String(document.educationRecordId);
+
     return (
         String(document.uploadAttempt) === String(attempt._id) &&
         String(document.student) === String(attempt.student) &&
-        document.originalStorageKey === attempt.originalStorageKey
+        String(document.uploadedBy) === String(attempt.uploadedBy) &&
+        educationRecordMatches &&
+        document.documentType === attempt.documentType &&
+        document.originalFileName === attempt.originalFileName &&
+        document.originalFormat === attempt.originalFormat &&
+        document.originalMimeType === attempt.originalMimeType &&
+        document.originalStorageKey === attempt.originalStorageKey &&
+        document.originalBytes === attempt.originalBytes &&
+        document.storageProvider === attempt.storageProvider
     );
 }
-
 function startRecoveryAttemptLeaseHeartbeat({
     attemptId,
     recoveryToken,

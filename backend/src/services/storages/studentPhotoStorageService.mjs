@@ -5,13 +5,16 @@ export async function uploadStudentPhoto(
     fileBuffer,
     studentId,
     detectedFileType,
-    { signal } = {}
+    { signal, onStorageKey } = {}
 ) {
     return awsStorage.uploadStudentPhoto(
         fileBuffer,
         studentId,
         detectedFileType,
-        { signal }
+        {
+            signal,
+            onStorageKey,
+        }
     );
 }
 

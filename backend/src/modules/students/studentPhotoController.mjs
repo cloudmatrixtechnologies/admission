@@ -17,6 +17,7 @@ import {
 
 export async function uploadStudentPhotoController(req, res, next) {
     let uploadedPhoto;
+    let uploadedPhotoStorageKey;
     let operationLease;
     let leaseHeartbeat;
     let session;
@@ -25,13 +26,11 @@ export async function uploadStudentPhotoController(req, res, next) {
         const student = req.studentProfile;
         const studentId = student._id.toString();
 
-        // Acquire deletion protection before starting the S3 upload.
         operationLease = await acquireStudentOperationLease({
             studentId,
             operationType: "photoUpload",
         });
 
-        // Keep the lease active while the upload is running.
         leaseHeartbeat = startStudentOperationLeaseHeartbeat({
             studentId,
             operationId: operationLease.operationId,
@@ -44,10 +43,12 @@ export async function uploadStudentPhotoController(req, res, next) {
             req.studentPhotoFileType,
             {
                 signal: leaseHeartbeat.signal,
+                onStorageKey: (storageKey) => {
+                    uploadedPhotoStorageKey = storageKey;
+                },
             }
         );
 
-        // Never save photo metadata after losing deletion protection.
         leaseHeartbeat.throwIfLeaseLost();
 
         const oldStorageKey = student.photo?.storageKey;
@@ -57,7 +58,6 @@ export async function uploadStudentPhotoController(req, res, next) {
             format: uploadedPhoto.format,
         };
 
-        // The guard write and Student metadata save must commit together.
         session = await mongoose.startSession();
 
         await session.withTransaction(async () => {
@@ -72,7 +72,6 @@ export async function uploadStudentPhotoController(req, res, next) {
             await student.save({ session });
         });
 
-        // Delete the old photo only after the new photo is committed.
         if (
             oldStorageKey &&
             oldStorageKey !== uploadedPhoto.storageKey
@@ -99,8 +98,10 @@ export async function uploadStudentPhotoController(req, res, next) {
             },
         });
     } catch (error) {
-        // Verify MongoDB before deleting a newly uploaded S3 object.
-        if (uploadedPhoto?.storageKey) {
+        const newStorageKey =
+            uploadedPhoto?.storageKey || uploadedPhotoStorageKey;
+
+        if (newStorageKey) {
             let safeToDeleteUploadedPhoto = false;
 
             try {
@@ -111,13 +112,9 @@ export async function uploadStudentPhotoController(req, res, next) {
                     .read("primary")
                     .lean();
 
-                // Delete only when the database confirms that this
-                // Student no longer references the uploaded object.
                 safeToDeleteUploadedPhoto =
-                    currentStudent?.photo?.storageKey !==
-                    uploadedPhoto.storageKey;
+                    currentStudent?.photo?.storageKey !== newStorageKey;
             } catch (verificationError) {
-                // If verification fails, preserve the S3 object.
                 console.error(
                     "Unable to verify uploaded student photo reference:",
                     verificationError
@@ -126,7 +123,7 @@ export async function uploadStudentPhotoController(req, res, next) {
 
             if (safeToDeleteUploadedPhoto) {
                 try {
-                    await deleteStudentPhoto(uploadedPhoto.storageKey);
+                    await deleteStudentPhoto(newStorageKey);
                 } catch (deleteError) {
                     console.error(
                         "New student photo cleanup failed:",
@@ -140,7 +137,9 @@ export async function uploadStudentPhotoController(req, res, next) {
 
         return next(
             Object.assign(
-                new Error("Unable to upload student photo. Please try again."),
+                new Error(
+                    "Unable to upload student photo. Please try again."
+                ),
                 {
                     statusCode: [
                         "STUDENT_DELETION_IN_PROGRESS",
@@ -153,7 +152,6 @@ export async function uploadStudentPhotoController(req, res, next) {
             )
         );
     } finally {
-        // Stop heartbeat before releasing the lease.
         if (leaseHeartbeat) {
             await leaseHeartbeat.stop().catch((heartbeatError) => {
                 console.error(
