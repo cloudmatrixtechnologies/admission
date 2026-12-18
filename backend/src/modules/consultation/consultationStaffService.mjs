@@ -236,7 +236,7 @@ export async function updateConsultationStaff(
             $set: safeUpdates,
         },
         {
-            new: true,
+           returnDocument: "after",
             runValidators: true,
         }
     ).select(
@@ -338,7 +338,7 @@ export async function activateConsultationStaff(
                     },
                 },
                 {
-                    new: true,
+                    returnDocument: "after",
                     runValidators: true,
                     session,
                 }

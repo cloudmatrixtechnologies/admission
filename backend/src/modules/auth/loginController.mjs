@@ -123,7 +123,7 @@ async function recordFailedLogin(userId) {
       },
     ],
     {
-      new: true,
+      returnDocument: "after",
       updatePipeline: true,
     }
   );

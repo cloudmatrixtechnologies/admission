@@ -373,7 +373,7 @@ export async function claimAccountDeletionCleanup({
             },
         },
         {
-            new: true,
+           returnDocument: "after",
             sort: { confirmedAt: 1, requestedAt: 1 },
         }
     ).lean();
@@ -418,7 +418,7 @@ export async function renewAccountDeletionCleanupLease({
                     ),
                 },
             },
-            { new: true }
+            { returnDocument: "after", }
         ).select("_id cleanupLeaseExpiresAt");
 
     if (!updatedRequest) {
@@ -474,7 +474,7 @@ export async function releaseAccountDeletionCleanupLease({
                     cleanupLeaseExpiresAt: null,
                 },
             },
-            { new: true }
+            {  returnDocument: "after", }
         ).select("_id status lastError");
 
     if (!updatedRequest) {
