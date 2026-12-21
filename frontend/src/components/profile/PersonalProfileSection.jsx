@@ -16,6 +16,13 @@ export default function PersonalProfileSection({
   const personal = profile?.personal || {};
   const addr = personal.currentAddress || {};
 
+  const handleHeaderKeyDown = (e) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      onOpenEdit('personal');
+    }
+  };
+
   return (
     <section className="sp-detail-card sp-personal-section">
       <div
@@ -23,7 +30,7 @@ export default function PersonalProfileSection({
         onClick={() => onOpenEdit('personal')}
         role="button"
         tabIndex={0}
-        onKeyDown={(e) => e.key === 'Enter' && onOpenEdit('personal')}
+        onKeyDown={handleHeaderKeyDown}
       >
         <div className="sp-card-title-group">
           <div>

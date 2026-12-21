@@ -13,122 +13,39 @@ import { Ionicons } from '@expo/vector-icons';
 import MobileTopHeader from '../../components/MobileTopHeader';
 import * as collegeService from '../../services/collegeService';
 import { useMobileAuth } from '../../context/MobileAuthContext';
-import { useMobileWishlist } from '../../context/MobileWishlistContext';
-
-const FALLBACK_COURSES = [
-  {
-    courseId: 'crs_101',
-    collegeId: 'col_001',
-    collegeName: 'Government College of Engineering, Salem',
-    courseName: 'B.E. Computer Science and Engineering',
-    courseLevel: 'UG',
-    stream: 'Engineering',
-    duration: '4 Years',
-    annualFee: 52000,
-    seatsAvailable: 120,
-    eligibility: '10+2 with Physics, Chemistry & Mathematics (Min 50%)',
-  },
-  {
-    courseId: 'crs_102',
-    collegeId: 'col_002',
-    collegeName: 'Sona College of Technology',
-    courseName: 'B.Tech Artificial Intelligence & Data Science',
-    courseLevel: 'UG',
-    stream: 'Engineering',
-    duration: '4 Years',
-    annualFee: 85000,
-    seatsAvailable: 180,
-    eligibility: '10+2 PCM with TNEA Counselling / Management Quota',
-  },
-  {
-    courseId: 'crs_103',
-    collegeId: 'col_003',
-    collegeName: 'Sri Sarada College for Women',
-    courseName: 'B.Sc. Computer Science & Data Analytics',
-    courseLevel: 'UG',
-    stream: 'Arts & Science',
-    duration: '3 Years',
-    annualFee: 28000,
-    seatsAvailable: 90,
-    eligibility: '10+2 Pass in any stream with Mathematics / Computer Science',
-  },
-  {
-    courseId: 'crs_104',
-    collegeId: 'col_004',
-    collegeName: 'Government Polytechnic College, Salem',
-    courseName: 'Diploma in Mechanical Engineering',
-    courseLevel: 'Diploma',
-    stream: 'Diploma',
-    duration: '3 Years',
-    annualFee: 12000,
-    seatsAvailable: 120,
-    eligibility: '10th Standard (SSLC) Pass',
-  },
-  {
-    courseId: 'crs_105',
-    collegeId: 'col_005',
-    collegeName: 'Government ITI Salem',
-    courseName: 'Electrician & Industrial Automation (NCVT)',
-    courseLevel: 'ITI',
-    stream: 'ITI',
-    duration: '2 Years',
-    annualFee: 8500,
-    seatsAvailable: 80,
-    eligibility: '10th Standard Pass',
-  },
-  {
-    courseId: 'crs_106',
-    collegeId: 'col_006',
-    collegeName: "Vinayaka Mission's Medical College",
-    courseName: 'MBBS (Bachelor of Medicine & Surgery)',
-    courseLevel: 'UG',
-    stream: 'Medical',
-    duration: '5.5 Years',
-    annualFee: 350000,
-    seatsAvailable: 150,
-    eligibility: '10+2 PCB (Min 50%) + Valid NEET-UG Score',
-  },
-];
 
 const LEVELS = ['All', 'UG', 'PG', 'Diploma', 'ITI'];
 
 export default function CollegeCoursesScreen({ route, navigation }) {
   const { isAuthenticated } = useMobileAuth();
-  const { isWishlisted, handleHeartPress } = useMobileWishlist();
   const filterCollegeId = route?.params?.collegeId || null;
   const filterCollegeName = route?.params?.collegeName || null;
 
-  const initialList = Array.isArray(collegeService.SAMPLE_COURSES)
-    ? collegeService.SAMPLE_COURSES
-    : FALLBACK_COURSES;
-
-  const [courses, setCourses] = useState(initialList);
+  const [courses, setCourses] = useState([]);
   const [selectedLevel, setSelectedLevel] = useState('All');
   const [search, setSearch] = useState('');
 
   useEffect(() => {
     let active = true;
-    if (typeof collegeService.getCoursesList === 'function') {
-      collegeService
-        .getCoursesList(filterCollegeId)
-        .then((list) => {
-          if (active && Array.isArray(list)) {
-            setCourses(list);
-          }
-        })
-        .catch(() => {});
-    } else if (filterCollegeId) {
-      setCourses(initialList.filter((c) => c.collegeId === filterCollegeId));
-    } else {
-      setCourses(initialList);
-    }
+    collegeService
+      .getCoursesList(filterCollegeId)
+      .then((list) => {
+        if (active) {
+          setCourses(Array.isArray(list) ? list : []);
+        }
+      })
+      .catch(() => {
+        if (active) {
+          setCourses([]);
+        }
+      });
     return () => {
       active = false;
     };
   }, [filterCollegeId]);
 
   const displayedCourses = useMemo(() => {
-    const safeList = Array.isArray(courses) ? courses : FALLBACK_COURSES;
+    const safeList = Array.isArray(courses) ? courses : [];
     return safeList.filter((crs) => {
       if (selectedLevel !== 'All' && crs.courseLevel !== selectedLevel) {
         return false;
@@ -145,15 +62,6 @@ export default function CollegeCoursesScreen({ route, navigation }) {
       return true;
     });
   }, [courses, selectedLevel, search]);
-
-  const handleCourseHeartPress = async (course) => {
-    const res = await handleHeartPress(course, 'course');
-    if (res?.requiresAuth) {
-      navigation.navigate('Register', {
-        pendingWishlist: { itemType: 'course', item: course },
-      });
-    }
-  };
 
   const handleApplyPress = (course) => {
     if (!isAuthenticated) {
@@ -250,62 +158,46 @@ export default function CollegeCoursesScreen({ route, navigation }) {
             </Text>
           </View>
         ) : (
-          displayedCourses.map((course) => {
-            const saved = isWishlisted(course.courseId, 'course');
-            return (
-              <View key={course.courseId} style={styles.courseCard}>
-                <View style={styles.cardTop}>
-                  <View style={styles.badgesRow}>
-                    <View style={styles.levelBadge}>
-                      <Text style={styles.levelBadgeText}>{course.courseLevel}</Text>
-                    </View>
-                    <View style={styles.streamBadge}>
-                      <Text style={styles.streamBadgeText}>{course.stream}</Text>
-                    </View>
+          displayedCourses.map((course) => (
+            <View key={course.courseId} style={styles.courseCard}>
+              <View style={styles.cardTop}>
+                <View style={styles.badgesRow}>
+                  <View style={styles.levelBadge}>
+                    <Text style={styles.levelBadgeText}>{course.courseLevel}</Text>
                   </View>
-
-                  <View style={styles.cardTopRight}>
-                    <Text style={styles.durationText}>{course.duration}</Text>
-                    <TouchableOpacity
-                      style={styles.courseHeartBtn}
-                      activeOpacity={0.8}
-                      onPress={() => handleCourseHeartPress(course)}
-                    >
-                      <Ionicons
-                        name={saved ? 'heart' : 'heart-outline'}
-                        size={17}
-                        color={saved ? '#EF4444' : '#0F172A'}
-                      />
-                    </TouchableOpacity>
+                  <View style={styles.streamBadge}>
+                    <Text style={styles.streamBadgeText}>{course.stream}</Text>
                   </View>
                 </View>
 
-                <Text style={styles.courseTitle}>{course.courseName}</Text>
-                <Text style={styles.collegeSub}>{course.collegeName}</Text>
-
-                <View style={styles.infoBox}>
-                  <Text style={styles.infoLabel}>Eligibility:</Text>
-                  <Text style={styles.infoValue}>{course.eligibility}</Text>
-                </View>
-
-                <View style={styles.cardFooter}>
-                  <View>
-                    <Text style={styles.feeLabel}>Annual Fee</Text>
-                    <Text style={styles.feeAmount}>
-                      ₹{Number(course.annualFee || 0).toLocaleString('en-IN')}
-                    </Text>
-                  </View>
-
-                  <TouchableOpacity
-                    style={styles.applyBtn}
-                    onPress={() => handleApplyPress(course)}
-                  >
-                    <Text style={styles.applyBtnText}>Apply Now →</Text>
-                  </TouchableOpacity>
-                </View>
+                <Text style={styles.durationText}>{course.duration}</Text>
               </View>
-            );
-          })
+
+              <Text style={styles.courseTitle}>{course.courseName}</Text>
+              <Text style={styles.collegeSub}>{course.collegeName}</Text>
+
+              <View style={styles.infoBox}>
+                <Text style={styles.infoLabel}>Eligibility:</Text>
+                <Text style={styles.infoValue}>{course.eligibility}</Text>
+              </View>
+
+              <View style={styles.cardFooter}>
+                <View>
+                  <Text style={styles.feeLabel}>Annual Fee</Text>
+                  <Text style={styles.feeAmount}>
+                    ₹{Number(course.annualFee || 0).toLocaleString('en-IN')}
+                  </Text>
+                </View>
+
+                <TouchableOpacity
+                  style={styles.applyBtn}
+                  onPress={() => handleApplyPress(course)}
+                >
+                  <Text style={styles.applyBtnText}>Apply Now →</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          ))
         )}
       </ScrollView>
     </SafeAreaView>
@@ -395,17 +287,6 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
     marginBottom: 6,
-  },
-  cardTopRight: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  courseHeartBtn: {
-    width: 30,
-    height: 30,
-    borderRadius: 15,
-    backgroundColor: '#F8FAFC',
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-    alignItems: 'center',
-    justifyContent: 'center',
   },
   badgesRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   levelBadge: {

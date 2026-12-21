@@ -60,10 +60,21 @@ export default function AcademicMarksScreen({ navigation }) {
   const { user, logout, signOut } = useMobileAuth();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [educationRecords, setEducationRecords] = useState([]);
+  const [academic, setAcademic] = useState(null);
   const [selectedRecordId, setSelectedRecordId] = useState('');
   const [modalVisible, setModalVisible] = useState(false);
   const [editingIndex, setEditingIndex] = useState(null);
   const [saving, setSaving] = useState(false);
+
+  // Legacy academic marks modal state (marksDetails / semesterMarks)
+  const [academicModalVisible, setAcademicModalVisible] = useState(false);
+  const [academicKind, setAcademicKind] = useState('marksDetails'); // 'marksDetails' | 'semesterMarks'
+  const [academicEditingIndex, setAcademicEditingIndex] = useState(null);
+  const [acadSubjectName, setAcadSubjectName] = useState('');
+  const [acadMarksObtained, setAcadMarksObtained] = useState('');
+  const [acadMaximumMarks, setAcadMaximumMarks] = useState('');
+  const [acadSemester, setAcadSemester] = useState('1');
+  const [acadPercentage, setAcadPercentage] = useState('');
 
   // Period result form state (strictly aligned with higher-education result schemas)
   const [resultStructure, setResultStructure] = useState('semester');
@@ -112,12 +123,14 @@ export default function AcademicMarksScreen({ navigation }) {
   const fetchAcademicFromBackend = useCallback(async () => {
     if (USE_MOCK_AUTH || !user) {
       setEducationRecords([]);
+      setAcademic(null);
       return;
     }
     try {
       const studentId = await resolveStudentProfileId();
       if (!studentId) {
         setEducationRecords([]);
+        setAcademic(null);
         return;
       }
       const res = await apiRequest(`/students/${studentId}`);
@@ -125,6 +138,7 @@ export default function AcademicMarksScreen({ navigation }) {
         ? res.student.educationHistory
         : [];
       setEducationRecords(history);
+      setAcademic(res?.student?.academic || null);
 
       const nextHigher = history.filter(
         (r) => r.educationLevel && r.educationLevel !== 'school'
@@ -136,6 +150,7 @@ export default function AcademicMarksScreen({ navigation }) {
       });
     } catch {
       setEducationRecords([]);
+      setAcademic(null);
     }
   }, [user, resolveStudentProfileId]);
 
@@ -377,6 +392,146 @@ export default function AcademicMarksScreen({ navigation }) {
     ]);
   };
 
+  // --- Legacy academic.marksDetails & academic.semesterMarks CRUD ---
+  const openAddAcademicRow = (kind) => {
+    setAcademicKind(kind);
+    setAcademicEditingIndex(null);
+    setAcadSubjectName('');
+    setAcadMarksObtained('');
+    setAcadMaximumMarks('100');
+    setAcadSemester('1');
+    setAcadPercentage('');
+    setAcademicModalVisible(true);
+  };
+
+  const openEditAcademicRow = (kind, item, idx) => {
+    setAcademicKind(kind);
+    setAcademicEditingIndex(idx);
+    setAcadSubjectName(item?.subjectName || '');
+    setAcadMarksObtained(
+      item?.marksObtained != null ? String(item.marksObtained) : ''
+    );
+    setAcadMaximumMarks(
+      item?.maximumMarks != null ? String(item.maximumMarks) : ''
+    );
+    setAcadSemester(item?.semester != null ? String(item.semester) : '1');
+    setAcadPercentage(item?.percentage != null ? String(item.percentage) : '');
+    setAcademicModalVisible(true);
+  };
+
+  const persistAcademicObject = async (nextAcademic) => {
+    setSaving(true);
+    try {
+      if (!USE_MOCK_AUTH && user) {
+        const studentId = await resolveStudentProfileId();
+        if (!studentId) {
+          Alert.alert(
+            'Profile Not Ready',
+            'Student profile ID is not available yet.'
+          );
+          return;
+        }
+        await apiRequest(`/students/${studentId}`, {
+          method: 'PATCH',
+          body: { academic: nextAcademic },
+        });
+        await fetchAcademicFromBackend();
+      } else {
+        setAcademic(nextAcademic);
+      }
+      setAcademicModalVisible(false);
+    } catch (err) {
+      Alert.alert(
+        'Save Failed',
+        err?.message || 'Unable to update academic marks.'
+      );
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleSaveAcademicRow = async () => {
+    const trimmedName = acadSubjectName.trim();
+    const obtained = parseOptionalNumber(acadMarksObtained);
+    const maxMarks = parseOptionalNumber(acadMaximumMarks);
+
+    if (!trimmedName) {
+      Alert.alert('Validation Error', 'Subject name is required.');
+      return;
+    }
+    if (obtained === undefined || maxMarks === undefined || maxMarks <= 0) {
+      Alert.alert(
+        'Validation Error',
+        'Enter valid numeric Marks Obtained and Maximum Marks (> 0).'
+      );
+      return;
+    }
+
+    const baseAcademic = academic && typeof academic === 'object' ? academic : {};
+    const existingList = Array.isArray(baseAcademic[academicKind])
+      ? [...baseAcademic[academicKind]]
+      : [];
+
+    let nextEntry;
+    if (academicKind === 'semesterMarks') {
+      const semNum = parseOptionalNumber(acadSemester) ?? 1;
+      nextEntry = {
+        semester: semNum,
+        subjectName: trimmedName,
+        marksObtained: obtained,
+        maximumMarks: maxMarks,
+      };
+    } else {
+      const explicitPct = parseOptionalNumber(acadPercentage);
+      const computedPct =
+        explicitPct !== undefined
+          ? explicitPct
+          : Math.round((obtained / maxMarks) * 10000) / 100;
+      nextEntry = {
+        subjectName: trimmedName,
+        marksObtained: obtained,
+        maximumMarks: maxMarks,
+        percentage: computedPct,
+      };
+    }
+
+    const nextList =
+      academicEditingIndex !== null && academicEditingIndex >= 0
+        ? existingList.map((row, idx) =>
+            idx === academicEditingIndex ? nextEntry : row
+          )
+        : [...existingList, nextEntry];
+
+    const nextAcademic = {
+      ...baseAcademic,
+      [academicKind]: nextList,
+    };
+
+    await persistAcademicObject(nextAcademic);
+  };
+
+  const handleDeleteAcademicRow = (kind, idx) => {
+    const baseAcademic = academic && typeof academic === 'object' ? academic : {};
+    const existingList = Array.isArray(baseAcademic[kind])
+      ? baseAcademic[kind]
+      : [];
+
+    Alert.alert('Remove Entry', 'Delete this subject marks entry?', [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Delete',
+        style: 'destructive',
+        onPress: async () => {
+          const nextList = existingList.filter((_, i) => i !== idx);
+          await persistAcademicObject({
+            ...baseAcademic,
+            [kind]: nextList,
+          });
+        },
+      },
+    ]);
+  };
+
   const handleLogout = async () => {
     try {
       await (logout || signOut)?.();
@@ -410,6 +565,13 @@ export default function AcademicMarksScreen({ navigation }) {
   const activePeriodField = getPeriodFieldByStructure(activeStructure);
   const displayedResults = Array.isArray(activeRecord?.[activeArrayField])
     ? activeRecord[activeArrayField]
+    : [];
+
+  const marksDetailsList = Array.isArray(academic?.marksDetails)
+    ? academic.marksDetails
+    : [];
+  const semesterMarksList = Array.isArray(academic?.semesterMarks)
+    ? academic.semesterMarks
     : [];
 
   return (
@@ -555,6 +717,22 @@ export default function AcademicMarksScreen({ navigation }) {
                       <Text style={styles.metricVal}>{item.cgpa}</Text>
                     </View>
                   ) : null}
+                  {item.maximumGradePoint != null ? (
+                    <View style={styles.metricPill}>
+                      <Text style={styles.metricLabel}>Max Grade Point</Text>
+                      <Text style={styles.metricVal}>
+                        {item.maximumGradePoint}
+                      </Text>
+                    </View>
+                  ) : null}
+                  {item.hasArrear ? (
+                    <View style={[styles.metricPill, styles.arrearPill]}>
+                      <Text style={styles.metricLabel}>Arrears</Text>
+                      <Text style={styles.arrearVal}>
+                        {item.arrearCount ?? 0}
+                      </Text>
+                    </View>
+                  ) : null}
                   {item.percentage != null ? (
                     <View style={styles.metricPill}>
                       <Text style={styles.metricLabel}>Percentage</Text>
@@ -593,8 +771,132 @@ export default function AcademicMarksScreen({ navigation }) {
             ))
           )}
         </View>
+
+        {academic ? (
+          <View style={styles.card}>
+            <Text style={styles.sectionTitle}>Academic Marks</Text>
+
+            <View style={styles.subjectsTable}>
+              <View style={styles.subSectionHead}>
+                <Text style={styles.miniLabel}>Marks Details</Text>
+                <TouchableOpacity
+                  style={styles.inlineAddBtn}
+                  onPress={() => openAddAcademicRow('marksDetails')}
+                >
+                  <Ionicons name="add" size={14} color="#2563EB" />
+                  <Text style={styles.inlineAddText}>Add</Text>
+                </TouchableOpacity>
+              </View>
+
+              {marksDetailsList.length === 0 ? (
+                <Text style={styles.emptyInlineText}>No marksDetails entries.</Text>
+              ) : (
+                marksDetailsList.map((sub, idx) => (
+                  <View
+                    key={`md_${sub.subjectName}_${idx}`}
+                    style={styles.subjectRow}
+                  >
+                    <Text style={styles.subjectName} numberOfLines={1}>
+                      {sub.subjectName}
+                    </Text>
+                    <Text style={styles.subjectScore}>
+                      {sub.marksObtained} / {sub.maximumMarks}
+                      {sub.percentage != null ? ` (${sub.percentage}%)` : ''}
+                    </Text>
+                    <View style={styles.actionRow}>
+                      <TouchableOpacity
+                        style={styles.iconBtn}
+                        onPress={() =>
+                          openEditAcademicRow('marksDetails', sub, idx)
+                        }
+                      >
+                        <Ionicons
+                          name="create-outline"
+                          size={17}
+                          color="#2563EB"
+                        />
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        style={styles.iconBtn}
+                        onPress={() =>
+                          handleDeleteAcademicRow('marksDetails', idx)
+                        }
+                      >
+                        <Ionicons
+                          name="trash-outline"
+                          size={17}
+                          color="#DC2626"
+                        />
+                      </TouchableOpacity>
+                    </View>
+                  </View>
+                ))
+              )}
+            </View>
+
+            <View style={styles.subjectsTable}>
+              <View style={styles.subSectionHead}>
+                <Text style={styles.miniLabel}>Semester Marks</Text>
+                <TouchableOpacity
+                  style={styles.inlineAddBtn}
+                  onPress={() => openAddAcademicRow('semesterMarks')}
+                >
+                  <Ionicons name="add" size={14} color="#2563EB" />
+                  <Text style={styles.inlineAddText}>Add</Text>
+                </TouchableOpacity>
+              </View>
+
+              {semesterMarksList.length === 0 ? (
+                <Text style={styles.emptyInlineText}>
+                  No semesterMarks entries.
+                </Text>
+              ) : (
+                semesterMarksList.map((sub, idx) => (
+                  <View
+                    key={`sm_${sub.subjectName}_${idx}`}
+                    style={styles.subjectRow}
+                  >
+                    <Text style={styles.subjectName} numberOfLines={1}>
+                      Sem {sub.semester} — {sub.subjectName}
+                    </Text>
+                    <Text style={styles.subjectScore}>
+                      {sub.marksObtained} / {sub.maximumMarks}
+                    </Text>
+                    <View style={styles.actionRow}>
+                      <TouchableOpacity
+                        style={styles.iconBtn}
+                        onPress={() =>
+                          openEditAcademicRow('semesterMarks', sub, idx)
+                        }
+                      >
+                        <Ionicons
+                          name="create-outline"
+                          size={17}
+                          color="#2563EB"
+                        />
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        style={styles.iconBtn}
+                        onPress={() =>
+                          handleDeleteAcademicRow('semesterMarks', idx)
+                        }
+                      >
+                        <Ionicons
+                          name="trash-outline"
+                          size={17}
+                          color="#DC2626"
+                        />
+                      </TouchableOpacity>
+                    </View>
+                  </View>
+                ))
+              )}
+            </View>
+          </View>
+        ) : null}
       </ScrollView>
 
+      {/* Education History period result modal */}
       <Modal
         visible={modalVisible}
         animationType="slide"
@@ -861,6 +1163,115 @@ export default function AcademicMarksScreen({ navigation }) {
         </KeyboardAvoidingView>
       </Modal>
 
+      {/* Legacy academic.marksDetails / academic.semesterMarks modal */}
+      <Modal
+        visible={academicModalVisible}
+        animationType="slide"
+        transparent
+        onRequestClose={() => setAcademicModalVisible(false)}
+      >
+        <KeyboardAvoidingView
+          style={styles.modalOverlay}
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        >
+          <View style={styles.modalCard}>
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>
+                {academicEditingIndex !== null ? 'Edit ' : 'Add '}
+                {academicKind === 'semesterMarks'
+                  ? 'Semester Mark'
+                  : 'Marks Detail'}
+              </Text>
+              <TouchableOpacity onPress={() => setAcademicModalVisible(false)}>
+                <Ionicons name="close" size={22} color="#0F172A" />
+              </TouchableOpacity>
+            </View>
+
+            <ScrollView
+              contentContainerStyle={[styles.modalForm, { paddingBottom: 24 }]}
+              keyboardShouldPersistTaps="handled"
+            >
+              {academicKind === 'semesterMarks' ? (
+                <>
+                  <Text style={styles.inputLabel}>Semester *</Text>
+                  <TextInput
+                    style={styles.input}
+                    value={acadSemester}
+                    onChangeText={setAcadSemester}
+                    keyboardType="number-pad"
+                  />
+                </>
+              ) : null}
+
+              <Text style={styles.inputLabel}>Subject Name *</Text>
+              <TextInput
+                style={styles.input}
+                value={acadSubjectName}
+                onChangeText={setAcadSubjectName}
+              />
+
+              <View style={styles.dualRow}>
+                <View style={styles.halfCol}>
+                  <Text style={styles.inputLabel}>Marks Obtained *</Text>
+                  <TextInput
+                    style={styles.input}
+                    value={acadMarksObtained}
+                    onChangeText={setAcadMarksObtained}
+                    keyboardType="numeric"
+                  />
+                </View>
+                <View style={styles.halfCol}>
+                  <Text style={styles.inputLabel}>Maximum Marks *</Text>
+                  <TextInput
+                    style={styles.input}
+                    value={acadMaximumMarks}
+                    onChangeText={setAcadMaximumMarks}
+                    keyboardType="numeric"
+                  />
+                </View>
+              </View>
+
+              {academicKind === 'marksDetails' ? (
+                <>
+                  <Text style={styles.inputLabel}>Percentage (auto if blank)</Text>
+                  <TextInput
+                    style={styles.input}
+                    value={acadPercentage}
+                    onChangeText={setAcadPercentage}
+                    keyboardType="numeric"
+                  />
+                </>
+              ) : null}
+            </ScrollView>
+
+            <View
+              style={[
+                styles.modalFooter,
+                { paddingBottom: Math.max(insets.bottom, 14) + 10 },
+              ]}
+            >
+              <TouchableOpacity
+                style={[
+                  styles.saveBtn,
+                  { marginTop: 0 },
+                  saving && styles.saveBtnDisabled,
+                ]}
+                onPress={handleSaveAcademicRow}
+                disabled={saving}
+              >
+                <Text style={styles.saveBtnText}>
+                  {saving
+                    ? 'Saving...'
+                    : academicEditingIndex !== null
+                    ? 'Update Entry'
+                    : 'Save Entry'}
+                </Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </KeyboardAvoidingView>
+      </Modal>
+
       <DashboardSidebarDrawer
         visible={drawerOpen}
         onClose={() => setDrawerOpen(false)}
@@ -980,7 +1391,7 @@ const styles = StyleSheet.create({
     paddingVertical: 2,
     borderRadius: 999,
   },
-  actionRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  actionRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   iconBtn: { padding: 2 },
   metricsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   metricPill: {
@@ -991,18 +1402,48 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#DBEAFE',
   },
+  arrearPill: {
+    backgroundColor: '#FEF2F2',
+    borderColor: '#FECACA',
+  },
   metricLabel: { fontFamily: 'Prompt_500Medium', fontSize: 11, color: '#64748B' },
   metricVal: { fontFamily: 'Prompt_700Bold', fontSize: 13.5, color: '#1D4ED8' },
+  arrearVal: { fontFamily: 'Prompt_700Bold', fontSize: 13.5, color: '#DC2626' },
   subjectsTable: {
     borderTopWidth: 1,
     borderTopColor: '#E2E8F0',
     paddingTop: 8,
     gap: 6,
   },
+  subSectionHead: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  inlineAddBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 7,
+    backgroundColor: '#EFF6FF',
+  },
+  inlineAddText: {
+    fontFamily: 'Prompt_600SemiBold',
+    fontSize: 11.5,
+    color: '#2563EB',
+  },
+  emptyInlineText: {
+    fontFamily: 'Prompt_400Regular',
+    fontSize: 12,
+    color: '#64748B',
+  },
   subjectRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    gap: 8,
   },
   subjectName: {
     flex: 1,

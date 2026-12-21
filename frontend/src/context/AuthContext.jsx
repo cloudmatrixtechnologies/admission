@@ -51,11 +51,7 @@ function getNextThreeAmIst(now = new Date()) {
   return istTime.getTime() - istOffsetMs;
 }
 
-
-
-
 const STUDENT_STORAGE_KEYS = [
-
   "admizan_student_profile",
   "admizan_student_session",
   "admizan_student_applications",
@@ -82,7 +78,7 @@ function getStoredDummyUser() {
 
 function clearAllSessionData() {
   try {
-    SESSION_STORAGE_KEYS.forEach((key) => localStorage.removeItem(key));
+    STUDENT_STORAGE_KEYS.forEach((key) => localStorage.removeItem(key));
     sessionStorage.removeItem("pendingWishlistCollege");
     window.dispatchEvent(new Event("admizan-session-updated"));
     window.dispatchEvent(new Event("admizan-applications-updated"));
@@ -153,7 +149,7 @@ export function AuthProvider({ children }) {
     });
   }, [clearSessionState]);
 
-  // Hydrate authenticated user from HttpOnly cookie session (or dummy session) on startup
+  // Hydrate authenticated user from HttpOnly cookie session (or temporary dummy session) on startup
   useEffect(() => {
     let active = true;
 
@@ -210,9 +206,7 @@ export function AuthProvider({ children }) {
       try {
         await sendSessionActivity();
       } catch (err) {
-
         // Only expire session on explicit 401; ignore temporary network/backend disconnects
-
         if (err?.status === 401) {
           clearSessionState("Your session has expired. Please log in again.");
         }
@@ -331,7 +325,6 @@ export function AuthProvider({ children }) {
       );
 
       window.location.replace("/login");
-
     }, remainingTime);
 
     return () => clearTimeout(timer);

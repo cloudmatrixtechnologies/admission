@@ -11,8 +11,8 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as DocumentPicker from 'expo-document-picker';
 import { Ionicons } from '@expo/vector-icons';
@@ -590,6 +590,10 @@ export default function DashboardSidebarDrawer({
                     style={[styles.navRow, isActive && styles.navRowActive]}
                     onPress={() => {
                       onClose?.();
+                      if (item.key === 'HelpSupport') {
+                        navigation.navigate('MainTabs', { screen: 'Contact' });
+                        return;
+                      }
                       onSelectRoute?.(item.key);
                     }}
                   >

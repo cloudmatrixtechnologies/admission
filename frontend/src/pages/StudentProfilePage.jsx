@@ -20,6 +20,74 @@ const APPS_STORAGE_KEY = 'admizan_student_applications';
 const DEFAULT_COLLEGE_THUMB =
   'https://images.unsplash.com/photo-1562774053-701939374585?auto=format&fit=crop&w=400&q=80';
 
+const ALLOWED_PATCH_COMMUNITIES = new Set(['OC', 'BC', 'MBC', 'SC', 'ST']);
+const ALLOWED_PATCH_BLOOD_GROUPS = new Set([
+  'A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-',
+]);
+const ALLOWED_PHOTO_MIME_TYPES = new Set([
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+]);
+const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
+
+const getApiBaseUrl = () =>
+  (
+    import.meta.env.VITE_API_BASE_URL ||
+    import.meta.env.VITE_API_URL ||
+    'http://localhost:8000/api'
+  ).replace(/\/+$/, '');
+
+async function fetchStudentPhotoDataUrl(studentId) {
+  if (!studentId) return null;
+
+  let token = '';
+  try {
+    token =
+      localStorage.getItem('auth_token') ||
+      localStorage.getItem('token') ||
+      localStorage.getItem('accessToken') ||
+      sessionStorage.getItem('auth_token') ||
+      sessionStorage.getItem('token') ||
+      '';
+  } catch {
+    token = '';
+  }
+
+  const url = `${getApiBaseUrl()}/students/${studentId}/photo?t=${Date.now()}`;
+
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    try {
+      const res = await fetch(url, {
+        method: 'GET',
+        credentials: 'include',
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+
+      if (res.status === 404) return null; // genuinely no photo uploaded
+      if (res.ok) {
+        const blob = await res.blob();
+        if (!blob || !blob.type.startsWith('image/')) return null;
+
+        return await new Promise((resolve) => {
+          const reader = new FileReader();
+          reader.onloadend = () =>
+            resolve(typeof reader.result === 'string' ? reader.result : null);
+          reader.onerror = () => resolve(null);
+          reader.readAsDataURL(blob);
+        });
+      }
+    } catch (err) {
+      if (attempt === 1) {
+        console.warn('Could not load student photo:', err);
+      }
+    }
+    await new Promise((r) => setTimeout(r, 350));
+  }
+
+  return null;
+}
+
 const cleanOrNull = (val) => {
   if (val === undefined || val === null) return null;
   const trimmed = String(val).trim();
@@ -93,8 +161,6 @@ const DEFAULT_PROFILE_DATA = {
     { id: 'doc_aadhaar', label: 'Aadhaar Card', status: 'Not Uploaded', fileName: '', linkedEducationId: '' },
     { id: 'doc_community', label: 'Community Certificate', status: 'Not Uploaded', fileName: '', linkedEducationId: '' },
   ],
-  isSubmitted: false,
-  submittedAt: null,
 };
 
 export function getSavedApplications() {
@@ -227,6 +293,47 @@ function formatPeriodResultsSummary(results = [], prefix, numKey, nameKey = '') 
       return `${label}${gpaParts.length ? ` (${gpaParts.join(', ')})` : ''}`;
     })
     .join(' • ');
+}
+
+const normalizeDocKey = (val = '') =>
+  String(val)
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, '');
+
+const DOC_TYPE_ALIASES = {
+  doc_10th: ['doc10th', '10th', '10thmarksheet', 'tenthmarksheet', 'sslc', 'ssc', 'class10'],
+  doc_12th: ['doc12th', '12th', '12thmarksheet', 'twelfthmarksheet', 'hsc', 'plus2', 'class12'],
+  doc_aadhaar: ['docaadhaar', 'aadhaar', 'aadhar', 'aadhaarcard', 'aadharcard'],
+  doc_community: ['doccommunity', 'community', 'communitycertificate', 'castecertificate'],
+};
+
+function matchesDocSlot(bd, doc) {
+  const bdId = bd?.id || bd?._id;
+  if (doc.backendDocumentId && bdId && String(bdId) === String(doc.backendDocumentId)) {
+    return true;
+  }
+
+  const candidates = [
+    bd.documentType,
+    bd.type,
+    bd.category,
+    bd.label,
+    bd.title,
+    bd.name,
+    bd.id,
+    bd._id,
+  ]
+    .filter(Boolean)
+    .map(normalizeDocKey);
+
+  const slotAliases = DOC_TYPE_ALIASES[doc.id] || [
+    normalizeDocKey(doc.id),
+    normalizeDocKey(doc.label),
+  ];
+
+  return candidates.some((c) =>
+    slotAliases.some((alias) => c === alias || c.includes(alias))
+  );
 }
 
 function mapStudentFromBackend(s, fallbackId = '', authUser = null, prevProfile = DEFAULT_PROFILE_DATA) {
@@ -428,10 +535,6 @@ function mapStudentFromBackend(s, fallbackId = '', authUser = null, prevProfile 
   const dobFormatted = s.dateOfBirth ? String(s.dateOfBirth).slice(0, 10) : null;
   const resolvedBackendId = s.id || s._id || fallbackId || prevProfile.backendId;
 
-  const existingDocs = Array.isArray(prevProfile?.documents)
-    ? prevProfile.documents
-    : DEFAULT_PROFILE_DATA.documents;
-
   const DOC_OBJECT_KEY_MAP = {
     doc_10th: { urlKey: 'tenthMarksheetUrl', statusKey: 'tenthMarksheetStatus' },
     doc_12th: { urlKey: 'twelfthMarksheetUrl', statusKey: 'twelfthMarksheetStatus' },
@@ -439,34 +542,29 @@ function mapStudentFromBackend(s, fallbackId = '', authUser = null, prevProfile 
     doc_community: { urlKey: 'communityCertificateUrl', statusKey: 'communityCertificateStatus' },
   };
 
-  const mergedDocs = existingDocs.map((doc) => {
+  const baseDocs = DEFAULT_PROFILE_DATA.documents.map((doc) => ({ ...doc }));
+  const matchedBackendKeys = new Set();
+
+  const mergedDocs = baseDocs.map((doc) => {
     if (Array.isArray(s.documents)) {
-      const match = s.documents.find(
-        (bd) =>
-          bd.documentType === doc.id ||
-          bd.id === doc.id ||
-          String(bd.label || '').toLowerCase() === doc.label.toLowerCase()
-      );
-     if (match) {
-  return {
-    ...doc,
-    status: 'Uploaded',
-
-    backendDocumentId: match.id || match._id || '',
-
-    fileName:
-      match.originalFileName ||
-      match.fileName ||
-      match.originalName ||
-      doc.fileName ||
-      'Uploaded File',
-
-    linkedEducationId:
-      match.educationRecordId ||
-      doc.linkedEducationId ||
-      '',
-  };
-}
+      const matches = s.documents.filter((bd) => matchesDocSlot(bd, doc));
+      if (matches.length > 0) {
+        matches.forEach((m, i) => {
+          matchedBackendKeys.add(String(m.id || m._id || `${doc.id}_${i}`));
+        });
+        const latest = matches[matches.length - 1];
+        return {
+          ...doc,
+          status: 'Uploaded',
+          backendDocumentId: latest.id || latest._id || '',
+          fileName:
+            latest.originalFileName ||
+            latest.fileName ||
+            latest.originalName ||
+            'Uploaded File',
+          linkedEducationId: latest.educationRecordId || '',
+        };
+      }
     } else if (s.documents && typeof s.documents === 'object') {
       const mapping = DOC_OBJECT_KEY_MAP[doc.id];
       if (mapping) {
@@ -476,13 +574,35 @@ function mapStudentFromBackend(s, fallbackId = '', authUser = null, prevProfile 
           return {
             ...doc,
             status: 'Uploaded',
-            fileName: doc.fileName || (docUrl ? docUrl.split('/').pop() : 'Uploaded File'),
+            fileName: docUrl ? docUrl.split('/').pop() : 'Uploaded File',
           };
         }
       }
     }
     return doc;
   });
+
+  if (Array.isArray(s.documents)) {
+    const seenExtraTypes = new Set();
+    s.documents.forEach((bd, idx) => {
+      const key = String(bd.id || bd._id || '');
+      if (key && matchedBackendKeys.has(key)) return;
+      if (baseDocs.some((slot) => matchesDocSlot(bd, slot))) return;
+
+      const extraTypeKey = normalizeDocKey(bd.documentType || bd.label || bd.title || key || idx);
+      if (seenExtraTypes.has(extraTypeKey)) return;
+      seenExtraTypes.add(extraTypeKey);
+
+      mergedDocs.push({
+        id: bd.documentType || key || `doc_be_${idx}`,
+        label: bd.label || bd.title || bd.documentType || bd.originalFileName || `Document ${idx + 1}`,
+        status: 'Uploaded',
+        backendDocumentId: key,
+        fileName: bd.originalFileName || bd.fileName || bd.originalName || 'Uploaded File',
+        linkedEducationId: bd.educationRecordId || '',
+      });
+    });
+  }
 
   const prevAddr = prevProfile.personal?.currentAddress || {};
   const backendAddr = s.currentAddress || {};
@@ -559,7 +679,7 @@ export default function StudentProfilePage({ wishlistCount = 0 }) {
   const navigate = useNavigate();
   const auth = useAuth();
   const authUser = auth?.user;
-  const authLoading = Boolean(auth?.loading);
+  const authLoading = Boolean(auth?.loading ?? auth?.loadingAuth);
   const isAuthenticated = Boolean(auth?.isAuthenticated) || Boolean(authUser);
   const contextLogout = auth?.handleLogout;
   const recordMeaningfulActivity = auth?.recordMeaningfulActivity;
@@ -667,141 +787,47 @@ export default function StudentProfilePage({ wishlistCount = 0 }) {
   }, []);
 
   const persistLocalProfile = useCallback(
-    (nextProfile, toastText = '') => {
-      setProfile(nextProfile);
-      try {
-        localStorage.setItem(STORAGE_PROFILE_KEY, JSON.stringify(nextProfile));
-        const raw = localStorage.getItem('admizan_student_session');
-        if (raw) {
-          const parsed = JSON.parse(raw);
-          const updatedSession = {
-            ...parsed,
-            fullName: nextProfile.personal.fullName || parsed.fullName,
-            mobileNumber: nextProfile.personal.mobileNumber || parsed.mobileNumber,
-            email: nextProfile.personal.email || parsed.email,
-            avatarUrl: nextProfile.personal.avatarUrl ?? parsed.avatarUrl,
-          };
-          localStorage.setItem('admizan_student_session', JSON.stringify(updatedSession));
-          setSessionInfo(updatedSession);
-          window.dispatchEvent(new Event('admizan-session-updated'));
-        }
-      } catch {
-        // Ignore storage errors
-      }
-      if (toastText) showToast(toastText);
-    },
-    [showToast]
-  );
-  useEffect(() => {
-  if (authLoading) return;
-
-  if (!isAuthenticated) {
+  (nextProfile, toastText = '') => {
+    setProfile(nextProfile);
     try {
-      localStorage.removeItem(STORAGE_PROFILE_KEY);
-      localStorage.removeItem('admizan_student_session');
+      const safeAvatarForStorage =
+        nextProfile.personal?.avatarUrl &&
+        !String(nextProfile.personal.avatarUrl).startsWith('blob:')
+          ? nextProfile.personal.avatarUrl
+          : null;
+
+      localStorage.setItem(
+        STORAGE_PROFILE_KEY,
+        JSON.stringify({
+          ...nextProfile,
+          personal: {
+            ...nextProfile.personal,
+            avatarUrl: safeAvatarForStorage,
+          },
+        })
+      );
+
+      const raw = localStorage.getItem('admizan_student_session');
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        const updatedSession = {
+          ...parsed,
+          fullName: nextProfile.personal.fullName || parsed.fullName,
+          mobileNumber: nextProfile.personal.mobileNumber || parsed.mobileNumber,
+          email: nextProfile.personal.email || parsed.email,
+          ...(safeAvatarForStorage ? { avatarUrl: safeAvatarForStorage } : {}),
+        };
+        localStorage.setItem('admizan_student_session', JSON.stringify(updatedSession));
+        setSessionInfo(updatedSession);
+        window.dispatchEvent(new Event('admizan-session-updated'));
+      }
     } catch {
-      // Ignore storage error
+      // Ignore storage errors
     }
-
-    setSessionInfo(null);
-    setProfile(DEFAULT_PROFILE_DATA);
-    setDraftPersonal(DEFAULT_PROFILE_DATA.personal);
-    return;
-  }
-
-  let cancelled = false;
-
-  async function loadStudentFromBackend() {
-    try {
-      const listRes = await request('/students');
-
-      const studentsList =
-        listRes?.data?.students ||
-        listRes?.students ||
-        listRes?.data ||
-        (Array.isArray(listRes) ? listRes : []);
-
-      const firstStudent = Array.isArray(studentsList)
-        ? studentsList[0]
-        : null;
-
-      if (!firstStudent || cancelled) return;
-
-      const targetId = firstStudent.id || firstStudent._id;
-      let fullStudent = firstStudent;
-
-      if (targetId) {
-        try {
-          const detailRes = await request(`/students/${targetId}`);
-
-          fullStudent =
-            detailRes?.data?.student ||
-            detailRes?.student ||
-            detailRes?.data ||
-            firstStudent;
-        } catch (err) {
-          console.error('Failed to fetch student details:', err);
-        }
-
-        // Fetch documents from backend
-        try {
-          const documentsRes = await request(
-            `/students/${targetId}/documents`
-          );
-
-          const backendDocuments =
-            documentsRes?.documents ||
-            documentsRes?.data?.documents ||
-            [];
-
-          fullStudent = {
-            ...fullStudent,
-            documents: Array.isArray(backendDocuments)
-              ? backendDocuments
-              : [],
-          };
-        } catch (err) {
-          console.error('Failed to fetch student documents:', err);
-
-          fullStudent = {
-            ...fullStudent,
-            documents: [],
-          };
-        }
-      }
-
-      if (!cancelled) {
-        setProfile((prev) => {
-          const merged = mapStudentFromBackend(
-            fullStudent,
-            targetId,
-            authUser,
-            prev
-          );
-
-          try {
-            localStorage.setItem(
-              STORAGE_PROFILE_KEY,
-              JSON.stringify(merged)
-            );
-          } catch {
-            // Ignore storage error
-          }
-
-          return merged;
-        });
-      }
-    } catch (err) {
-      console.error('Failed to fetch /api/students:', err);
-    }
-  }
-
-  loadStudentFromBackend();
-
-  return () => {
-    cancelled = true;
-  };
-}, [authLoading, isAuthenticated, authUser]);
+    if (toastText) showToast(toastText);
+  },
+  [showToast]
+);
 
   const resetAllStudentViewState = useCallback(() => {
     setSessionInfo(null);
@@ -816,11 +842,142 @@ export default function StudentProfilePage({ wishlistCount = 0 }) {
     setIsAvatarViewerOpen(false);
   }, []);
 
+  const handleAvatarImageError = useCallback(() => {
+    setProfile((prev) => {
+      if (!prev.personal?.avatarUrl) return prev;
+      return {
+        ...prev,
+        personal: {
+          ...prev.personal,
+          avatarUrl: null,
+        },
+      };
+    });
+  }, []);
+
+  useEffect(() => {
+    if (authLoading) return;
+
+    if (!isAuthenticated) {
+      try {
+        localStorage.removeItem(STORAGE_PROFILE_KEY);
+        localStorage.removeItem('admizan_student_session');
+        window.dispatchEvent(new Event('admizan-session-updated'));
+      } catch {
+        // Ignore storage error
+      }
+
+      resetAllStudentViewState();
+      return;
+    }
+
+    let cancelled = false;
+
+    async function loadStudentFromBackend() {
+      try {
+        const listRes = await request('/students');
+
+        const studentsList =
+          listRes?.data?.students ||
+          listRes?.students ||
+          listRes?.data ||
+          (Array.isArray(listRes) ? listRes : []);
+
+        const firstStudent = Array.isArray(studentsList)
+          ? studentsList[0]
+          : null;
+
+        if (!firstStudent || cancelled) return;
+
+        const targetId = firstStudent.id || firstStudent._id;
+        let fullStudent = firstStudent;
+
+        if (targetId) {
+          try {
+            const detailRes = await request(`/students/${targetId}`);
+
+            fullStudent =
+              detailRes?.data?.student ||
+              detailRes?.student ||
+              detailRes?.data ||
+              firstStudent;
+          } catch (err) {
+            console.error('Failed to fetch student details:', err);
+          }
+
+          try {
+            const documentsRes = await request(
+              `/students/${targetId}/documents`
+            );
+
+            const backendDocuments =
+              documentsRes?.documents ||
+              documentsRes?.data?.documents ||
+              (Array.isArray(documentsRes?.data) ? documentsRes.data : null) ||
+              (Array.isArray(documentsRes) ? documentsRes : []);
+
+            fullStudent = {
+              ...fullStudent,
+              documents: Array.isArray(backendDocuments)
+                ? backendDocuments
+                : [],
+            };
+          } catch (err) {
+            console.error('Failed to fetch student documents:', err);
+
+            fullStudent = {
+              ...fullStudent,
+              documents: [],
+            };
+          }
+
+          const photoDataUrl = await fetchStudentPhotoDataUrl(targetId);
+          if (photoDataUrl) {
+            fullStudent = {
+              ...fullStudent,
+              avatarUrl: photoDataUrl,
+            };
+          }
+        }
+
+        if (!cancelled) {
+          setProfile((prev) => {
+            const merged = mapStudentFromBackend(
+              fullStudent,
+              targetId,
+              authUser,
+              prev
+            );
+
+            try {
+              localStorage.setItem(
+                STORAGE_PROFILE_KEY,
+                JSON.stringify(merged)
+              );
+            } catch {
+              // Ignore storage error
+            }
+
+            return merged;
+          });
+        }
+      } catch (err) {
+        console.error('Failed to fetch /api/students:', err);
+      }
+    }
+
+    loadStudentFromBackend();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [authLoading, isAuthenticated, authUser, resetAllStudentViewState]);
+
   useEffect(() => {
     const syncSession = () => {
       try {
         const raw = localStorage.getItem('admizan_student_session');
-        if (!raw) {
+        if (!raw || !isAuthenticated) {
           resetAllStudentViewState();
           return;
         }
@@ -845,7 +1002,7 @@ export default function StudentProfilePage({ wishlistCount = 0 }) {
       window.removeEventListener('storage', syncSession);
       window.removeEventListener('admizan-session-updated', syncSession);
     };
-  }, [resetAllStudentViewState]);
+  }, [isAuthenticated, resetAllStudentViewState]);
 
   useEffect(() => {
     const syncApps = () => {
@@ -1095,16 +1252,21 @@ export default function StudentProfilePage({ wishlistCount = 0 }) {
     if (profile.backendId) {
       try {
         const normalizedRel = normalizeRelationshipValue(draftPersonal.parentRelationship);
+        const normalizedGender = String(draftPersonal.gender || '').trim().toLowerCase();
         const body = {
           fullName: draftPersonal.fullName?.trim(),
           email: draftPersonal.email?.trim(),
           dateOfBirth: draftPersonal.dateOfBirth || undefined,
-          gender: String(draftPersonal.gender || 'male').toLowerCase(),
-          community: draftPersonal.community || undefined,
+          ...(normalizedGender ? { gender: normalizedGender } : {}),
+          ...(ALLOWED_PATCH_COMMUNITIES.has(draftPersonal.community)
+            ? { community: draftPersonal.community }
+            : {}),
           religion: draftPersonal.religion?.trim() || undefined,
           caste: draftPersonal.caste?.trim() || undefined,
           motherTongue: draftPersonal.motherTongue?.trim() || undefined,
-          bloodGroup: draftPersonal.bloodGroup || undefined,
+          ...(ALLOWED_PATCH_BLOOD_GROUPS.has(draftPersonal.bloodGroup)
+            ? { bloodGroup: draftPersonal.bloodGroup }
+            : {}),
           ...(normalizedRel ? { parentRelationship: normalizedRel } : {}),
         };
 
@@ -1262,89 +1424,57 @@ export default function StudentProfilePage({ wishlistCount = 0 }) {
   };
 
   // 4. Documents Handlers
-const handleDocumentFileChange = async (docId, e) => {
-  const file = e.target.files?.[0];
+  const handleDocumentFileChange = async (docId, e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
 
-  if (!file) return;
-
-  // Backend student ID check
-  if (!profile.backendId) {
-    showToast('Student ID not found. Please login again.');
-    e.target.value = '';
-    return;
-  }
-
-  try {
-    const formData = new FormData();
-
-    formData.append('document', file);
-    formData.append('documentType', docId);
-
-    const targetDoc = profile.documents.find(
-      (doc) => doc.id === docId
-    );
-
-    if (
-      targetDoc?.linkedEducationId &&
-      /^[a-f\d]{24}$/i.test(String(targetDoc.linkedEducationId))
-    ) {
-      formData.append(
-        'educationRecordId',
-        String(targetDoc.linkedEducationId)
-      );
+    if (!profile.backendId) {
+      showToast('Student ID not found. Please login again.');
+      e.target.value = '';
+      return;
     }
 
-    // Upload document to backend
-    const uploadRes = await request(
-      `/students/${profile.backendId}/documents`,
-      {
+    try {
+      const formData = new FormData();
+      formData.append('document', file);
+      formData.append('documentType', docId);
+
+      const targetDoc = profile.documents.find((doc) => doc.id === docId);
+      if (
+        targetDoc?.linkedEducationId &&
+        /^[a-f\d]{24}$/i.test(String(targetDoc.linkedEducationId))
+      ) {
+        formData.append('educationRecordId', String(targetDoc.linkedEducationId));
+      }
+
+      const uploadRes = await request(`/students/${profile.backendId}/documents`, {
         method: 'POST',
         body: formData,
-      }
-    );
+      });
 
-    const uploadedDocument =
-      uploadRes?.document ||
-      uploadRes?.data?.document ||
-      null;
+      const uploadedDocument = uploadRes?.document || uploadRes?.data?.document || null;
 
-    // Update document details
-    const nextDocs = profile.documents.map((doc) => {
-      if (doc.id !== docId) return doc;
-return {
-  ...doc,
-  status: 'Uploaded',
-  fileName:
-    uploadedDocument?.originalFileName ||
-    file.name,
-  backendDocumentId:
-    uploadedDocument?.id ||
-    uploadedDocument?._id ||
-    '',
-};
-      
-    });
+      const nextDocs = profile.documents.map((doc) => {
+        if (doc.id !== docId) return doc;
+        return {
+          ...doc,
+          status: 'Uploaded',
+          fileName: uploadedDocument?.originalFileName || file.name,
+          backendDocumentId: uploadedDocument?.id || uploadedDocument?._id || '',
+        };
+      });
 
-    // Save updated profile
-    persistLocalProfile(
-      {
-        ...profile,
-        documents: nextDocs,
-        isSubmitted: false,
-      },
-      uploadRes?.message || 'Document uploaded successfully.'
-    );
-
-  } catch (err) {
-    console.error('Document upload error:', err);
-
-    showToast(
-      err?.message || 'Document upload failed.'
-    );
-  } finally {
-    e.target.value = '';
-  }
-};
+      persistLocalProfile(
+        { ...profile, documents: nextDocs, isSubmitted: false },
+        uploadRes?.message || 'Document uploaded successfully.'
+      );
+    } catch (err) {
+      console.error('Document upload error:', err);
+      showToast(err?.message || 'Document upload failed.');
+    } finally {
+      e.target.value = '';
+    }
+  };
 
   const handleDocumentLinkChange = (docId, linkedEducationId) => {
     const nextDocs = profile.documents.map((doc) =>
@@ -1370,78 +1500,102 @@ return {
     setNewDocLabel('');
   };
 
- const handleRemoveDocument = async (docId) => {
-  if (!profile.backendId) {
-    showToast('Student ID not found. Please login again.');
-    return;
-  }
-
-  const targetDoc = profile.documents.find(
-    (doc) => doc.id === docId
-  );
-
-  if (!targetDoc) {
-    showToast('Document not found.');
-    return;
-  }
-
-  if (!targetDoc.backendDocumentId) {
-    showToast('Backend document ID not found.');
-    return;
-  }
-
-  try {
-    // Delete document from backend, MongoDB and AWS S3
-    const deleteRes = await request(
-      `/students/${profile.backendId}/documents/${targetDoc.backendDocumentId}`,
-      {
-        method: 'DELETE',
-      }
-    );
-
-    if (deleteRes?.success !== true) {
-      throw new Error(
-        deleteRes?.message || 'Document deletion failed.'
-      );
+  const handleRemoveDocument = async (docId) => {
+    if (!profile.backendId) {
+      showToast('Student ID not found. Please login again.');
+      return;
     }
 
-    // Update frontend after successful backend deletion
-    const nextDocs = profile.documents.map((doc) =>
-      doc.id === docId
-        ? {
-            ...doc,
-            status: 'Not Uploaded',
-            fileName: '',
-            backendDocumentId: '',
-          }
-        : doc
-    );
+    const targetDoc = profile.documents.find((doc) => doc.id === docId);
+    if (!targetDoc) {
+      showToast('Document not found.');
+      return;
+    }
 
-    persistLocalProfile(
-      {
-        ...profile,
-        documents: nextDocs,
-        isSubmitted: false,
-      },
-      'Document removed successfully.'
-    );
+    if (!targetDoc.backendDocumentId) {
+      showToast('Backend document ID not found.');
+      return;
+    }
 
-  } catch (err) {
-    console.error('Document remove error:', err);
+    try {
+      const deleteRes = await request(
+        `/students/${profile.backendId}/documents/${targetDoc.backendDocumentId}`,
+        { method: 'DELETE' }
+      );
 
-    showToast(
-      err?.message || 'Document removal failed.'
-    );
-  }
-};
-  const handleAvatarChange = (e) => {
+      if (deleteRes?.success !== true) {
+        throw new Error(deleteRes?.message || 'Document deletion failed.');
+      }
+
+      const nextDocs = profile.documents.map((doc) =>
+        doc.id === docId
+          ? { ...doc, status: 'Not Uploaded', fileName: '', backendDocumentId: '' }
+          : doc
+      );
+
+      persistLocalProfile(
+        { ...profile, documents: nextDocs, isSubmitted: false },
+        'Document removed successfully.'
+      );
+    } catch (err) {
+      console.error('Document remove error:', err);
+      showToast(err?.message || 'Document removal failed.');
+    }
+  };
+
+
+  const handleAvatarChange = async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    if (!file.type.startsWith('image/')) {
-      showToast('Please select a valid image file (JPG, PNG, or WEBP).');
+
+    if (!ALLOWED_PHOTO_MIME_TYPES.has(file.type)) {
+      showToast('Please select a valid JPEG, PNG, or WebP image.');
       e.target.value = '';
       return;
     }
+
+    if (file.size > MAX_PHOTO_BYTES) {
+      showToast('Photo must not exceed 5 MB.');
+      e.target.value = '';
+      return;
+    }
+
+    if (profile.backendId) {
+      try {
+        const formData = new FormData();
+        formData.append('photo', file);
+
+        await request(`/students/${profile.backendId}/photo`, {
+          method: 'PUT',
+          body: formData,
+        });
+
+        const previewUrl = await new Promise((resolve) => {
+          const reader = new FileReader();
+          reader.onload = () =>
+            resolve(typeof reader.result === 'string' ? reader.result : null);
+          reader.onerror = () => resolve(URL.createObjectURL(file));
+          reader.readAsDataURL(file);
+        });
+
+        persistLocalProfile(
+          {
+            ...profile,
+            personal: {
+              ...profile.personal,
+              avatarUrl: previewUrl,
+            },
+          },
+          'Profile photo uploaded.'
+        );
+      } catch (err) {
+        showToast(err?.message || 'Failed to upload profile photo.');
+      } finally {
+        e.target.value = '';
+      }
+      return;
+    }
+
     const reader = new FileReader();
     reader.onload = () => {
       if (typeof reader.result === 'string') {
@@ -1487,7 +1641,6 @@ return {
       {toastMessage && <div className="sp-toast-banner">{toastMessage}</div>}
 
       <div className="sp-main-container">
-        {/* LEFT SIDEBAR */}
         <aside className="sp-left-sidebar">
           <div className="sp-identity-card">
             <div className="sp-avatar-wrap">
@@ -1509,6 +1662,7 @@ return {
                     src={profile.personal.avatarUrl}
                     alt={displayName}
                     className="sp-avatar-img"
+                    onError={handleAvatarImageError}
                   />
                 </button>
               ) : (
@@ -1524,7 +1678,7 @@ return {
               )}
               <label className="sp-avatar-camera-btn" title="Upload Profile Photo">
                 📷
-                <input type="file" accept="image/*" hidden onChange={handleAvatarChange} />
+                <input type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={handleAvatarChange} />
               </label>
             </div>
 
@@ -1577,7 +1731,6 @@ return {
           </button>
         </aside>
 
-        {/* RIGHT MAIN CONTENT */}
         <main className="sp-right-content">
           {activeSidebarTab === 'applications' ? (
             <section className="sp-detail-card sp-applications-panel">
@@ -1814,96 +1967,39 @@ return {
                 onOpenEdit={handleOpenEdit}
               />
 
-              {/* REVIEW & SUBMIT */}
-              <section className="sp-detail-card">
-                <div
-                  className="sp-detail-card-head"
-                  onClick={handleReviewAndSubmit}
-                  role="button"
-                  tabIndex={0}
-                  onKeyDown={(e) => e.key === 'Enter' && handleReviewAndSubmit()}
-                >
-                  <div className="sp-card-title-group">
-                    <div>
-                      <h3 className="sp-card-title">Review & Submit</h3>
-                      <p className="sp-card-sub">
-                        {profile.isSubmitted
-                          ? `Verified and submitted on ${profile.submittedAt}.`
-                          : 'Verify all 4 sections before applying.'}
-                      </p>
-                    </div>
-                  </div>
-                  <div className="sp-card-status-right">
-                    <span className={`sp-status-pill ${profile.isSubmitted ? 'pill-green' : 'pill-gray'}`}>
-                      {profile.isSubmitted ? '✓ Submitted' : '! Not Started'}
-                    </span>
-                    <span className="sp-chevron">›</span>
-                  </div>
-                </div>
-              </section>
+              
             </>
           )}
         </main>
       </div>
 
-      {/* VIEW / EDIT APPLICATION MODAL */}
       {viewingApp && (
-        <div
-          className="sp-modal-overlay"
-          onClick={() => setViewingApp(null)}
-          role="dialog"
-          aria-modal="true"
-        >
+        <div className="sp-modal-overlay" onClick={() => setViewingApp(null)} role="dialog" aria-modal="true">
           <div className="sp-modal-box" onClick={(e) => e.stopPropagation()}>
             <div className="sp-modal-header">
               <h3 className="sp-preview-title">Application Details</h3>
-              <button
-                type="button"
-                className="sp-modal-close"
-                onClick={() => setViewingApp(null)}
-              >
-                ✕
-              </button>
+              <button type="button" className="sp-modal-close" onClick={() => setViewingApp(null)}>✕</button>
             </div>
-
             <form onSubmit={handleSaveApplicationDetails} className="sp-modal-form">
               <div className="sp-app-modal-meta">
                 <div>
-                  <strong>Location:</strong>{' '}
-                  {[viewingApp.city, viewingApp.state].filter(Boolean).join(', ') || ''} |{' '}
+                  <strong>Location:</strong> {[viewingApp.city, viewingApp.state].filter(Boolean).join(', ') || ''} |{' '}
                   <strong>Annual Fee:</strong> {viewingApp.annualFee || ''}
                 </div>
-                <div>
-                  <strong>Applicant:</strong> {displayName}
-                </div>
+                <div><strong>Applicant:</strong> {displayName}</div>
               </div>
-
               <div className="sp-form-grid-2">
                 <div>
                   <label className="sp-input-label">College Name</label>
-                  <input
-                    type="text"
-                    className="sp-input"
-                    value={appEditForm.collegeName ?? ''}
-                    onChange={(e) => setAppEditForm({ ...appEditForm, collegeName: e.target.value })}
-                  />
+                  <input type="text" className="sp-input" value={appEditForm.collegeName ?? ''} onChange={(e) => setAppEditForm({ ...appEditForm, collegeName: e.target.value })} />
                 </div>
                 <div>
                   <label className="sp-input-label">Course / Program</label>
-                  <input
-                    type="text"
-                    className="sp-input"
-                    value={appEditForm.courseName ?? ''}
-                    onChange={(e) => setAppEditForm({ ...appEditForm, courseName: e.target.value })}
-                  />
+                  <input type="text" className="sp-input" value={appEditForm.courseName ?? ''} onChange={(e) => setAppEditForm({ ...appEditForm, courseName: e.target.value })} />
                 </div>
                 <div>
                   <label className="sp-input-label">Status</label>
-                  <select
-                    className="sp-input"
-                    value={appEditForm.status ?? 'Under Review'}
-                    onChange={(e) => setAppEditForm({ ...appEditForm, status: e.target.value })}
-                  >
+                  <select className="sp-input" value={appEditForm.status ?? 'Under Review'} onChange={(e) => setAppEditForm({ ...appEditForm, status: e.target.value })}>
                     <option value="Under Review">Under Review</option>
                     <option value="Submitted">Submitted</option>
                     <option value="Shortlisted">Shortlisted</option>
@@ -1913,91 +2009,33 @@ return {
                 </div>
                 <div>
                   <label className="sp-input-label">Applied Date</label>
-                  <input
-                    type="text"
-                    className="sp-input"
-                    disabled
-                    value={viewingApp.appliedDate || viewingApp.appliedAt || ''}
-                  />
+                  <input type="text" className="sp-input" disabled value={viewingApp.appliedDate || viewingApp.appliedAt || ''} />
                 </div>
               </div>
-
               <div style={{ marginTop: '12px' }}>
                 <label className="sp-input-label">Application Notes / Remarks</label>
-                <input
-                  type="text"
-                  className="sp-input"
-                  value={appEditForm.statusNote ?? ''}
-                  onChange={(e) => setAppEditForm({ ...appEditForm, statusNote: e.target.value })}
-                  placeholder="Application status remark..."
-                />
+                <input type="text" className="sp-input" value={appEditForm.statusNote ?? ''} onChange={(e) => setAppEditForm({ ...appEditForm, statusNote: e.target.value })} placeholder="Application status remark..." />
               </div>
-
               <div className="sp-modal-footer">
-                <button
-                  type="button"
-                  className="btn-sp-cancel"
-                  onClick={() => setViewingApp(null)}
-                >
-                  Close
-                </button>
-                <button type="submit" className="btn-sp-save">
-                  Save Changes
-                </button>
+                <button type="button" className="btn-sp-cancel" onClick={() => setViewingApp(null)}>Close</button>
+                <button type="submit" className="btn-sp-save">Save Changes</button>
               </div>
             </form>
           </div>
         </div>
       )}
 
-      {/* SECTION EDITOR MODAL */}
       {activeEditSection && (
-        <div
-          className="sp-modal-overlay"
-          onClick={() => setActiveEditSection(null)}
-          role="dialog"
-          aria-modal="true"
-        >
+        <div className="sp-modal-overlay" onClick={() => setActiveEditSection(null)} role="dialog" aria-modal="true">
           <div className="sp-modal-box" onClick={(e) => e.stopPropagation()}>
             <div className="sp-modal-header">
               <div className="sp-modal-tabs">
-                <button
-                  type="button"
-                  className={`sp-modal-tab ${activeEditSection === 'personal' ? 'active' : ''}`}
-                  onClick={() => handleOpenEdit('personal')}
-                >
-                  1. Personal Profile
-                </button>
-                <button
-                  type="button"
-                  className={`sp-modal-tab ${activeEditSection === 'education' ? 'active' : ''}`}
-                  onClick={() => handleOpenEdit('education')}
-                >
-                  2. Education History
-                </button>
-                <button
-                  type="button"
-                  className={`sp-modal-tab ${activeEditSection === 'results' ? 'active' : ''}`}
-                  onClick={() => handleOpenEdit('results')}
-                >
-                  3. Academic Results
-                </button>
-                <button
-                  type="button"
-                  className={`sp-modal-tab ${activeEditSection === 'documents' ? 'active' : ''}`}
-                  onClick={() => handleOpenEdit('documents')}
-                >
-                  4. Documents
-                </button>
+                <button type="button" className={`sp-modal-tab ${activeEditSection === 'personal' ? 'active' : ''}`} onClick={() => handleOpenEdit('personal')}>1. Personal Profile</button>
+                <button type="button" className={`sp-modal-tab ${activeEditSection === 'education' ? 'active' : ''}`} onClick={() => handleOpenEdit('education')}>2. Education History</button>
+                <button type="button" className={`sp-modal-tab ${activeEditSection === 'results' ? 'active' : ''}`} onClick={() => handleOpenEdit('results')}>3. Academic Results</button>
+                <button type="button" className={`sp-modal-tab ${activeEditSection === 'documents' ? 'active' : ''}`} onClick={() => handleOpenEdit('documents')}>4. Documents</button>
               </div>
-              <button
-                type="button"
-                className="sp-modal-close"
-                onClick={() => setActiveEditSection(null)}
-                aria-label="Close modal"
-              >
-                ✕
-              </button>
+              <button type="button" className="sp-modal-close" onClick={() => setActiveEditSection(null)} aria-label="Close modal">✕</button>
             </div>
 
             {activeEditSection === 'personal' && (
@@ -2005,153 +2043,54 @@ return {
                 <div className="sp-form-grid-2">
                   <div>
                     <label className="sp-input-label">Full Name *</label>
-                    <input
-                      type="text"
-                      required
-                      className="sp-input"
-                      value={draftPersonal.fullName ?? ''}
-                      onChange={(e) => setDraftPersonal({ ...draftPersonal, fullName: e.target.value })}
-                    />
+                    <input type="text" required className="sp-input" value={draftPersonal.fullName ?? ''} onChange={(e) => setDraftPersonal({ ...draftPersonal, fullName: e.target.value })} />
                   </div>
                   <div>
                     <label className="sp-input-label">Email Address *</label>
-                    <input
-                      type="email"
-                      required
-                      className="sp-input"
-                      placeholder="student@example.com"
-                      value={draftPersonal.email ?? ''}
-                      onChange={(e) => setDraftPersonal({ ...draftPersonal, email: e.target.value })}
-                    />
+                    <input type="email" required className="sp-input" placeholder="student@example.com" value={draftPersonal.email ?? ''} onChange={(e) => setDraftPersonal({ ...draftPersonal, email: e.target.value })} />
                   </div>
-
                   <div style={{ gridColumn: '1 / -1' }}>
                     <label className="sp-input-label">Mobile Number *</label>
                     {profile.personal?.mobileNumber ? (
                       <>
                         <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
-                          <input
-                            type="tel"
-                            className="sp-input"
-                            disabled
-                            value={draftPersonal.mobileNumber ?? ''}
-                          />
-                          <button
-                            type="button"
-                            className="btn-sp-cancel"
-                            style={{ whiteSpace: 'nowrap' }}
-                            onClick={() => {
-                              if (isChangingMobile) {
-                                resetMobileChangeFlow();
-                              } else {
-                                setIsChangingMobile(true);
-                                setMobileOtpError('');
-                                setMobileOtpInfo('');
-                              }
-                            }}
-                          >
+                          <input type="tel" className="sp-input" disabled value={draftPersonal.mobileNumber ?? ''} />
+                          <button type="button" className="btn-sp-cancel" style={{ whiteSpace: 'nowrap' }} onClick={() => (isChangingMobile ? resetMobileChangeFlow() : setIsChangingMobile(true))}>
                             {isChangingMobile ? 'Cancel Change' : 'Change Mobile'}
                           </button>
                         </div>
-
                         {isChangingMobile && (
                           <div className="sp-sub-form-box" style={{ marginTop: '10px', marginBottom: 0 }}>
                             <label className="sp-input-label">New 10-Digit Mobile Number *</label>
                             <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
-                              <input
-                                type="tel"
-                                maxLength={10}
-                                className="sp-input"
-                                disabled={mobileOtpSent || mobileOtpLoading}
-                                placeholder="Enter new 10-digit mobile number"
-                                value={newMobileInput}
-                                onChange={(e) =>
-                                  setNewMobileInput(e.target.value.replace(/\D/g, ''))
-                                }
-                              />
-                              <button
-                                type="button"
-                                className="btn-sp-save"
-                                style={{ whiteSpace: 'nowrap' }}
-                                disabled={mobileOtpLoading}
-                                onClick={handleRequestMobileChangeOtp}
-                              >
-                                {mobileOtpLoading && !mobileOtpSent
-                                  ? 'Sending...'
-                                  : mobileOtpSent
-                                  ? 'Resend OTP'
-                                  : 'Send OTP'}
+                              <input type="tel" maxLength={10} className="sp-input" disabled={mobileOtpSent || mobileOtpLoading} placeholder="Enter new 10-digit mobile number" value={newMobileInput} onChange={(e) => setNewMobileInput(e.target.value.replace(/\D/g, ''))} />
+                              <button type="button" className="btn-sp-save" style={{ whiteSpace: 'nowrap' }} disabled={mobileOtpLoading} onClick={handleRequestMobileChangeOtp}>
+                                {mobileOtpLoading && !mobileOtpSent ? 'Sending...' : mobileOtpSent ? 'Resend OTP' : 'Send OTP'}
                               </button>
                             </div>
-
                             {mobileOtpSent && (
                               <div style={{ marginTop: '10px' }}>
                                 <label className="sp-input-label">Enter 6-Digit OTP *</label>
                                 <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
-                                  <input
-                                    type="text"
-                                    inputMode="numeric"
-                                    maxLength={6}
-                                    className="sp-input"
-                                    disabled={mobileOtpLoading}
-                                    placeholder="Enter 6-digit OTP"
-                                    value={mobileOtpInput}
-                                    onChange={(e) =>
-                                      setMobileOtpInput(e.target.value.replace(/\D/g, ''))
-                                    }
-                                  />
-                                  <button
-                                    type="button"
-                                    className="btn-sp-save"
-                                    style={{ whiteSpace: 'nowrap' }}
-                                    disabled={mobileOtpLoading}
-                                    onClick={handleVerifyAndConfirmMobileChange}
-                                  >
+                                  <input type="text" inputMode="numeric" maxLength={6} className="sp-input" disabled={mobileOtpLoading} placeholder="Enter 6-digit OTP" value={mobileOtpInput} onChange={(e) => setMobileOtpInput(e.target.value.replace(/\D/g, ''))} />
+                                  <button type="button" className="btn-sp-save" style={{ whiteSpace: 'nowrap' }} disabled={mobileOtpLoading} onClick={handleVerifyAndConfirmMobileChange}>
                                     {mobileOtpLoading ? 'Verifying...' : 'Verify & Update'}
                                   </button>
                                 </div>
                               </div>
                             )}
-
-                            {mobileOtpError && (
-                              <p style={{ color: '#dc2626', fontSize: '12px', marginTop: '6px', marginBottom: 0 }}>
-                                {mobileOtpError}
-                              </p>
-                            )}
-                            {mobileOtpInfo && (
-                              <p style={{ color: '#15803d', fontSize: '12px', marginTop: '6px', marginBottom: 0 }}>
-                                {mobileOtpInfo}
-                              </p>
-                            )}
+                            {mobileOtpError && <p style={{ color: '#dc2626', fontSize: '12px', marginTop: '6px', marginBottom: 0 }}>{mobileOtpError}</p>}
+                            {mobileOtpInfo && <p style={{ color: '#15803d', fontSize: '12px', marginTop: '6px', marginBottom: 0 }}>{mobileOtpInfo}</p>}
                           </div>
                         )}
                       </>
                     ) : (
-                      <input
-                        type="tel"
-                        maxLength={10}
-                        className="sp-input"
-                        placeholder="Enter 10-digit mobile number"
-                        value={draftPersonal.mobileNumber ?? ''}
-                        onChange={(e) =>
-                          setDraftPersonal({
-                            ...draftPersonal,
-                            mobileNumber: e.target.value.replace(/\D/g, ''),
-                          })
-                        }
-                      />
+                      <input type="tel" maxLength={10} className="sp-input" placeholder="Enter 10-digit mobile number" value={draftPersonal.mobileNumber ?? ''} onChange={(e) => setDraftPersonal({ ...draftPersonal, mobileNumber: e.target.value.replace(/\D/g, '') })} />
                     )}
                   </div>
-
                   <div>
                     <label className="sp-input-label">Parent / Guardian Relationship</label>
-                    <select
-                      className="sp-input"
-                      value={normalizeRelationshipValue(draftPersonal.parentRelationship)}
-                      onChange={(e) =>
-                        setDraftPersonal({ ...draftPersonal, parentRelationship: e.target.value })
-                      }
-                    >
+                    <select className="sp-input" value={normalizeRelationshipValue(draftPersonal.parentRelationship)} onChange={(e) => setDraftPersonal({ ...draftPersonal, parentRelationship: e.target.value })}>
                       <option value="">Select</option>
                       <option value="father">Father</option>
                       <option value="mother">Mother</option>
@@ -2160,21 +2099,11 @@ return {
                   </div>
                   <div>
                     <label className="sp-input-label">Date of Birth *</label>
-                    <input
-                      type="date"
-                      required
-                      className="sp-input"
-                      value={draftPersonal.dateOfBirth ?? ''}
-                      onChange={(e) => setDraftPersonal({ ...draftPersonal, dateOfBirth: e.target.value })}
-                    />
+                    <input type="date" required className="sp-input" value={draftPersonal.dateOfBirth ?? ''} onChange={(e) => setDraftPersonal({ ...draftPersonal, dateOfBirth: e.target.value })} />
                   </div>
                   <div>
                     <label className="sp-input-label">Gender *</label>
-                    <select
-                      className="sp-input"
-                      value={draftPersonal.gender ?? ''}
-                      onChange={(e) => setDraftPersonal({ ...draftPersonal, gender: e.target.value })}
-                    >
+                    <select className="sp-input" value={draftPersonal.gender ?? ''} onChange={(e) => setDraftPersonal({ ...draftPersonal, gender: e.target.value })}>
                       <option value="">Select</option>
                       <option value="Male">Male</option>
                       <option value="Female">Female</option>
@@ -2183,11 +2112,7 @@ return {
                   </div>
                   <div>
                     <label className="sp-input-label">Community</label>
-                    <select
-                      className="sp-input"
-                      value={draftPersonal.community ?? ''}
-                      onChange={(e) => setDraftPersonal({ ...draftPersonal, community: e.target.value })}
-                    >
+                    <select className="sp-input" value={draftPersonal.community ?? ''} onChange={(e) => setDraftPersonal({ ...draftPersonal, community: e.target.value })}>
                       <option value="">Select</option>
                       <option value="OC">OC</option>
                       <option value="BC">BC</option>
@@ -2200,11 +2125,7 @@ return {
                   </div>
                   <div>
                     <label className="sp-input-label">Blood Group</label>
-                    <select
-                      className="sp-input"
-                      value={draftPersonal.bloodGroup ?? ''}
-                      onChange={(e) => setDraftPersonal({ ...draftPersonal, bloodGroup: e.target.value })}
-                    >
+                    <select className="sp-input" value={draftPersonal.bloodGroup ?? ''} onChange={(e) => setDraftPersonal({ ...draftPersonal, bloodGroup: e.target.value })}>
                       <option value="">Select</option>
                       <option value="A+">A+</option>
                       <option value="A-">A-</option>
@@ -2218,110 +2139,36 @@ return {
                   </div>
                   <div>
                     <label className="sp-input-label">Mother Tongue</label>
-                    <input
-                      type="text"
-                      className="sp-input"
-                      value={draftPersonal.motherTongue ?? ''}
-                      onChange={(e) => setDraftPersonal({ ...draftPersonal, motherTongue: e.target.value })}
-                    />
+                    <input type="text" className="sp-input" value={draftPersonal.motherTongue ?? ''} onChange={(e) => setDraftPersonal({ ...draftPersonal, motherTongue: e.target.value })} />
                   </div>
                   <div>
                     <label className="sp-input-label">Religion</label>
-                    <input
-                      type="text"
-                      className="sp-input"
-                      value={draftPersonal.religion ?? ''}
-                      onChange={(e) => setDraftPersonal({ ...draftPersonal, religion: e.target.value })}
-                    />
+                    <input type="text" className="sp-input" value={draftPersonal.religion ?? ''} onChange={(e) => setDraftPersonal({ ...draftPersonal, religion: e.target.value })} />
                   </div>
                   <div>
                     <label className="sp-input-label">Caste</label>
-                    <input
-                      type="text"
-                      className="sp-input"
-                      value={draftPersonal.caste ?? ''}
-                      onChange={(e) => setDraftPersonal({ ...draftPersonal, caste: e.target.value })}
-                    />
+                    <input type="text" className="sp-input" value={draftPersonal.caste ?? ''} onChange={(e) => setDraftPersonal({ ...draftPersonal, caste: e.target.value })} />
                   </div>
                   <div>
                     <label className="sp-input-label">Current Address Line 1</label>
-                    <input
-                      type="text"
-                      className="sp-input"
-                      value={draftPersonal.currentAddress?.addressLine1 ?? ''}
-                      onChange={(e) =>
-                        setDraftPersonal({
-                          ...draftPersonal,
-                          currentAddress: {
-                            ...(draftPersonal.currentAddress || {}),
-                            addressLine1: e.target.value,
-                          },
-                        })
-                      }
-                    />
+                    <input type="text" className="sp-input" value={draftPersonal.currentAddress?.addressLine1 ?? ''} onChange={(e) => setDraftPersonal({ ...draftPersonal, currentAddress: { ...(draftPersonal.currentAddress || {}), addressLine1: e.target.value } })} />
                   </div>
                   <div>
                     <label className="sp-input-label">State</label>
-                    <input
-                      type="text"
-                      className="sp-input"
-                      value={draftPersonal.currentAddress?.state ?? draftPersonal.state ?? ''}
-                      onChange={(e) =>
-                        setDraftPersonal({
-                          ...draftPersonal,
-                          state: e.target.value,
-                          currentAddress: {
-                            ...(draftPersonal.currentAddress || {}),
-                            state: e.target.value,
-                          },
-                        })
-                      }
-                    />
+                    <input type="text" className="sp-input" value={draftPersonal.currentAddress?.state ?? draftPersonal.state ?? ''} onChange={(e) => setDraftPersonal({ ...draftPersonal, state: e.target.value, currentAddress: { ...(draftPersonal.currentAddress || {}), state: e.target.value } })} />
                   </div>
                   <div>
                     <label className="sp-input-label">District</label>
-                    <input
-                      type="text"
-                      className="sp-input"
-                      value={draftPersonal.currentAddress?.district ?? draftPersonal.district ?? ''}
-                      onChange={(e) =>
-                        setDraftPersonal({
-                          ...draftPersonal,
-                          district: e.target.value,
-                          currentAddress: {
-                            ...(draftPersonal.currentAddress || {}),
-                            district: e.target.value,
-                          },
-                        })
-                      }
-                    />
+                    <input type="text" className="sp-input" value={draftPersonal.currentAddress?.district ?? draftPersonal.district ?? ''} onChange={(e) => setDraftPersonal({ ...draftPersonal, district: e.target.value, currentAddress: { ...(draftPersonal.currentAddress || {}), district: e.target.value } })} />
                   </div>
                   <div>
                     <label className="sp-input-label">Pincode</label>
-                    <input
-                      type="text"
-                      className="sp-input"
-                      value={draftPersonal.currentAddress?.pincode ?? ''}
-                      onChange={(e) =>
-                        setDraftPersonal({
-                          ...draftPersonal,
-                          currentAddress: {
-                            ...(draftPersonal.currentAddress || {}),
-                            pincode: e.target.value,
-                          },
-                        })
-                      }
-                    />
+                    <input type="text" className="sp-input" value={draftPersonal.currentAddress?.pincode ?? ''} onChange={(e) => setDraftPersonal({ ...draftPersonal, currentAddress: { ...(draftPersonal.currentAddress || {}), pincode: e.target.value } })} />
                   </div>
                 </div>
-
                 <div className="sp-modal-footer">
-                  <button type="button" className="btn-sp-cancel" onClick={() => setActiveEditSection(null)}>
-                    Cancel
-                  </button>
-                  <button type="submit" className="btn-sp-save">
-                    Save Personal Profile
-                  </button>
+                  <button type="button" className="btn-sp-cancel" onClick={() => setActiveEditSection(null)}>Cancel</button>
+                  <button type="submit" className="btn-sp-save">Save Personal Profile</button>
                 </div>
               </form>
             )}
@@ -2337,13 +2184,7 @@ return {
                         value={eduForm.level ?? ''}
                         onChange={(e) => {
                           const val = e.target.value;
-                          const nextIsSchool = [
-                            'school',
-                            'School (10th / SSLC)',
-                            'School (12th / HSC)',
-                            'School (10th)',
-                            'School (12th)',
-                          ].includes(val);
+                          const nextIsSchool = ['school', 'School (10th / SSLC)', 'School (12th / HSC)', 'School (10th)', 'School (12th)'].includes(val);
                           setEduForm({
                             ...eduForm,
                             level: val,
@@ -2363,15 +2204,10 @@ return {
                         <option value="Postgraduate (PG)">Postgraduate (PG)</option>
                       </select>
                     </div>
-
                     {isSchoolSelection ? (
                       <div>
                         <label className="sp-input-label">School Class *</label>
-                        <select
-                          className="sp-input"
-                          value={eduForm.schoolClass ?? ''}
-                          onChange={(e) => setEduForm({ ...eduForm, schoolClass: e.target.value })}
-                        >
+                        <select className="sp-input" value={eduForm.schoolClass ?? ''} onChange={(e) => setEduForm({ ...eduForm, schoolClass: e.target.value })}>
                           <option value="below9th">below9th</option>
                           <option value="9th">9th</option>
                           <option value="10th">10th</option>
@@ -2382,11 +2218,7 @@ return {
                     ) : (
                       <div>
                         <label className="sp-input-label">Result Structure</label>
-                        <select
-                          className="sp-input"
-                          value={eduForm.resultStructure ?? ''}
-                          onChange={(e) => setEduForm({ ...eduForm, resultStructure: e.target.value })}
-                        >
+                        <select className="sp-input" value={eduForm.resultStructure ?? ''} onChange={(e) => setEduForm({ ...eduForm, resultStructure: e.target.value })}>
                           <option value="">None</option>
                           <option value="semester">semester</option>
                           <option value="year">year</option>
@@ -2394,109 +2226,41 @@ return {
                         </select>
                       </div>
                     )}
-
                     <div>
                       <label className="sp-input-label">Status *</label>
-                      <select
-                        className="sp-input"
-                        value={eduForm.status ?? 'completed'}
-                        onChange={(e) => setEduForm({ ...eduForm, status: e.target.value })}
-                      >
+                      <select className="sp-input" value={eduForm.status ?? 'completed'} onChange={(e) => setEduForm({ ...eduForm, status: e.target.value })}>
                         <option value="completed">completed</option>
                         <option value="currentlyStudying">currentlyStudying</option>
                         <option value="discontinued">discontinued</option>
                       </select>
                     </div>
-
                     <div>
                       <label className="sp-input-label">School / College Name *</label>
-                      <input
-                        type="text"
-                        required
-                        className="sp-input"
-                        placeholder="e.g. Govt Higher Secondary School"
-                        value={eduForm.institution ?? ''}
-                        onChange={(e) => setEduForm({ ...eduForm, institution: e.target.value })}
-                      />
+                      <input type="text" required className="sp-input" placeholder="e.g. Govt Higher Secondary School" value={eduForm.institution ?? ''} onChange={(e) => setEduForm({ ...eduForm, institution: e.target.value })} />
                     </div>
                     <div>
                       <label className="sp-input-label">Board / University</label>
-                      <input
-                        type="text"
-                        className="sp-input"
-                        placeholder="e.g. State Board / CBSE / Anna University"
-                        value={eduForm.boardOrUniversity ?? ''}
-                        onChange={(e) => setEduForm({ ...eduForm, boardOrUniversity: e.target.value })}
-                      />
+                      <input type="text" className="sp-input" placeholder="e.g. State Board / CBSE / Anna University" value={eduForm.boardOrUniversity ?? ''} onChange={(e) => setEduForm({ ...eduForm, boardOrUniversity: e.target.value })} />
                     </div>
                     <div>
                       <label className="sp-input-label">Stream / Course / Trade</label>
-                      <input
-                        type="text"
-                        className="sp-input"
-                        placeholder="e.g. Computer Engineering / Mechanical"
-                        value={eduForm.streamOrCourse ?? ''}
-                        onChange={(e) => setEduForm({ ...eduForm, streamOrCourse: e.target.value })}
-                      />
+                      <input type="text" className="sp-input" placeholder="e.g. Computer Engineering / Mechanical" value={eduForm.streamOrCourse ?? ''} onChange={(e) => setEduForm({ ...eduForm, streamOrCourse: e.target.value })} />
                     </div>
                     <div>
                       <label className="sp-input-label">Year of Passing / Completion *</label>
-                      <input
-                        type="text"
-                        required
-                        maxLength={4}
-                        className="sp-input"
-                        placeholder="e.g. 2025"
-                        value={eduForm.yearOfPassing ?? ''}
-                        onChange={(e) =>
-                          setEduForm({ ...eduForm, yearOfPassing: e.target.value.replace(/\D/g, '') })
-                        }
-                      />
+                      <input type="text" required maxLength={4} className="sp-input" placeholder="e.g. 2025" value={eduForm.yearOfPassing ?? ''} onChange={(e) => setEduForm({ ...eduForm, yearOfPassing: e.target.value.replace(/\D/g, '') })} />
                     </div>
                     <div>
                       <label className="sp-input-label">Total Marks Obtained</label>
-                      <input
-                        type="number"
-                        min="0"
-                        className="sp-input"
-                        placeholder="e.g. 450"
-                        value={eduForm.totalMarksObtained ?? ''}
-                        onChange={(e) =>
-                          setEduForm({ ...eduForm, totalMarksObtained: e.target.value })
-                        }
-                      />
+                      <input type="number" min="0" className="sp-input" placeholder="e.g. 450" value={eduForm.totalMarksObtained ?? ''} onChange={(e) => setEduForm({ ...eduForm, totalMarksObtained: e.target.value })} />
                     </div>
                     <div>
                       <label className="sp-input-label">Maximum Total Marks</label>
-                      <input
-                        type="number"
-                        min="1"
-                        className="sp-input"
-                        placeholder="e.g. 500"
-                        value={eduForm.maximumTotalMarks ?? ''}
-                        onChange={(e) =>
-                          setEduForm({ ...eduForm, maximumTotalMarks: e.target.value })
-                        }
-                      />
+                      <input type="number" min="1" className="sp-input" placeholder="e.g. 500" value={eduForm.maximumTotalMarks ?? ''} onChange={(e) => setEduForm({ ...eduForm, maximumTotalMarks: e.target.value })} />
                     </div>
                     <div>
                       <label className="sp-input-label">Current Arrear Count</label>
-                      <input
-                        type="number"
-                        min="0"
-                        className="sp-input"
-                        placeholder="e.g. 0"
-                        value={eduForm.currentArrearCount ?? ''}
-                        onChange={(e) => {
-                          const raw = e.target.value;
-                          const count = Number(raw);
-                          setEduForm({
-                            ...eduForm,
-                            currentArrearCount: raw,
-                            hasCurrentArrear: raw !== '' && count > 0,
-                          });
-                        }}
-                      />
+                      <input type="number" min="0" className="sp-input" placeholder="e.g. 0" value={eduForm.currentArrearCount ?? ''} onChange={(e) => { const raw = e.target.value; const count = Number(raw); setEduForm({ ...eduForm, currentArrearCount: raw, hasCurrentArrear: raw !== '' && count > 0 }); }} />
                     </div>
                     <div style={{ display: 'flex', alignItems: 'flex-end' }}>
                       <button type="submit" className="btn-sp-save" style={{ width: '100%' }}>
@@ -2505,49 +2269,24 @@ return {
                     </div>
                   </div>
                 </form>
-
                 {profile.educationHistory.length > 0 && (
                   <div className="sp-modal-list">
                     {profile.educationHistory.map((edu) => (
                       <div key={edu.id} className="sp-doc-upload-row">
                         <div>
-                          <div className="sp-doc-upload-title">
-                            {edu.level} — {edu.institution}
-                          </div>
-                          <div className="sp-doc-upload-sub">
-                            {[
-                              edu.schoolClass ? `Class: ${edu.schoolClass}` : '',
-                              edu.status ? `Status: ${edu.status}` : '',
-                              edu.boardOrUniversity,
-                              edu.streamOrCourse,
-                              edu.yearOfPassing,
-                              edu.detailSummary,
-                            ]
-                              .filter(Boolean)
-                              .join(' • ')}
-                          </div>
+                          <div className="sp-doc-upload-title">{edu.level} — {edu.institution}</div>
+                          <div className="sp-doc-upload-sub">{[edu.schoolClass ? `Class: ${edu.schoolClass}` : '', edu.status ? `Status: ${edu.status}` : '', edu.boardOrUniversity, edu.streamOrCourse, edu.yearOfPassing, edu.detailSummary].filter(Boolean).join(' • ')}</div>
                         </div>
                         <div className="sp-doc-upload-actions">
-                          <button
-                            type="button"
-                            className="btn-sp-cancel"
-                            onClick={() => setEduForm({ ...EMPTY_EDU_FORM, ...edu })}
-                          >
-                            Edit
-                          </button>
-                          <button type="button" className="btn-sp-remove-doc" onClick={() => handleDeleteEducation(edu.id)}>
-                            Delete
-                          </button>
+                          <button type="button" className="btn-sp-cancel" onClick={() => setEduForm({ ...EMPTY_EDU_FORM, ...edu })}>Edit</button>
+                          <button type="button" className="btn-sp-remove-doc" onClick={() => handleDeleteEducation(edu.id)}>Delete</button>
                         </div>
                       </div>
                     ))}
                   </div>
                 )}
-
                 <div className="sp-modal-footer">
-                  <button type="button" className="btn-sp-save" onClick={() => setActiveEditSection(null)}>
-                    Done
-                  </button>
+                  <button type="button" className="btn-sp-save" onClick={() => setActiveEditSection(null)}>Done</button>
                 </div>
               </div>
             )}
@@ -2558,98 +2297,52 @@ return {
                   <div className="sp-form-grid-2">
                     <div>
                       <label className="sp-input-label">Exam / Subject / Semester Title *</label>
-                      <input
-                        type="text"
-                        required
-                        className="sp-input"
-                        placeholder="e.g. Mathematics or Semester 1"
-                        value={resultForm.title ?? ''}
-                        onChange={(e) => setResultForm({ ...resultForm, title: e.target.value })}
-                      />
+                      <input type="text" required className="sp-input" placeholder="e.g. Mathematics or Semester 1" value={resultForm.title ?? ''} onChange={(e) => setResultForm({ ...resultForm, title: e.target.value })} />
                     </div>
                     <div>
                       <label className="sp-input-label">Link to Education Record</label>
-                      <select
-                        className="sp-input"
-                        value={resultForm.linkedEducationId ?? ''}
-                        onChange={(e) => setResultForm({ ...resultForm, linkedEducationId: e.target.value })}
-                      >
+                      <select className="sp-input" value={resultForm.linkedEducationId ?? ''} onChange={(e) => setResultForm({ ...resultForm, linkedEducationId: e.target.value })}>
                         <option value="">Select Education Record (Optional)</option>
                         {profile.educationHistory.map((edu) => (
-                          <option key={edu.id} value={edu.id}>
-                            {edu.level} — {edu.institution}
-                          </option>
+                          <option key={edu.id} value={edu.id}>{edu.level} — {edu.institution}</option>
                         ))}
                       </select>
                     </div>
                     <div>
                       <label className="sp-input-label">Marks Obtained / Total Marks</label>
-                      <input
-                        type="text"
-                        className="sp-input"
-                        placeholder="e.g. 90 / 100 or Grade A+"
-                        value={resultForm.marksOrGrade ?? ''}
-                        onChange={(e) => setResultForm({ ...resultForm, marksOrGrade: e.target.value })}
-                      />
+                      <input type="text" className="sp-input" placeholder="e.g. 90 / 100 or Grade A+" value={resultForm.marksOrGrade ?? ''} onChange={(e) => setResultForm({ ...resultForm, marksOrGrade: e.target.value })} />
                     </div>
                     <div>
                       <label className="sp-input-label">Percentage / CGPA *</label>
-                      <input
-                        type="text"
-                        required
-                        className="sp-input"
-                        placeholder="e.g. 90% or 8.35 CGPA"
-                        value={resultForm.percentageOrCgpa ?? ''}
-                        onChange={(e) => setResultForm({ ...resultForm, percentageOrCgpa: e.target.value })}
-                      />
+                      <input type="text" required className="sp-input" placeholder="e.g. 90% or 8.35 CGPA" value={resultForm.percentageOrCgpa ?? ''} onChange={(e) => setResultForm({ ...resultForm, percentageOrCgpa: e.target.value })} />
                     </div>
                     <div style={{ gridColumn: '1 / -1' }}>
                       <label className="sp-input-label">Subject Marks / Totals / Notes</label>
-                      <input
-                        type="text"
-                        className="sp-input"
-                        placeholder="e.g. Total: 263/300 • Semester 1 subjects"
-                        value={resultForm.subjectNotes ?? ''}
-                        onChange={(e) => setResultForm({ ...resultForm, subjectNotes: e.target.value })}
-                      />
+                      <input type="text" className="sp-input" placeholder="e.g. Total: 263/300 • Semester 1 subjects" value={resultForm.subjectNotes ?? ''} onChange={(e) => setResultForm({ ...resultForm, subjectNotes: e.target.value })} />
                     </div>
                   </div>
                   <div style={{ marginTop: '12px', textAlign: 'right' }}>
-                    <button type="submit" className="btn-sp-save">
-                      {resultForm.id ? 'Update Result' : '+ Add Academic Result'}
-                    </button>
+                    <button type="submit" className="btn-sp-save">{resultForm.id ? 'Update Result' : '+ Add Academic Result'}</button>
                   </div>
                 </form>
-
                 {profile.academicResults.length > 0 && (
                   <div className="sp-modal-list">
                     {profile.academicResults.map((res) => (
                       <div key={res.id} className="sp-doc-upload-row">
                         <div>
-                          <div className="sp-doc-upload-title">
-                            {res.title} ({res.percentageOrCgpa})
-                          </div>
-                          <div className="sp-doc-upload-sub">
-                            {[res.marksOrGrade, res.subjectNotes].filter(Boolean).join(' • ')}
-                          </div>
+                          <div className="sp-doc-upload-title">{res.title} ({res.percentageOrCgpa})</div>
+                          <div className="sp-doc-upload-sub">{[res.marksOrGrade, res.subjectNotes].filter(Boolean).join(' • ')}</div>
                         </div>
                         <div className="sp-doc-upload-actions">
-                          <button type="button" className="btn-sp-cancel" onClick={() => setResultForm(res)}>
-                            Edit
-                          </button>
-                          <button type="button" className="btn-sp-remove-doc" onClick={() => handleDeleteResult(res.id)}>
-                            Delete
-                          </button>
+                          <button type="button" className="btn-sp-cancel" onClick={() => setResultForm(res)}>Edit</button>
+                          <button type="button" className="btn-sp-remove-doc" onClick={() => handleDeleteResult(res.id)}>Delete</button>
                         </div>
                       </div>
                     ))}
                   </div>
                 )}
-
                 <div className="sp-modal-footer">
-                  <button type="button" className="btn-sp-save" onClick={() => setActiveEditSection(null)}>
-                    Done
-                  </button>
+                  <button type="button" className="btn-sp-save" onClick={() => setActiveEditSection(null)}>Done</button>
                 </div>
               </div>
             )}
@@ -2663,63 +2356,33 @@ return {
                       <div key={doc.id} className="sp-doc-upload-row sp-doc-upload-row-wrap">
                         <div style={{ flex: 1, minWidth: '210px' }}>
                           <div className="sp-doc-upload-title">{doc.label}</div>
-                          <div className="sp-doc-upload-sub">
-                            {isUploaded
-                              ? `Uploaded: ${doc.fileName || 'Document attached'}`
-                              : 'PDF, JPG, or PNG (Max 5MB)'}
-                          </div>
-                          <select
-                            className="sp-input sp-doc-link-select"
-                            value={doc.linkedEducationId ?? ''}
-                            onChange={(e) => handleDocumentLinkChange(doc.id, e.target.value)}
-                          >
+                          <div className="sp-doc-upload-sub">{isUploaded ? `Uploaded: ${doc.fileName || 'Document attached'}` : 'PDF, JPG, or PNG (Max 5MB)'}</div>
+                          <select className="sp-input sp-doc-link-select" value={doc.linkedEducationId ?? ''} onChange={(e) => handleDocumentLinkChange(doc.id, e.target.value)}>
                             <option value="">Link to Education Record (Optional)</option>
                             {profile.educationHistory.map((edu) => (
-                              <option key={edu.id} value={edu.id}>
-                                {edu.level} — {edu.institution}
-                              </option>
+                              <option key={edu.id} value={edu.id}>{edu.level} — {edu.institution}</option>
                             ))}
                           </select>
                         </div>
-
                         <div className="sp-doc-upload-actions">
                           <label className="btn-sp-upload-file">
                             {isUploaded ? 'Replace' : 'Upload File'}
-                            <input
-                              type="file"
-                              accept=".pdf,.jpg,.jpeg,.png"
-                              hidden
-                              onChange={(e) => handleDocumentFileChange(doc.id, e)}
-                            />
+                            <input type="file" accept=".pdf,.jpg,.jpeg,.png" hidden onChange={(e) => handleDocumentFileChange(doc.id, e)} />
                           </label>
                           {isUploaded && (
-                            <button type="button" className="btn-sp-remove-doc" onClick={() => handleRemoveDocument(doc.id)}>
-                              Remove
-                            </button>
+                            <button type="button" className="btn-sp-remove-doc" onClick={() => handleRemoveDocument(doc.id)}>Remove</button>
                           )}
                         </div>
                       </div>
                     );
                   })}
                 </div>
-
                 <form onSubmit={handleAddCustomDocument} className="sp-add-doc-row">
-                  <input
-                    type="text"
-                    className="sp-input"
-                    placeholder="Add another certificate (e.g. Diploma Provisional, Transfer Certificate)"
-                    value={newDocLabel ?? ''}
-                    onChange={(e) => setNewDocLabel(e.target.value)}
-                  />
-                  <button type="submit" className="btn-sp-cancel">
-                    + Add Document
-                  </button>
+                  <input type="text" className="sp-input" placeholder="Add another certificate (e.g. Diploma Provisional, Transfer Certificate)" value={newDocLabel ?? ''} onChange={(e) => setNewDocLabel(e.target.value)} />
+                  <button type="submit" className="btn-sp-cancel">+ Add Document</button>
                 </form>
-
                 <div className="sp-modal-footer">
-                  <button type="button" className="btn-sp-save" onClick={() => setActiveEditSection(null)}>
-                    Done
-                  </button>
+                  <button type="button" className="btn-sp-save" onClick={() => setActiveEditSection(null)}>Done</button>
                 </div>
               </div>
             )}
@@ -2727,28 +2390,13 @@ return {
         </div>
       )}
 
-      {/* PREVIEW MODAL */}
       {isPreviewOpen && (
-        <div
-          className="sp-modal-overlay"
-          onClick={() => setIsPreviewOpen(false)}
-          role="dialog"
-          aria-modal="true"
-        >
+        <div className="sp-modal-overlay" onClick={() => setIsPreviewOpen(false)} role="dialog" aria-modal="true">
           <div className="sp-modal-box sp-preview-box" onClick={(e) => e.stopPropagation()}>
             <div className="sp-modal-header">
-              <h3 className="sp-preview-title">
-                Student Profile Summary {profile.studentCode ? `— ${profile.studentCode}` : ''}
-              </h3>
-              <button
-                type="button"
-                className="sp-modal-close"
-                onClick={() => setIsPreviewOpen(false)}
-              >
-                ✕
-              </button>
+              <h3 className="sp-preview-title">Student Profile Summary {profile.studentCode ? `— ${profile.studentCode}` : ''}</h3>
+              <button type="button" className="sp-modal-close" onClick={() => setIsPreviewOpen(false)}>✕</button>
             </div>
-
             <div className="sp-preview-body">
               <div className="sp-preview-block">
                 <h4>1. Personal Profile</h4>
@@ -2768,164 +2416,78 @@ return {
                 <p><strong>District:</strong> {profile.personal.currentAddress?.district ?? profile.personal.district ?? ''}</p>
                 <p><strong>Pincode:</strong> {profile.personal.currentAddress?.pincode ?? ''}</p>
               </div>
-
               <div className="sp-preview-block">
                 <h4>2. Education History ({profile.educationHistory.length})</h4>
                 {profile.educationHistory.length === 0 ? (
                   <p className="sp-muted-text" />
                 ) : (
                   profile.educationHistory.map((edu) => (
-                    <p key={edu.id}>
-                      • <strong>{edu.level}</strong> — {edu.institution}{' '}
-                      {[
-                        edu.schoolClass ? `Class: ${edu.schoolClass}` : '',
-                        edu.status ? `Status: ${edu.status}` : '',
-                        edu.boardOrUniversity,
-                        edu.streamOrCourse,
-                        edu.yearOfPassing,
-                        edu.detailSummary,
-                      ]
-                        .filter(Boolean)
-                        .join(' • ')}
-                    </p>
+                    <p key={edu.id}>• <strong>{edu.level}</strong> — {edu.institution} {[edu.schoolClass ? `Class: ${edu.schoolClass}` : '', edu.status ? `Status: ${edu.status}` : '', edu.boardOrUniversity, edu.streamOrCourse, edu.yearOfPassing, edu.detailSummary].filter(Boolean).join(' • ')}</p>
                   ))
                 )}
               </div>
-
               <div className="sp-preview-block">
                 <h4>3. Academic Results ({profile.academicResults.length})</h4>
                 {profile.academicResults.length === 0 ? (
                   <p className="sp-muted-text" />
                 ) : (
                   profile.academicResults.map((res) => (
-                    <p key={res.id}>
-                      • <strong>{res.title}:</strong> {res.percentageOrCgpa}{' '}
-                      {res.marksOrGrade ? `(${res.marksOrGrade})` : ''}{' '}
-                      {res.subjectNotes ? `— ${res.subjectNotes}` : ''}
-                    </p>
+                    <p key={res.id}>• <strong>{res.title}:</strong> {res.percentageOrCgpa} {res.marksOrGrade ? `(${res.marksOrGrade})` : ''} {res.subjectNotes ? `— ${res.subjectNotes}` : ''}</p>
                   ))
                 )}
               </div>
-
               <div className="sp-preview-block">
                 <h4>4. Documents ({uploadedDocsCount}/{profile.documents.length} Uploaded)</h4>
                 {profile.documents.map((doc) => (
-                  <p key={doc.id}>
-                    • <strong>{doc.label}:</strong> {doc.status}
-                    {doc.fileName ? ` (${doc.fileName})` : ''}
-                  </p>
+                  <p key={doc.id}>• <strong>{doc.label}:</strong> {doc.status}{doc.fileName ? ` (${doc.fileName})` : ''}</p>
                 ))}
               </div>
             </div>
-
             <div className="sp-modal-footer">
-              <button type="button" className="btn-sp-save" onClick={() => setIsPreviewOpen(false)}>
-                Close Preview
-              </button>
+              <button type="button" className="btn-sp-save" onClick={() => setIsPreviewOpen(false)}>Close Preview</button>
             </div>
           </div>
         </div>
       )}
 
-      {/* DELETE ACCOUNT CONFIRMATION MODAL */}
       {showDeleteConfirm && (
-        <div
-          className="sp-modal-overlay"
-          onClick={() => setShowDeleteConfirm(false)}
-          role="dialog"
-          aria-modal="true"
-        >
+        <div className="sp-modal-overlay" onClick={() => setShowDeleteConfirm(false)} role="dialog" aria-modal="true">
           <div className="sp-modal-box sp-confirm-box" onClick={(e) => e.stopPropagation()}>
             <h3 className="sp-confirm-title">Delete Account?</h3>
-            <p className="sp-confirm-desc">
-              This will clear your local student profile session and sign you out. Are you sure you
-              want to continue?
-            </p>
+            <p className="sp-confirm-desc">This will clear your local student profile session and sign you out. Are you sure you want to continue?</p>
             <div className="sp-modal-footer">
-              <button
-                type="button"
-                className="btn-sp-cancel"
-                onClick={() => setShowDeleteConfirm(false)}
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                className="btn-sp-danger"
-                onClick={handleConfirmDeleteAccount}
-              >
-                Yes, Delete Account
-              </button>
+              <button type="button" className="btn-sp-cancel" onClick={() => setShowDeleteConfirm(false)}>Cancel</button>
+              <button type="button" className="btn-sp-danger" onClick={handleConfirmDeleteAccount}>Yes, Delete Account</button>
             </div>
           </div>
         </div>
       )}
 
-      {/* FULL-SIZE PROFILE PHOTO VIEWER MODAL */}
       {isAvatarViewerOpen && (
-        <div
-          className="sp-modal-overlay"
-          onClick={() => setIsAvatarViewerOpen(false)}
-          role="dialog"
-          aria-modal="true"
-        >
-          <div
-            className="sp-modal-box sp-confirm-box"
-            onClick={(e) => e.stopPropagation()}
-            style={{ maxWidth: '520px', textAlign: 'center' }}
-          >
+        <div className="sp-modal-overlay" onClick={() => setIsAvatarViewerOpen(false)} role="dialog" aria-modal="true">
+          <div className="sp-modal-box sp-confirm-box" onClick={(e) => e.stopPropagation()} style={{ maxWidth: '520px', textAlign: 'center' }}>
             <div className="sp-modal-header">
               <h3 className="sp-preview-title">{displayName}</h3>
-              <button
-                type="button"
-                className="sp-modal-close"
-                onClick={() => setIsAvatarViewerOpen(false)}
-              >
-                ✕
-              </button>
+              <button type="button" className="sp-modal-close" onClick={() => setIsAvatarViewerOpen(false)}>✕</button>
             </div>
-
             <div style={{ display: 'flex', justifyContent: 'center', padding: '8px 0 16px' }}>
               {profile.personal.avatarUrl ? (
                 <img
                   src={profile.personal.avatarUrl}
                   alt={displayName}
-                  style={{
-                    maxWidth: '100%',
-                    maxHeight: '65vh',
-                    borderRadius: '12px',
-                    objectFit: 'contain',
-                  }}
+                  onError={handleAvatarImageError}
+                  style={{ maxWidth: '100%', maxHeight: '65vh', borderRadius: '12px', objectFit: 'contain' }}
                 />
               ) : (
-                <div
-                  className="sp-avatar-placeholder"
-                  style={{ width: '140px', height: '140px', fontSize: '44px' }}
-                >
-                  {initials || 'ST'}
-                </div>
+                <div className="sp-avatar-placeholder" style={{ width: '140px', height: '140px', fontSize: '44px' }}>{initials || 'ST'}</div>
               )}
             </div>
-
             <div className="sp-modal-footer" style={{ justifyContent: 'space-between' }}>
               <label className="btn-sp-upload-file" style={{ margin: 0 }}>
                 Upload Photo
-                <input
-                  type="file"
-                  accept="image/*"
-                  hidden
-                  onChange={(e) => {
-                    handleAvatarChange(e);
-                  }}
-                />
+                <input type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={handleAvatarChange} />
               </label>
-              <button
-                type="button"
-                className="btn-sp-cancel"
-                onClick={() => setIsAvatarViewerOpen(false)}
-              >
-                Close
-              </button>
+              <button type="button" className="btn-sp-cancel" onClick={() => setIsAvatarViewerOpen(false)}>Close</button>
             </div>
           </div>
         </div>

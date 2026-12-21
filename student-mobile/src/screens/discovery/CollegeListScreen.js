@@ -14,20 +14,29 @@ import MobileTopHeader from '../../components/MobileTopHeader';
 import CollegeListCard from '../../components/CollegeListCard';
 import {
   getHomeFeedColleges,
-  SAMPLE_COLLEGES,
   STREAM_CATEGORIES,
 } from '../../services/collegeService';
 
 export default function CollegeListScreen({ navigation }) {
-  const [colleges, setColleges] = useState(SAMPLE_COLLEGES);
+  const [colleges, setColleges] = useState([]);
   const [selectedStream, setSelectedStream] = useState('');
   const [selectedLevel, setSelectedLevel] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [filterModalOpen, setFilterModalOpen] = useState(false);
 
   useEffect(() => {
-    getHomeFeedColleges().then(setColleges);
-  }, []);
+  let active = true;
+  getHomeFeedColleges()
+    .then((list) => {
+      if (active) setColleges(Array.isArray(list) ? list : []);
+    })
+    .catch(() => {
+      if (active) setColleges([]);
+    });
+  return () => {
+    active = false;
+  };
+}, []);
 
   const activeFilterCount =
     (selectedStream ? 1 : 0) +

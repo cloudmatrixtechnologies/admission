@@ -1,4 +1,5 @@
-import React from 'react';
+import React, { useCallback } from 'react';
+import { useFocusEffect } from '@react-navigation/native';
 import {
   View,
   Text,
@@ -11,7 +12,13 @@ import { Ionicons } from '@expo/vector-icons';
 import { useMobileWishlist } from '../../context/MobileWishlistContext';
 
 export default function WishlistScreen({ navigation }) {
-  const { wishlist, removeWishlistItem } = useMobileWishlist();
+  const { wishlist, removeWishlistItem, refreshWishlist } = useMobileWishlist();
+
+  useFocusEffect(
+    useCallback(() => {
+      refreshWishlist?.();
+    }, [refreshWishlist])
+  );
 
   return (
     <SafeAreaView style={styles.safeArea}>

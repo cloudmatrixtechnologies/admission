@@ -30,7 +30,6 @@ const STUDENT_DATA_STORAGE_KEYS = [
 ];
 const ALL_STORAGE_KEYS = [USER_STORAGE_KEY, ...STUDENT_DATA_STORAGE_KEYS];
 
-
 const WARNING_AFTER_MS = 13 * 60 * 1000; // 13 minutes -> change to 15 * 1000 to test
 const AUTO_LOGOUT_AFTER_MS = 15 * 60 * 1000; // 15 minutes -> change to 25 * 1000 to test
 //const WARNING_AFTER_MS = 10 * 1000;
@@ -48,9 +47,14 @@ export function MobileAuthProvider({ children }) {
 
   const lastActivityRef = useRef(Date.now());
   const lastServerSyncRef = useRef(0);
+  const inactivityIntervalRef = useRef(null);
   const isAuthenticated = Boolean(user);
 
   const clearLocalSession = useCallback(async (expiredMessage = '') => {
+    if (inactivityIntervalRef.current) {
+      clearInterval(inactivityIntervalRef.current);
+      inactivityIntervalRef.current = null;
+    }
     setShowSessionWarning(false);
     await removeAuthToken();
     await AsyncStorage.multiRemove(ALL_STORAGE_KEYS).catch(() => {});
@@ -59,6 +63,28 @@ export function MobileAuthProvider({ children }) {
       setSessionExpiredMessage(expiredMessage);
     }
   }, []);
+
+  const startInactivityTimer = useCallback(() => {
+    if (inactivityIntervalRef.current) {
+      clearInterval(inactivityIntervalRef.current);
+    }
+
+    inactivityIntervalRef.current = setInterval(() => {
+      const idleMs = Date.now() - lastActivityRef.current;
+
+      if (idleMs >= AUTO_LOGOUT_AFTER_MS) {
+        clearInterval(inactivityIntervalRef.current);
+        inactivityIntervalRef.current = null;
+        logoutStudentAccount().catch(() => {});
+        clearLocalSession('Your session has expired. Please log in again.');
+        return;
+      }
+
+      if (idleMs >= WARNING_AFTER_MS) {
+        setShowSessionWarning(true);
+      }
+    }, 1000);
+  }, [clearLocalSession]);
 
   const signOut = useCallback(async () => {
     try {
@@ -89,21 +115,25 @@ export function MobileAuthProvider({ children }) {
   }, [isAuthenticated, clearLocalSession]);
 
   const handleContinueSession = useCallback(async () => {
+    const now = Date.now();
+    lastActivityRef.current = now;
+    setShowSessionWarning(false);
+    startInactivityTimer(); // kills old interval & starts a fresh countdown
+
     setIsContinuingSession(true);
     try {
       if (!USE_MOCK_AUTH) {
         await apiRequest('/auth/activity', { method: 'POST' });
+        lastServerSyncRef.current = Date.now();
       }
-      const now = Date.now();
-      lastActivityRef.current = now;
-      lastServerSyncRef.current = now;
-      setShowSessionWarning(false);
-    } catch {
-      await clearLocalSession('Your session has expired. Please log in again.');
+    } catch (err) {
+      if (err?.status === 401) {
+        await clearLocalSession('Your session has expired. Please log in again.');
+      }
     } finally {
       setIsContinuingSession(false);
     }
-  }, [clearLocalSession]);
+  }, [clearLocalSession, startInactivityTimer]);
 
   // Restore session on app launch
   useEffect(() => {
@@ -163,36 +193,38 @@ export function MobileAuthProvider({ children }) {
   // 13-minute warning & 15-minute auto-logout check (also runs when returning from background)
   useEffect(() => {
     if (!isAuthenticated) {
+      if (inactivityIntervalRef.current) {
+        clearInterval(inactivityIntervalRef.current);
+        inactivityIntervalRef.current = null;
+      }
       setShowSessionWarning(false);
       return;
     }
 
-    const checkInactivity = () => {
-      const idleMs = Date.now() - lastActivityRef.current;
+    startInactivityTimer();
 
-      if (idleMs >= AUTO_LOGOUT_AFTER_MS) {
-        logoutStudentAccount().catch(() => {});
-        clearLocalSession('Your session has expired. Please log in again.');
-        return;
-      }
-
-      if (idleMs >= WARNING_AFTER_MS) {
-        setShowSessionWarning(true);
-      }
-    };
-
-    const timer = setInterval(checkInactivity, 10 * 1000);
     const appStateSub = AppState.addEventListener('change', (nextState) => {
       if (nextState === 'active') {
-        checkInactivity();
+        const idleMs = Date.now() - lastActivityRef.current;
+        if (idleMs >= AUTO_LOGOUT_AFTER_MS) {
+          logoutStudentAccount().catch(() => {});
+          clearLocalSession('Your session has expired. Please log in again.');
+        } else if (idleMs >= WARNING_AFTER_MS) {
+          setShowSessionWarning(true);
+        } else {
+          startInactivityTimer();
+        }
       }
     });
 
     return () => {
-      clearInterval(timer);
+      if (inactivityIntervalRef.current) {
+        clearInterval(inactivityIntervalRef.current);
+        inactivityIntervalRef.current = null;
+      }
       appStateSub.remove();
     };
-  }, [isAuthenticated, clearLocalSession]);
+  }, [isAuthenticated, startInactivityTimer, clearLocalSession]);
 
   const signIn = async ({ mobileNumber, mobileCountry = 'IN', password }) => {
     const result = await loginStudentAccount({

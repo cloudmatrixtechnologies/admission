@@ -587,11 +587,25 @@ export default function EducationHistoryScreen({ navigation }) {
                         : ''}
                     </Text>
                   ) : null}
-
-                  {item.hasCurrentArrear ? (
+{item.hasCurrentArrear ? (
                     <Text style={styles.recordMeta}>
                       Current Arrears: {item.currentArrearCount ?? 0}
                     </Text>
+                  ) : null}
+
+                  {Array.isArray(item.subjectMarks) && item.subjectMarks.length > 0 ? (
+                    <View style={styles.subjectsTable}>
+                      {item.subjectMarks.map((sub, sIdx) => (
+                        <View key={`${sub.subjectName}_${sIdx}`} style={styles.subjectRow}>
+                          <Text style={styles.subjectName} numberOfLines={1}>
+                            {sub.subjectName}
+                          </Text>
+                          <Text style={styles.subjectScore}>
+                            {sub.marksObtained} / {sub.maximumMarks}
+                          </Text>
+                        </View>
+                      ))}
+                    </View>
                   ) : null}
                 </View>
               );
@@ -1201,4 +1215,29 @@ const styles = StyleSheet.create({
     fontSize: 14.5,
     color: '#FFFFFF',
   },
+
+  subjectsTable: {
+  borderTopWidth: 1,
+  borderTopColor: '#E2E8F0',
+  marginTop: 6,
+  paddingTop: 6,
+  gap: 4,
+},
+subjectRow: {
+  flexDirection: 'row',
+  alignItems: 'center',
+  justifyContent: 'space-between',
+},
+subjectName: {
+  flex: 1,
+  fontFamily: 'Prompt_500Medium',
+  fontSize: 12.5,
+  color: '#334155',
+},
+subjectScore: {
+  fontFamily: 'Prompt_600SemiBold',
+  fontSize: 12.5,
+  color: '#0F172A',
+},
+
 });

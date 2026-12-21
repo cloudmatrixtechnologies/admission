@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   StyleSheet,
   View,
@@ -25,19 +25,47 @@ import {
 
 const MIN_PASSWORD_LENGTH = 8;
 
-export default function LoginScreen({ navigation }) {
+export default function LoginScreen({ navigation, route }) {
   const { signInWithMobile } = useMobileAuth();
   const scrollRef = useRef(null);
   const { commitPendingWishlistItem } = useMobileWishlist();
 
-  const [mobileCountry, setMobileCountry] = useState('IN');
-  const [mobileNumber, setMobileNumber] = useState('');
+  const [mobileCountry, setMobileCountry] = useState(
+    route?.params?.mobileCountry || 'IN'
+  );
+  const [mobileNumber, setMobileNumber] = useState(
+    route?.params?.mobileNumber || ''
+  );
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [pickerVisible, setPickerVisible] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+  const [successMsg, setSuccessMsg] = useState(
+    route?.params?.resetSuccess
+      ? 'Password reset successfully. Please sign in with your new password.'
+      : ''
+  );
+
+  useEffect(() => {
+    if (route?.params?.mobileCountry) {
+      setMobileCountry(route.params.mobileCountry);
+    }
+    if (route?.params?.mobileNumber) {
+      setMobileNumber(route.params.mobileNumber);
+    }
+    if (route?.params?.resetSuccess) {
+      setSuccessMsg(
+        'Password reset successfully. Please sign in with your new password.'
+      );
+      setErrorMsg('');
+    }
+  }, [
+    route?.params?.mobileCountry,
+    route?.params?.mobileNumber,
+    route?.params?.resetSuccess,
+  ]);
 
   const selectedCountry = getCountryByIso(mobileCountry);
 
@@ -68,6 +96,7 @@ export default function LoginScreen({ navigation }) {
 
   const handleSignIn = async () => {
     setErrorMsg('');
+    setSuccessMsg('');
     const cleanMobile = mobileNumber.replace(/\D/g, '');
 
     if (!isValidPhoneForCountry(cleanMobile, mobileCountry)) {
@@ -127,6 +156,14 @@ export default function LoginScreen({ navigation }) {
             <Text style={styles.pageTitle}>Sign in</Text>
           </View>
 
+          {/* Success Banner (after password reset) */}
+          {successMsg ? (
+            <View style={styles.successBox}>
+              <Ionicons name="checkmark-circle" size={16} color="#15803D" />
+              <Text style={styles.successText}>{successMsg}</Text>
+            </View>
+          ) : null}
+
           {/* Error Banner */}
           {errorMsg ? (
             <View style={styles.errorBox}>
@@ -140,7 +177,6 @@ export default function LoginScreen({ navigation }) {
             <Text style={styles.label}>Mobile Number</Text>
             <View style={styles.mobileRow}>
               <TouchableOpacity
-                type="button"
                 style={styles.countryCodeBox}
                 activeOpacity={0.75}
                 onPress={() => setPickerVisible(true)}
@@ -321,9 +357,27 @@ const styles = StyleSheet.create({
   pageTitle: {
     fontFamily: 'Prompt_700Bold',
     fontSize: 30,
-    fontWeight: '750',
+    fontWeight: '700',
     color: '#0F172A',
     marginTop: 10,
+  },
+  successBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: '#F0FDF4',
+    borderWidth: 1,
+    borderColor: '#BBF7D0',
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    marginBottom: 14,
+  },
+  successText: {
+    flex: 1,
+    fontSize: 12.5,
+    fontWeight: '600',
+    color: '#15803D',
   },
   errorBox: {
     flexDirection: 'row',
@@ -363,7 +417,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     borderWidth: 1.5,
     borderColor: '#CBD5E1',
-    borderRadius: 1,
+    borderRadius: 12,
     backgroundColor: '#FFFFFF',
     overflow: 'hidden',
     minHeight: 50,
@@ -408,7 +462,7 @@ const styles = StyleSheet.create({
     gap: 10,
     borderWidth: 1.5,
     borderColor: '#CBD5E1',
-    borderRadius: 1,
+    borderRadius: 12,
     backgroundColor: '#FFFFFF',
     paddingHorizontal: 14,
     minHeight: 50,
@@ -476,7 +530,7 @@ const styles = StyleSheet.create({
   },
   modalTitle: {
     fontSize: 16,
-    fontWeight: '750',
+    fontWeight: '700',
     color: '#0F172A',
   },
   searchInput: {
