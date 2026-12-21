@@ -1,4 +1,3 @@
-
 import jwt from "jsonwebtoken";
 
 import User from "../users/userModel.mjs";
@@ -16,6 +15,18 @@ const JWT_AUDIENCE = "admission-panel-client";
 
 const JWT_EXPIRES_IN = "10m";
 const ACCESS_COOKIE_MAX_AGE = 10 * 60 * 1000;
+
+function isMobileRequest(req) {
+  const headerPlatform = req.headers?.["x-client-platform"];
+  const bodyPlatform = req.body?.platform;
+
+  return (
+    (typeof headerPlatform === "string" &&
+      headerPlatform.toLowerCase() === "mobile") ||
+    (typeof bodyPlatform === "string" &&
+      bodyPlatform.toLowerCase() === "mobile")
+  );
+}
 
 function getAccessCookieOptions() {
   const isProduction = process.env.NODE_ENV === "production";
@@ -41,7 +52,9 @@ function getRefreshCookieOptions(maxAge) {
   };
 }
 
-function clearAuthCookies(res) {
+function clearAuthCookies(res, shouldClear) {
+  if (!shouldClear) return;
+
   const isProduction = process.env.NODE_ENV === "production";
 
   res.clearCookie("token", {
@@ -59,15 +72,36 @@ function clearAuthCookies(res) {
   });
 }
 
+function extractRefreshToken(req) {
+  const bodyToken =
+    typeof req.body?.refreshToken === "string" &&
+    req.body.refreshToken.trim()
+      ? req.body.refreshToken.trim()
+      : null;
+
+  if (bodyToken) {
+    return { token: bodyToken, isCookieAuth: false };
+  }
+
+  if (req.cookies?.refreshToken) {
+    return { token: req.cookies.refreshToken, isCookieAuth: true };
+  }
+
+  return { token: null, isCookieAuth: false };
+}
+
 export async function refreshController(req, res) {
   let rotatedSessionId = null;
+  let isCookieAuth = false;
 
   try {
-    // 1. Read the refresh token from its HttpOnly cookie.
-    const presentedToken = req.cookies?.refreshToken;
+    // 1. Read the refresh token from request body (mobile) or HttpOnly cookie (web).
+    const extracted = extractRefreshToken(req);
+    const presentedToken = extracted.token;
+    isCookieAuth = extracted.isCookieAuth;
 
     if (!presentedToken) {
-      clearAuthCookies(res);
+      clearAuthCookies(res, isCookieAuth);
 
       return res.status(401).json({
         success: false,
@@ -108,7 +142,7 @@ export async function refreshController(req, res) {
 
     // 5. Handle invalid, reused, revoked or expired refresh tokens.
     if (result.status !== "ROTATED") {
-      clearAuthCookies(res);
+      clearAuthCookies(res, isCookieAuth);
 
       const messages = {
         INVALID_TOKEN: "Invalid refresh token. Please log in again.",
@@ -142,7 +176,7 @@ export async function refreshController(req, res) {
       !user.mobileVerifiedAt
     ) {
       await revokeSession(session._id);
-      clearAuthCookies(res);
+      clearAuthCookies(res, isCookieAuth);
 
       return res.status(401).json({
         success: false,
@@ -173,7 +207,7 @@ export async function refreshController(req, res) {
 
     if (remainingSessionMs <= 0) {
       await revokeSession(session._id);
-      clearAuthCookies(res);
+      clearAuthCookies(res, isCookieAuth);
 
       return res.status(401).json({
         success: false,
@@ -181,7 +215,7 @@ export async function refreshController(req, res) {
       });
     }
 
-    // 9. Set the new access and refresh cookies.
+    // 9. Set the new access and refresh cookies for browser/cookie clients.
     res.cookie(
       "token",
       accessToken,
@@ -194,7 +228,9 @@ export async function refreshController(req, res) {
       getRefreshCookieOptions(remainingSessionMs)
     );
 
-    // 10. Return success without exposing either raw token.
+    // 10. Return success, including rotated tokens in JSON for mobile clients.
+    const mobileClient = isMobileRequest(req);
+
     return res.status(200).json({
       success: true,
       message: "Session refreshed successfully.",
@@ -203,6 +239,12 @@ export async function refreshController(req, res) {
         mobileNumber: user.mobileNumber,
         role: user.role,
       },
+      ...(mobileClient
+        ? {
+            accessToken,
+            refreshToken: result.refreshToken,
+          }
+        : {}),
     });
   } catch (error) {
     if (rotatedSessionId) {

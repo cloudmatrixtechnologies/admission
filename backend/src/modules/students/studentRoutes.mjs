@@ -18,6 +18,11 @@ import {
 } from "./studentAccessMiddleware.mjs";
 
 import { addStudentController } from "./addStudentController.mjs";
+import {
+  requestStudentMobileOtp,
+  verifyStudentMobileOtp,
+  confirmStudentLoginSetup,
+} from "./studentLoginMobileController.mjs";
 
 import { receiveAndValidateStudentPhoto } from "./studentPhotoValidation.mjs";
 import { uploadStudentPhotoController } from "./studentPhotoController.mjs";
@@ -32,7 +37,6 @@ import {
   getStudentDocumentsController,
   viewStudentDocumentController,
   downloadStudentDocumentController,
-  deleteStudentDocumentController,
 } from "../studentDocuments/studentDocumentController.mjs";
 
 import {
@@ -51,6 +55,7 @@ import {
 
 import Student from "./studentModel.mjs";
 import User from "../users/userModel.mjs";
+import Lead from "../leads/leadModel.mjs";
 
 const router = Router();
 
@@ -66,6 +71,32 @@ router.post(
   requireAuth,
   allowRoles("parent"),
   addStudentController
+);
+// Set up or update a Student's separate login mobile.
+router.post(
+  "/:studentId/login-mobile/request",
+  requireAuth,
+  allowRoles("parent"),
+  requireStudentProfileAccess,
+  requestStudentMobileOtp
+);
+
+// Verify the Student login mobile OTP.
+router.post(
+  "/:studentId/login-mobile/verify",
+  requireAuth,
+  allowRoles("parent"),
+  requireStudentProfileAccess,
+  verifyStudentMobileOtp
+);
+
+// Confirm Student login setup using the Parent's current password.
+router.post(
+  "/:studentId/login-mobile/confirm",
+  requireAuth,
+  allowRoles("parent"),
+  requireStudentProfileAccess,
+  confirmStudentLoginSetup
 );
 
 // Upload or replace a student photo.
@@ -121,24 +152,17 @@ router.get(
   requireStudentDocumentOwner,
   downloadStudentDocumentController
 );
-// Delete a student document.
-router.delete(
-  "/:studentId/documents/:documentId",
-  requireAuth,
-  requireStudentDocumentAccess,
-  requireStudentDocumentOwner,
-  deleteStudentDocumentController
-);
+
 
 // Retrieve student profiles.
-// Parent and Student can view their own profiles.
-// Super Admin and Manager Admin can view all active profiles.
 router.get("/", requireAuth, async (req, res, next) => {
   try {
     const userId = req.user.id;
     const role = req.user.role;
 
     let ownershipFilter = {};
+    let assignedStaff = false;
+    let fullVisibilityStudentIds = new Set();
 
     if (role === "parent") {
       ownershipFilter = { parentUser: userId };
@@ -146,6 +170,46 @@ router.get("/", requireAuth, async (req, res, next) => {
       ownershipFilter = { studentUser: userId };
     } else if (role === "superAdmin" || role === "managerAdmin") {
       ownershipFilter = {};
+    } else if (
+      role === "collegeAdmin" ||
+      role === "consultationAdmin"
+    ) {
+      assignedStaff = true;
+
+      // Find only active Leads assigned to this user
+      // under their exact admin role.
+      const assignedLeads = await Lead.find({
+        assignedAdmin: userId,
+        assignedAdminRole: role,
+        isActive: true,
+      })
+        .select("student status")
+        .lean();
+
+      const assignedStudentIds = [
+        ...new Set(
+          assignedLeads
+            .filter((lead) => lead.student)
+            .map((lead) => lead.student.toString())
+        ),
+      ];
+
+      // A Student receives full visibility if at least one
+      // matching active Lead is accepted or re_requested.
+      fullVisibilityStudentIds = new Set(
+        assignedLeads
+          .filter(
+            (lead) =>
+              lead.student &&
+              ["accepted", "re_requested"].includes(lead.status)
+          )
+          .map((lead) => lead.student.toString())
+      );
+
+      // Never return Students without an active matching assignment.
+      ownershipFilter = {
+        _id: { $in: assignedStudentIds },
+      };
     } else {
       return res.status(403).json({
         success: false,
@@ -163,16 +227,12 @@ router.get("/", requireAuth, async (req, res, next) => {
       .sort({ createdAt: -1 })
       .lean();
 
-    return res.status(200).json({
-      success: true,
-      message: "Student profiles retrieved successfully.",
-      count: students.length,
-      students: students.map((student) => ({
+    const studentResponses = students.map((student) => {
+      const response = {
         id: student._id.toString(),
         studentId: student.studentId,
         parentRelationship: student.parentRelationship,
         fullName: student.fullName,
-        email: student.email,
         dateOfBirth: student.dateOfBirth,
         gender: student.gender,
         religion: student.religion,
@@ -184,7 +244,26 @@ router.get("/", requireAuth, async (req, res, next) => {
         educationHistory: student.educationHistory,
         status: student.status,
         createdAt: student.createdAt,
-      })),
+      };
+
+      // Owners and SuperAdmin/ManagerAdmin retain the existing
+      // email visibility. Assigned staff receive email only
+      // after accepted or re_requested.
+      if (
+        !assignedStaff ||
+        fullVisibilityStudentIds.has(student._id.toString())
+      ) {
+        response.email = student.email;
+      }
+
+      return response;
+    });
+
+    return res.status(200).json({
+      success: true,
+      message: "Student profiles retrieved successfully.",
+      count: studentResponses.length,
+      students: studentResponses,
     });
   } catch (error) {
     return next(error);
@@ -259,6 +338,7 @@ router.get(
   }
 );
 
+
 // College Admin and authorized College Staff can view accepted student details.
 router.get(
   "/:studentId/college-view",
@@ -283,6 +363,7 @@ router.get(
     });
   }
 );
+
 
 // Add one education qualification.
 router.post(

@@ -4,6 +4,7 @@
   background: #f8fafc;
   padding: 94px 24px 56px;
   color: #0f172a;
+  overflow-x: clip;
 }
 
 .sp-main-container {
@@ -12,7 +13,8 @@
   display: grid;
   grid-template-columns: 280px minmax(0, 1fr);
   gap: 24px;
-  align-items: start;
+  align-items: flex-start;
+  overflow: visible;
 }
 
 .sp-toast-banner {
@@ -31,11 +33,16 @@
 
 /* ==================== LEFT SIDEBAR ==================== */
 .sp-left-sidebar {
+  position: sticky;
+  top: 94px; /* 74px fixed navbar + 20px gap */
+  align-self: flex-start;
   display: flex;
   flex-direction: column;
   gap: 16px;
-  position: sticky;
-  top: 24px;
+  max-height: calc(100vh - 114px);
+  overflow-y: auto;
+  padding-bottom: 4px;
+  scrollbar-width: thin;
 }
 
 .sp-identity-card {
@@ -1003,6 +1010,8 @@
 
   .sp-left-sidebar {
     position: static;
+    max-height: none;
+    overflow-y: visible;
   }
 
   .sp-steps-4-grid,
@@ -1014,7 +1023,7 @@
 
 @media (max-width: 640px) {
   .sp-page-shell {
-    padding: 16px 12px 40px;
+    padding: 84px 12px 40px; /* 68px mobile navbar + 16px gap */
   }
 
   .sp-completion-top {

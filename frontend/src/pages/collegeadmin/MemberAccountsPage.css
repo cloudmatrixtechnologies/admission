@@ -3,9 +3,10 @@
   flex-direction: column;
   gap: 20px;
   width: 100%;
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  color: #1e293b;
+  max-width: none;
   box-sizing: border-box;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  color: #0f172a;
 }
 
 .map-header {
@@ -15,35 +16,31 @@
 }
 
 .map-title {
+  margin: 0;
   font-size: 24px;
   font-weight: 900;
   color: #0f172a;
-  margin: 0;
-  letter-spacing: -0.4px;
+  letter-spacing: -0.02em;
 }
 
 .map-subtitle {
-  font-size: 12px;
+  margin: 0;
+  font-size: 13px;
   font-weight: 500;
   color: #64748b;
-  margin: 0;
 }
 
-/* Two-Column Grid */
-.map-grid {
-  display: grid;
-  grid-template-columns: 1.35fr 1fr;
-  gap: 20px;
-  align-items: start;
-}
-
-@media (max-width: 1024px) {
-  .map-grid {
-    grid-template-columns: 1fr;
-  }
+.map-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  width: 100%;
+  max-width: none;
 }
 
 .map-card {
+  width: 100%;
+  max-width: none;
   background-color: #ffffff;
   border: 1px solid #e2e8f0;
   border-radius: 18px;
@@ -53,219 +50,374 @@
 }
 
 .map-card-title {
-  font-size: 14px;
+  margin: 0 0 16px 0;
+  font-size: 15px;
   font-weight: 800;
   color: #0f172a;
-  margin: 0 0 16px 0;
 }
 
-/* Form Fields */
 .map-form {
   display: flex;
   flex-direction: column;
   gap: 14px;
+  width: 100%;
 }
 
 .map-field {
   display: flex;
   flex-direction: column;
   gap: 6px;
+  width: 100%;
 }
 
 .map-label {
-  font-size: 12px;
+  font-size: 12.5px;
   font-weight: 700;
-  color: #334155;
+  color: #1e293b;
 }
 
-.map-req {
-  color: #ef4444;
+.map-required {
+  color: #dc2626;
 }
 
 .map-input,
 .map-select {
   width: 100%;
   padding: 10px 14px;
-  font-size: 12.5px;
-  border-radius: 12px;
-  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  border: 1px solid #cbd5e1;
   background-color: #ffffff;
   color: #0f172a;
-  outline: none;
+  font-size: 13px;
   box-sizing: border-box;
+  outline: none;
   transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 
 .map-input:focus,
 .map-select:focus {
   border-color: #0066ff;
-  box-shadow: 0 0 0 3px rgba(0, 102, 255, 0.08);
+  box-shadow: 0 0 0 3px rgba(0, 102, 255, 0.12);
 }
 
-.map-input::placeholder {
-  color: #94a3b8;
+.map-password-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+}
+
+.map-password-wrap .map-input {
+  padding-right: 68px;
+}
+
+.map-toggle-pass-btn {
+  position: absolute;
+  right: 10px;
+  border: none;
+  background: transparent;
+  color: #2563eb;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+  padding: 4px 6px;
 }
 
 .map-submit-btn {
-  margin-top: 4px;
+  margin-top: 6px;
   width: 100%;
   padding: 11px 16px;
+  border-radius: 10px;
   border: none;
-  border-radius: 12px;
   background-color: #0066ff;
   color: #ffffff;
-  font-size: 12.5px;
+  font-size: 13.5px;
   font-weight: 700;
+  cursor: pointer;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
-  cursor: pointer;
-  box-shadow: 0 4px 12px rgba(0, 102, 255, 0.25);
-  transition: background-color 0.15s ease, transform 0.1s ease;
+  transition: background-color 0.15s ease;
 }
 
 .map-submit-btn:hover {
   background-color: #0052cc;
 }
 
-.map-submit-btn:active {
-  transform: scale(0.99);
-}
-
 .map-note {
+  margin: 10px 0 0 0;
   font-size: 11px;
   color: #94a3b8;
-  margin: 4px 0 0 0;
-  line-height: 1.45;
 }
 
-/* Right Column Stack */
-.map-right-col {
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
+.map-alert-success {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background-color: #ecfdf5;
+  border: 1px solid #a7f3d0;
+  color: #047857;
+  font-size: 12px;
+  font-weight: 700;
 }
 
-.map-existing-card {
-  min-height: 220px;
-  display: flex;
-  flex-direction: column;
+.map-alert-error {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background-color: #fef2f2;
+  border: 1px solid #fecaca;
+  color: #b91c1c;
+  font-size: 12px;
+  font-weight: 700;
 }
 
-.map-empty-state {
-  flex: 1;
+/* Existing Members Card */
+.map-empty-members {
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: 20px 10px;
   text-align: center;
-  color: #94a3b8;
+  padding: 24px 14px;
+  gap: 6px;
+  width: 100%;
 }
 
 .map-empty-icon {
-  font-size: 32px;
-  color: #cbd5e1;
-  margin-bottom: 6px;
+  color: #334155;
+  font-size: 20px;
+  line-height: 1;
 }
 
 .map-empty-count {
-  font-size: 24px;
+  font-size: 22px;
   font-weight: 900;
-  color: #334155;
-  margin: 0;
-  line-height: 1.1;
+  color: #0f172a;
 }
 
-.map-empty-text {
+.map-empty-sub {
+  margin: 0;
   font-size: 12px;
   color: #94a3b8;
-  margin: 6px 0 0 0;
 }
 
-/* Member List Items */
-.map-members-list {
+.map-member-list {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 12px;
+  width: 100%;
 }
 
 .map-member-item {
-  padding: 12px 14px;
-  border-radius: 12px;
-  background-color: #f8fafc;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding: 14px 16px;
+  border-radius: 14px;
   border: 1px solid #e2e8f0;
+  background-color: #f8fafc;
+}
+
+.map-member-main {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 200px;
+  flex: 1;
+}
+
+.map-member-name {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 800;
+  color: #0f172a;
+}
+
+.map-member-meta {
+  margin: 0;
+  font-size: 12px;
+  color: #64748b;
+  font-weight: 500;
+}
+
+.map-member-subdetails {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  font-size: 11.5px;
+  color: #475569;
+  margin-top: 2px;
+}
+
+.map-member-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.map-role-pill {
+  padding: 4px 10px;
+  border-radius: 999px;
+  background-color: #eff6ff;
+  border: 1px solid #bfdbfe;
+  color: #1d4ed8;
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+.map-icon-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  border: 1px solid #e2e8f0;
+  background-color: #ffffff;
+  color: #334155;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.map-icon-btn.view:hover {
+  border-color: #93c5fd;
+  background-color: #eff6ff;
+  color: #1d4ed8;
+}
+
+.map-icon-btn.edit:hover {
+  border-color: #fcd34d;
+  background-color: #fffbeb;
+  color: #b45309;
+}
+
+.map-icon-btn.remove:hover {
+  border-color: #fca5a5;
+  background-color: #fef2f2;
+  color: #dc2626;
+}
+
+/* Inline Edit Box */
+.map-edit-box {
+  width: 100%;
+  margin-top: 10px;
+  padding-top: 12px;
+  border-top: 1px solid #e2e8f0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 10px;
+  align-items: end;
+}
+
+.map-edit-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.map-save-btn {
+  padding: 9px 14px;
+  border-radius: 9px;
+  border: none;
+  background-color: #2563eb;
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.map-cancel-btn {
+  padding: 9px 12px;
+  border-radius: 9px;
+  border: 1px solid #cbd5e1;
+  background-color: #ffffff;
+  color: #334155;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+/* Selected Member Details Drawer / Card */
+.map-detail-box {
+  margin-top: 14px;
+  padding: 16px;
+  border-radius: 14px;
+  border: 1px solid #dbeafe;
+  background-color: #f8fafc;
+}
+
+.map-detail-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
+  margin-bottom: 12px;
 }
 
-.map-member-name {
-  font-size: 12.5px;
+.map-detail-title {
+  margin: 0;
+  font-size: 14px;
   font-weight: 800;
   color: #0f172a;
-  margin: 0;
 }
 
-.map-member-meta {
+.map-detail-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 12px;
+  font-size: 12.5px;
+}
+
+.map-detail-label {
+  display: block;
   font-size: 11px;
-  color: #64748b;
-  margin: 2px 0 0 0;
-}
-
-.map-member-role {
-  color: #0066ff;
   font-weight: 700;
+  color: #64748b;
+  text-transform: uppercase;
+  margin-bottom: 2px;
 }
 
-.map-del-btn {
-  background: transparent;
-  border: none;
-  color: #94a3b8;
-  font-size: 14px;
-  cursor: pointer;
-  padding: 4px 8px;
-  border-radius: 8px;
-  transition: all 0.15s ease;
+.map-detail-val {
+  font-weight: 700;
+  color: #0f172a;
+  word-break: break-word;
 }
 
-.map-del-btn:hover {
-  background-color: #fef2f2;
-  color: #ef4444;
-}
-
-/* Permissions Callout */
-.map-perm-box {
+/* Account Permissions Card */
+.map-perm-banner {
   display: flex;
   align-items: flex-start;
-  gap: 12px;
+  gap: 10px;
   padding: 12px 14px;
   border-radius: 12px;
   background-color: #eff6ff;
   border: 1px solid #dbeafe;
-}
-
-.map-perm-badge {
-  width: 20px;
-  height: 20px;
-  border-radius: 50%;
-  background-color: #0066ff;
-  color: #ffffff;
-  font-size: 11px;
-  font-weight: 800;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  margin-top: 1px;
-}
-
-.map-perm-text {
+  color: #1e3a8a;
   font-size: 12px;
   font-weight: 600;
-  color: #475569;
-  margin: 0;
   line-height: 1.45;
+  margin-bottom: 12px;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.map-perm-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+}
+
+.map-perm-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #334155;
+  cursor: pointer;
+  padding: 4px 0;
 }

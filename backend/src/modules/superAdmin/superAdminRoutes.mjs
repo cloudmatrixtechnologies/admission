@@ -5,6 +5,9 @@ import { requireAuth } from "../auth/authMiddleware.mjs";
 import { allowRoles } from "../auth/roleMiddleware.mjs";
 
 import { createAdminController } from "./createAdminController.mjs";
+import { updateAdminController } from "./updateAdminController.mjs";
+import { updateAdminStatusController } from "./updateAdminStatusController.mjs";
+import { updateAdminPermissionsController } from "./updateAdminPermissionsController.mjs";
 
 const router = Router();
 
@@ -15,6 +18,24 @@ router.post(
   requireAuth,
   allowRoles("superAdmin"),
   createAdminController
+);
+router.patch(
+  "/admins/:adminId",
+  requireAuth,
+  allowRoles("superAdmin"),
+  updateAdminController
+);
+router.patch(
+  "/admins/:adminId/status",
+  requireAuth,
+  allowRoles("superAdmin"),
+  updateAdminStatusController
+);
+router.patch(
+  "/admins/:adminId/permissions",
+  requireAuth,
+  allowRoles("superAdmin"),
+  updateAdminPermissionsController
 );
 
 export default router;

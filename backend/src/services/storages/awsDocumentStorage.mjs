@@ -36,19 +36,33 @@ function getOriginalContentType(originalFormat) {
     return contentType;
 }
 
+
 function validateStorageKey(storageKey) {
     if (
         typeof storageKey !== "string" ||
         !storageKey.trim() ||
-        storageKey.startsWith("/") ||
+        storageKey !== storageKey.trim() ||
         storageKey.includes("\\") ||
-        storageKey.split("/").includes("..")
+        /[\u0000-\u001F\u007F]/.test(storageKey)
+    ) {
+        throw new Error("INVALID_DOCUMENT_STORAGE_KEY");
+    }
+
+    const segments = storageKey.split("/");
+
+    if (
+        segments.length !== 2 ||
+        segments[0] !== "originals" ||
+        !/^student-[a-f0-9]{24}-.+\.(pdf|jpg|jpeg|png|webp)$/i.test(
+            segments[1]
+        )
     ) {
         throw new Error("INVALID_DOCUMENT_STORAGE_KEY");
     }
 
     return storageKey;
 }
+
 
 function getOriginalObjectKey(originalStorageKey, originalFormat) {
     if (
@@ -239,15 +253,35 @@ export async function generateOriginalDownloadUrl({
 
 export async function deleteDocumentAsset({
     storageKey,
+    signal,
 }) {
     const safeStorageKey = validateStorageKey(storageKey);
+
+    if (
+        signal &&
+        typeof signal.addEventListener !== "function"
+    ) {
+        throw new Error("INVALID_DOCUMENT_DELETE_ABORT_SIGNAL");
+    }
+
+    if (signal?.aborted) {
+        throw signal.reason ||
+            new Error("STUDENT_DOCUMENT_DELETE_CANCELLED");
+    }
 
     await s3Client.send(
         new DeleteObjectCommand({
             Bucket: awsBucketName,
             Key: safeStorageKey,
-        })
+        }),
+        {
+            abortSignal: signal,
+        }
     );
+
+    if (signal?.aborted) {
+        throw new Error("DOCUMENT_ASSET_DELETE_ABORTED");
+    }
 
     return {
         deleted: true,

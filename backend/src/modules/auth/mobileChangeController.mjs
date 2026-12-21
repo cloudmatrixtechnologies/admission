@@ -3,6 +3,8 @@ import mongoose from "mongoose";
 import bcrypt from "bcryptjs";
 
 import User from "../users/userModel.mjs";
+import Student from "../students/studentModel.mjs";
+import Family from "../family/familyModel.mjs";
 
 import {
     createOtp,
@@ -53,7 +55,6 @@ export async function requestMobileChangeOtp(req, res) {
             });
         }
 
-        // The new number must differ from the current login number.
         if (mobile === req.user.mobileNumber) {
             return res.status(400).json({
                 success: false,
@@ -61,7 +62,6 @@ export async function requestMobileChangeOtp(req, res) {
             });
         }
 
-        // A registered number cannot be assigned to another account.
         const existingUser = await User.exists({
             mobileNumber: mobile,
         });
@@ -73,17 +73,19 @@ export async function requestMobileChangeOtp(req, res) {
             });
         }
 
-        // Create an OTP using the existing OTP service.
         const otpData = await createOtp(mobile, "mobileChange");
 
         try {
             await sendOtpSms(mobile, otpData.otpForDelivery);
         } catch (error) {
-            // Delete only the OTP associated with this failed delivery.
-            await discardUndeliveredOtp({
-                otpRecordId: otpData.otpRecordId,
-                otpHash: otpData.otpHash,
-            });
+            try {
+                await discardUndeliveredOtp({
+                    otpRecordId: otpData.otpRecordId,
+                    otpHash: otpData.otpHash,
+                });
+            } catch {
+                // Do not expose internal errors or OTP details.
+            }
 
             throw error;
         }
@@ -101,7 +103,10 @@ export async function requestMobileChangeOtp(req, res) {
             });
         }
 
-        if (error.message === "SMS_PROVIDER_NOT_CONFIGURED") {
+        if (
+            typeof error.message === "string" &&
+            error.message.startsWith("SMS_PROVIDER_")
+        ) {
             return res.status(503).json({
                 success: false,
                 message: "OTP delivery is currently unavailable.",
@@ -157,8 +162,6 @@ export async function verifyMobileChangeOtp(req, res) {
             });
         }
 
-        // Check availability again because another account
-        // might have registered this number after the OTP request.
         const existingUser = await User.exists({
             mobileNumber: mobile,
         });
@@ -247,8 +250,6 @@ export async function confirmMobileChange(req, res) {
         let outcome = null;
 
         await mongoSession.withTransaction(async () => {
-            // Find the same account and current mobile number
-            // that were authenticated by the middleware.
             const user = await User.findOne({
                 _id: req.user.id,
                 mobileNumber: req.user.mobileNumber,
@@ -262,7 +263,6 @@ export async function confirmMobileChange(req, res) {
                 return;
             }
 
-            // Verify the current password before consuming the grant.
             const passwordMatches = await bcrypt.compare(
                 currentPassword,
                 user.passwordHash
@@ -273,7 +273,6 @@ export async function confirmMobileChange(req, res) {
                 return;
             }
 
-            // Check whether another account already owns this number.
             const existingUser = await User.findOne({
                 mobileNumber: mobile,
                 _id: { $ne: user._id },
@@ -284,7 +283,6 @@ export async function confirmMobileChange(req, res) {
                 return;
             }
 
-            // Consume the OTP verification grant inside this transaction.
             await consumeVerificationGrant({
                 mobile,
                 purpose: "mobileChange",
@@ -294,8 +292,6 @@ export async function confirmMobileChange(req, res) {
 
             const now = new Date();
 
-            // Only update if the account still has the same
-            // mobile number and password hash we just verified.
             const updatedUser = await User.findOneAndUpdate(
                 {
                     _id: user._id,
@@ -316,15 +312,55 @@ export async function confirmMobileChange(req, res) {
                 }
             );
 
-            // Throwing aborts the transaction, including grant consumption.
             if (!updatedUser) {
                 const error = new Error("MOBILE_CHANGE_CONCURRENT_UPDATE");
                 error.code = "MOBILE_CHANGE_CONCURRENT_UPDATE";
                 throw error;
             }
 
-            // Revoke every session belonging to this account.
-            // Other linked accounts are not affected.
+            // Find every active Student profile belonging to this Parent.
+            const students = await Student.find({
+                parentUser: user._id,
+                status: "active",
+            })
+                .select("parentRelationship")
+                .session(mongoSession)
+                .lean();
+
+            // Collect unique Parent relationship roles.
+            const relationships = [
+                ...new Set(
+                    students
+                        .map((student) => student.parentRelationship)
+                        .filter((relationship) =>
+                            ["father", "mother", "guardian"].includes(relationship)
+                        )
+                ),
+            ];
+
+            // Synchronize all matching mobile fields in the shared Family record.
+            if (relationships.length > 0) {
+                const familyUpdate = {};
+
+                for (const relationship of relationships) {
+                    familyUpdate[`${relationship}.mobileNumber`] = mobile;
+                }
+
+                await Family.updateOne(
+                    {
+                        parentUser: user._id,
+                    },
+                    {
+                        $set: familyUpdate,
+                    },
+                    {
+                        session: mongoSession,
+                        runValidators: true,
+                    }
+                );
+            }
+
+            // Revoke every session belonging to this Parent.
             await revokeAllUserSessions(
                 user._id,
                 mongoSession
@@ -361,8 +397,7 @@ export async function confirmMobileChange(req, res) {
             });
         }
 
-        // The mobile number has changed and all account sessions
-        // have been revoked. Clear both authentication cookies.
+        // Clear both authentication cookies after successful confirmation.
         const isProduction = process.env.NODE_ENV === "production";
 
         res.clearCookie("token", {

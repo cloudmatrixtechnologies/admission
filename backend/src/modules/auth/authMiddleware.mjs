@@ -1,4 +1,3 @@
-
 import jwt from "jsonwebtoken";
 import mongoose from "mongoose";
 
@@ -13,9 +12,11 @@ import {
 const JWT_ISSUER = "admission-panel-api";
 const JWT_AUDIENCE = "admission-panel-client";
 
-// Clear only the access cookie.
-// Keep the refresh cookie so the frontend can renew the access token.
-function clearAccessCookie(res) {
+// Clear only the access cookie when cookie auth was used.
+// Keep the refresh cookie so a web client can renew the access token.
+function clearAccessCookie(res, shouldClear) {
+  if (!shouldClear) return;
+
   const isProduction = process.env.NODE_ENV === "production";
 
   res.clearCookie("token", {
@@ -26,8 +27,10 @@ function clearAccessCookie(res) {
   });
 }
 
-// Clear both cookies when the database session is no longer valid.
-function clearAuthCookies(res) {
+// Clear both cookies when the database session is no longer valid (for cookie clients).
+function clearAuthCookies(res, shouldClear) {
+  if (!shouldClear) return;
+
   const isProduction = process.env.NODE_ENV === "production";
 
   res.clearCookie("token", {
@@ -45,14 +48,34 @@ function clearAuthCookies(res) {
   });
 }
 
+// Prefer Authorization: Bearer <token> for mobile/API clients; fall back to cookie for web.
+function extractAccessToken(req) {
+  const authHeader = req.headers?.authorization;
+
+  if (typeof authHeader === "string" && authHeader.startsWith("Bearer ")) {
+    const bearerToken = authHeader.slice(7).trim();
+    if (bearerToken) {
+      return { token: bearerToken, isCookieAuth: false };
+    }
+  }
+
+  if (req.cookies?.token) {
+    return { token: req.cookies.token, isCookieAuth: true };
+  }
+
+  return { token: null, isCookieAuth: false };
+}
+
 export async function requireAuth(req, res, next) {
+  let isCookieAuth = false;
+
   try {
-    // 1. Read the access token from the cookie.
-    const token = req.cookies?.token;
+    // 1. Read the access token from Bearer header or cookie.
+    const extracted = extractAccessToken(req);
+    const token = extracted.token;
+    isCookieAuth = extracted.isCookieAuth;
 
     if (!token) {
-      // Do not clear the refresh cookie here.
-      // The frontend may use it to obtain a new access token.
       return res.status(401).json({
         success: false,
         message: "Authentication required. Please log in.",
@@ -87,7 +110,7 @@ export async function requireAuth(req, res, next) {
       !mongoose.isValidObjectId(payload.sub) ||
       !mongoose.isValidObjectId(payload.sid)
     ) {
-      clearAccessCookie(res);
+      clearAccessCookie(res, isCookieAuth);
 
       return res.status(401).json({
         success: false,
@@ -102,7 +125,7 @@ export async function requireAuth(req, res, next) {
     });
 
     if (!session) {
-      clearAuthCookies(res);
+      clearAuthCookies(res, isCookieAuth);
 
       return res.status(401).json({
         success: false,
@@ -119,27 +142,18 @@ export async function requireAuth(req, res, next) {
         await revokeSession(session._id);
       }
 
-      clearAuthCookies(res);
+      clearAuthCookies(res, isCookieAuth);
 
       return res.status(401).json({
         success: false,
         message: "Your session has expired. Please log in again.",
       });
     }
-
-    // 7. Find and validate the user account.
-   const user = await User.findById(payload.sub).select(
-  "_id mobileNumber role status mobileVerifiedAt mustChangePassword"
-);
    
-let staffPermissions = {};
-
-if (
-    ["collegeStaff", "consultationStaff"].includes(user.role)
-) {
-    staffPermissions = user.permissions || {};
-}
-
+    // 7. Find and validate the user account.
+    const user = await User.findById(payload.sub).select(
+      "_id mobileNumber role status mobileVerifiedAt mustChangePassword permissions"
+    );
 
     if (
       !user ||
@@ -148,7 +162,7 @@ if (
       user.role !== payload.role
     ) {
       await revokeSession(session._id);
-      clearAuthCookies(res);
+      clearAuthCookies(res, isCookieAuth);
 
       return res.status(401).json({
         success: false,
@@ -156,16 +170,26 @@ if (
       });
     }
 
+    // Load permissions only for staff accounts.
+    let staffPermissions = {};
+
+    if (
+      ["collegeStaff", "consultationStaff"].includes(user.role)
+    ) {
+      staffPermissions = user.permissions || {};
+    }
+
     // 8. Attach authenticated information to the request.
     req.user = {
-  id: user._id.toString(),
-  mobileNumber: user.mobileNumber,
-  role: user.role,
-  permissions: staffPermissions,
-  mustChangePassword: user.mustChangePassword,
-};
+      id: user._id.toString(),
+      mobileNumber: user.mobileNumber,
+      role: user.role,
+      permissions: staffPermissions,
+      mustChangePassword: user.mustChangePassword,
+    };
 
     req.sessionId = session._id.toString();
+
 
     // Meaningful activity is handled by the separate activity endpoint.
     return next();
@@ -176,8 +200,8 @@ if (
       )
     ) {
       // The access token is invalid or expired.
-      // Preserve the refresh cookie so a valid session can be refreshed.
-      clearAccessCookie(res);
+      // Preserve the refresh cookie so a valid cookie session can be refreshed.
+      clearAccessCookie(res, isCookieAuth);
 
       return res.status(401).json({
         success: false,

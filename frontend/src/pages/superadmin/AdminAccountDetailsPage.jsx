@@ -1,7 +1,7 @@
 import React from 'react';
 import './AdminAccountDetails.css';
 
-// Dummy fallback record (used when opened without a selected record)
+// Fallback record (kept exported so AdminAccountsPage.jsx import doesn't break)
 export const DUMMY_SELECTED_ADMIN = {
   id: 'ADM-9189',
   name: 'prabu',
@@ -22,7 +22,7 @@ export const DUMMY_SELECTED_ADMIN = {
   },
 };
 
-export default function AdminAccountDetailsPage({ account, onBack, onEdit }) {
+export default function AdminAccountDetailsPage({ account, onBack }) {
   const data = account || DUMMY_SELECTED_ADMIN;
 
   const getInitials = (name) => {
@@ -63,23 +63,6 @@ export default function AdminAccountDetailsPage({ account, onBack, onEdit }) {
             Admission Panel / Super Admin / Admin Accounts / Admin Details
           </p>
         </div>
-
-        <button type="button" onClick={() => onEdit && onEdit(data)} className="aad-edit-btn">
-          <svg
-            width="16"
-            height="16"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2.2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          >
-            <path d="M12 20h9" />
-            <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
-          </svg>
-          <span>Edit Account</span>
-        </button>
       </div>
 
       {/* Profile Overview Card */}
@@ -87,10 +70,10 @@ export default function AdminAccountDetailsPage({ account, onBack, onEdit }) {
         <div className="aad-profile-left">
           <div className="aad-avatar">{getInitials(data.name)}</div>
           <div>
-            <h2 className="aad-profile-name">{data.name}</h2>
+            <h2 className="aad-profile-name">{data.name || 'N/A'}</h2>
             <p className="aad-profile-meta">
-              {data.type} <span className="aad-meta-sep">•</span>{' '}
-              {data.id || 'ADM-9189'}
+              {data.type || 'Admin'} <span className="aad-meta-sep">•</span>{' '}
+              {data.id || 'N/A'}
             </p>
           </div>
         </div>
@@ -100,7 +83,7 @@ export default function AdminAccountDetailsPage({ account, onBack, onEdit }) {
             {data.status || 'Active'}
           </span>
           <p className="aad-created-sub">
-            Created on: {data.created || '27 Nov 2026, 11:30 AM'}
+            Created on: {data.created || 'N/A'}
           </p>
         </div>
       </div>
@@ -129,24 +112,26 @@ export default function AdminAccountDetailsPage({ account, onBack, onEdit }) {
         <div className="aad-info-grid">
           <div>
             <p className="aad-field-lbl">Full Name</p>
-            <p className="aad-field-val">{data.name}</p>
+            <p className="aad-field-val">{data.name || 'N/A'}</p>
           </div>
           <div>
-            <p className="aad-field-lbl">Username</p>
-            <p className="aad-field-val aad-mono-val">{data.username}</p>
+            <p className="aad-field-lbl">Username / Mobile</p>
+            <p className="aad-field-val aad-mono-val">
+              {data.username || data.mobile || 'N/A'}
+            </p>
           </div>
           <div>
             <p className="aad-field-lbl">Account Type</p>
-            <span className="aad-type-pill">{data.type}</span>
+            <span className="aad-type-pill">{data.type || 'N/A'}</span>
           </div>
 
           <div>
             <p className="aad-field-lbl">Email ID</p>
-            <p className="aad-field-val">{data.email}</p>
+            <p className="aad-field-val">{data.email || 'N/A'}</p>
           </div>
           <div>
             <p className="aad-field-lbl">Created On</p>
-            <p className="aad-field-val">{data.created || '27 Nov 2026, 11:30 AM'}</p>
+            <p className="aad-field-val">{data.created || 'N/A'}</p>
           </div>
           <div>
             <p className="aad-field-lbl">Last Login</p>
@@ -154,8 +139,8 @@ export default function AdminAccountDetailsPage({ account, onBack, onEdit }) {
           </div>
 
           <div className="aad-span-full">
-            <p className="aad-field-lbl">Assigned College</p>
-            <p className="aad-field-val">{data.assigned}</p>
+            <p className="aad-field-lbl">Assigned College / Consultancy</p>
+            <p className="aad-field-val">{data.assigned || 'N/A'}</p>
           </div>
         </div>
       </div>
@@ -269,7 +254,7 @@ export default function AdminAccountDetailsPage({ account, onBack, onEdit }) {
           <div>
             <h4 className="aad-footer-title">Account Status</h4>
             <p className="aad-footer-desc">
-              This admin can sign in to the assigned college portal and manage the allotted
+              This admin can sign in to the assigned portal and manage the allotted
               features.
             </p>
           </div>

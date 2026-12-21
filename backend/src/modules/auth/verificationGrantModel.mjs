@@ -12,7 +12,7 @@ const verificationGrantSchema = new mongoose.Schema(
 
     purpose: {
       type: String,
-     enum: ["registration", "mobileChange", "passwordReset"],
+     enum: ["registration", "mobileChange", "passwordReset", "studentMobileSetup"],
       required: true,
       immutable: true,
     },

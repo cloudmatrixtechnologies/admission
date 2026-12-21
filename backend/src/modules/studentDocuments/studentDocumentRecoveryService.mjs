@@ -1,4 +1,3 @@
-
 import { randomUUID } from "node:crypto";
 import mongoose from "mongoose";
 
@@ -10,9 +9,27 @@ import {
     deleteDocumentAsset,
 } from "../../services/storages/studentDocumentStorageService.mjs";
 
+import {
+    acquireStudentOperationLease,
+    startStudentOperationLeaseHeartbeat,
+    commitStudentOperation,
+    releaseStudentOperationLease,
+} from "../accountDeletion/studentDeletionGuardService.mjs";
+
 const recoveryLeaseDurationMs = 5 * 60 * 1000;
 const recoveryRetryDelayMs = 5 * 60 * 1000;
 const defaultBatchSize = 20;
+const maximumBatchSize = 100;
+const recoveryHeartbeatIntervalMs = 60 * 1000;
+
+const recoveryResultTypes = [
+    "restored",
+    "reconciled",
+    "cleaned",
+    "failed",
+    "retry",
+    "skipped",
+];
 
 const recoverableStatuses = [
     "uploading",
@@ -30,6 +47,156 @@ function getErrorMessage(error) {
     );
 }
 
+function validateStudentDocumentStorageKey(
+    storageKey,
+    studentId
+) {
+    if (
+        typeof storageKey !== "string" ||
+        !storageKey.trim()
+    ) {
+        return false;
+    }
+
+    const expectedPrefix =
+        `originals/student-${studentId}-`;
+
+    if (!storageKey.startsWith(expectedPrefix)) {
+        return false;
+    }
+
+    const remainingKey =
+        storageKey.slice(expectedPrefix.length);
+
+    return remainingKey.length > 0;
+}
+
+function validateExistingDocument(attempt, document) {
+    const educationRecordMatches =
+        attempt.educationRecordId == null &&
+        document.educationRecordId == null
+            ? true
+            : attempt.educationRecordId != null &&
+              document.educationRecordId != null &&
+              String(attempt.educationRecordId) ===
+                  String(document.educationRecordId);
+
+    return (
+        String(document.uploadAttempt) === String(attempt._id) &&
+        String(document.student) === String(attempt.student) &&
+        String(document.uploadedBy) === String(attempt.uploadedBy) &&
+        educationRecordMatches &&
+        document.documentType === attempt.documentType &&
+        document.originalFileName === attempt.originalFileName &&
+        document.originalFormat === attempt.originalFormat &&
+        document.originalMimeType === attempt.originalMimeType &&
+        document.originalStorageKey === attempt.originalStorageKey &&
+        document.originalBytes === attempt.originalBytes &&
+        document.storageProvider === attempt.storageProvider
+    );
+}
+function startRecoveryAttemptLeaseHeartbeat({
+    attemptId,
+    recoveryToken,
+}) {
+    let timer = null;
+    let heartbeatTask = null;
+    let leaseLost = false;
+    let stopped = false;
+
+    const controller = new AbortController();
+
+    function markLeaseLost(reason) {
+        if (leaseLost) {
+            return;
+        }
+
+        leaseLost = true;
+
+        controller.abort(
+            reason ||
+            new Error("Recovery attempt lease was lost.")
+        );
+    }
+
+    async function renewLease() {
+        if (stopped || leaseLost) {
+            return;
+        }
+
+        const now = new Date();
+
+        const updateResult =
+            await StudentDocumentUploadAttempt.updateOne(
+                {
+                    _id: attemptId,
+                    status: "recovering",
+                    recoveryLeaseToken: recoveryToken,
+                    recoveryLeaseUntil: { $gt: now },
+                },
+                {
+                    $set: {
+                        recoveryLeaseUntil: new Date(
+                            now.getTime() + recoveryLeaseDurationMs
+                        ),
+                    },
+                }
+            );
+
+        if (updateResult.modifiedCount !== 1) {
+            markLeaseLost();
+        }
+    }
+
+    timer = setInterval(() => {
+        if (stopped || heartbeatTask || leaseLost) {
+            return;
+        }
+
+        heartbeatTask = renewLease()
+            .catch((error) => {
+                markLeaseLost(error);
+            })
+            .finally(() => {
+                heartbeatTask = null;
+            });
+    }, recoveryHeartbeatIntervalMs);
+
+    return {
+        signal: controller.signal,
+
+        get hasLostLease() {
+            return leaseLost;
+        },
+
+        throwIfLeaseLost() {
+            if (leaseLost) {
+                throw new Error(
+                    "Recovery attempt lease was lost."
+                );
+            }
+        },
+
+        async stop() {
+            stopped = true;
+
+            if (timer) {
+                clearInterval(timer);
+                timer = null;
+            }
+
+            if (heartbeatTask) {
+                await heartbeatTask;
+            }
+
+            return {
+                stopped: true,
+                leaseLost,
+            };
+        },
+    };
+}
+
 async function updateAttemptWithRecoveryToken(
     attemptId,
     recoveryToken,
@@ -40,6 +207,9 @@ async function updateAttemptWithRecoveryToken(
             _id: attemptId,
             status: "recovering",
             recoveryLeaseToken: recoveryToken,
+            recoveryLeaseUntil: {
+                $gt: new Date(),
+            },
         },
         update
     );
@@ -50,13 +220,9 @@ async function markAttemptCompleted(
     recoveryToken,
     document
 ) {
-    // Never link a document belonging to another upload attempt.
-    if (
-        String(document.uploadAttempt) !==
-        String(attempt._id)
-    ) {
+    if (!validateExistingDocument(attempt, document)) {
         throw new Error(
-            "Document upload attempt does not match the recovery attempt."
+            "Existing student document does not match its upload attempt."
         );
     }
 
@@ -118,14 +284,30 @@ async function findDocumentByStorageKey(storageKey) {
     });
 }
 
+
 async function restoreStudentDocument(
     attempt,
-    recoveryToken
+    recoveryToken,
+    studentOperationId,
+    studentOperationHeartbeat,
+    recoveryAttemptHeartbeat
 ) {
+    recoveryAttemptHeartbeat.throwIfLeaseLost();
+
     const existingDocument =
         await findDocumentByUploadAttempt(attempt._id);
 
+    recoveryAttemptHeartbeat.throwIfLeaseLost();
+
     if (existingDocument) {
+        if (!validateExistingDocument(attempt, existingDocument)) {
+            return await markAttemptFailed(
+                attempt,
+                recoveryToken,
+                "Existing student document does not match its upload attempt. The S3 object was preserved for investigation."
+            );
+        }
+
         await markAttemptCompleted(
             attempt,
             recoveryToken,
@@ -135,12 +317,12 @@ async function restoreStudentDocument(
         return "reconciled";
     }
 
-    // A matching storage key with a different upload attempt
-    // is a conflict, not a valid document to reconcile.
     const storageKeyConflict =
         await findDocumentByStorageKey(
             attempt.originalStorageKey
         );
+
+    recoveryAttemptHeartbeat.throwIfLeaseLost();
 
     if (storageKeyConflict) {
         return await markAttemptFailed(
@@ -150,9 +332,49 @@ async function restoreStudentDocument(
         );
     }
 
+    // Stop the Student operation heartbeat first.
+    const studentHeartbeatResult =
+        await studentOperationHeartbeat.stop();
+
+    if (studentHeartbeatResult.leaseLost) {
+        studentOperationHeartbeat.throwIfLeaseLost();
+    }
+
+    // Stop and await the recovery-attempt heartbeat.
+    const recoveryHeartbeatResult =
+        await recoveryAttemptHeartbeat.stop();
+
+    if (recoveryHeartbeatResult.leaseLost) {
+        recoveryAttemptHeartbeat.throwIfLeaseLost();
+    }
+
+    // Renew the recovery-attempt lease immediately before
+    // starting the MongoDB transaction.
+    const renewalTime = new Date();
+
+    const renewalResult =
+        await updateAttemptWithRecoveryToken(
+            attempt._id,
+            recoveryToken,
+            {
+                $set: {
+                    recoveryLeaseUntil: new Date(
+                        renewalTime.getTime() +
+                        recoveryLeaseDurationMs
+                    ),
+                },
+            }
+        );
+
+    if (renewalResult.modifiedCount !== 1) {
+        throw new Error(
+            "Recovery lease was lost before document restoration."
+        );
+    }
+
     const session = await mongoose.startSession();
 
-    let restoredDocument;
+    let recoveryResult = "restored";
 
     try {
         await session.withTransaction(async () => {
@@ -162,15 +384,59 @@ async function restoreStudentDocument(
                 }).session(session);
 
             if (existingDocumentInTransaction) {
-                restoredDocument =
-                    existingDocumentInTransaction;
+                if (
+                    !validateExistingDocument(
+                        attempt,
+                        existingDocumentInTransaction
+                    )
+                ) {
+                    const failureUpdate =
+                        await StudentDocumentUploadAttempt.updateOne(
+                            {
+                                _id: attempt._id,
+                                status: "recovering",
+                                recoveryLeaseToken: recoveryToken,
+                                recoveryLeaseUntil: {
+                                    $gt: new Date(),
+                                },
+                            },
+                            {
+                                $set: {
+                                    status: "failed",
+                                    recoveryLeaseUntil: null,
+                                    recoveryLeaseToken: null,
+                                    lastError:
+                                        "Existing student document does not match its upload attempt. The S3 object was preserved for investigation.",
+                                },
+                            },
+                            { session }
+                        );
 
-                const updateResult =
+                    if (failureUpdate.modifiedCount !== 1) {
+                        throw new Error(
+                            "Recovery lease was lost while recording an integrity conflict."
+                        );
+                    }
+
+                    recoveryResult = "failed";
+                    return;
+                }
+
+                await commitStudentOperation({
+                    studentId: attempt.student,
+                    operationId: studentOperationId,
+                    session,
+                });
+
+                const completionUpdate =
                     await StudentDocumentUploadAttempt.updateOne(
                         {
                             _id: attempt._id,
                             status: "recovering",
                             recoveryLeaseToken: recoveryToken,
+                            recoveryLeaseUntil: {
+                                $gt: new Date(),
+                            },
                         },
                         {
                             $set: {
@@ -185,17 +451,16 @@ async function restoreStudentDocument(
                         { session }
                     );
 
-                if (updateResult.modifiedCount !== 1) {
+                if (completionUpdate.modifiedCount !== 1) {
                     throw new Error(
                         "Recovery lease was lost before completion."
                     );
                 }
 
+                recoveryResult = "reconciled";
                 return;
             }
 
-            // Recheck the storage key inside the transaction
-            // before creating a restored document.
             const storageKeyConflictInTransaction =
                 await StudentDocument.findOne({
                     originalStorageKey:
@@ -207,6 +472,12 @@ async function restoreStudentDocument(
                     "The storage key is already referenced by another student document."
                 );
             }
+
+            await commitStudentOperation({
+                studentId: attempt.student,
+                operationId: studentOperationId,
+                session,
+            });
 
             const [createdDocument] =
                 await StudentDocument.create(
@@ -236,14 +507,15 @@ async function restoreStudentDocument(
                     { session }
                 );
 
-            restoredDocument = createdDocument;
-
-            const updateResult =
+            const completionUpdate =
                 await StudentDocumentUploadAttempt.updateOne(
                     {
                         _id: attempt._id,
                         status: "recovering",
                         recoveryLeaseToken: recoveryToken,
+                        recoveryLeaseUntil: {
+                            $gt: new Date(),
+                        },
                     },
                     {
                         $set: {
@@ -257,7 +529,7 @@ async function restoreStudentDocument(
                     { session }
                 );
 
-            if (updateResult.modifiedCount !== 1) {
+            if (completionUpdate.modifiedCount !== 1) {
                 throw new Error(
                     "Recovery lease was lost before completion."
                 );
@@ -267,19 +539,31 @@ async function restoreStudentDocument(
         await session.endSession();
     }
 
-    return "restored";
+    return recoveryResult;
 }
+
 
 async function safelyCleanOrphanedObject(
     attempt,
-    recoveryToken
+    recoveryToken,
+    recoveryAttemptHeartbeat
 ) {
-    // First check whether this exact upload attempt already
-    // has a document. If so, reconcile instead of deleting.
+    recoveryAttemptHeartbeat.throwIfLeaseLost();
+
     const existingDocument =
         await findDocumentByUploadAttempt(attempt._id);
 
+    recoveryAttemptHeartbeat.throwIfLeaseLost();
+
     if (existingDocument) {
+        if (!validateExistingDocument(attempt, existingDocument)) {
+            return await markAttemptFailed(
+                attempt,
+                recoveryToken,
+                "Existing student document does not match its upload attempt. The S3 object was preserved and not deleted."
+            );
+        }
+
         await markAttemptCompleted(
             attempt,
             recoveryToken,
@@ -289,11 +573,12 @@ async function safelyCleanOrphanedObject(
         return "reconciled";
     }
 
-    // Never delete an S3 object referenced by another document.
     const storageKeyConflict =
         await findDocumentByStorageKey(
             attempt.originalStorageKey
         );
+
+    recoveryAttemptHeartbeat.throwIfLeaseLost();
 
     if (storageKeyConflict) {
         return await markAttemptFailed(
@@ -303,11 +588,15 @@ async function safelyCleanOrphanedObject(
         );
     }
 
-    // This function is called only for explicitly cleanupPending attempts.
-    // S3 deletion is idempotent, so retrying after an interruption is safe.
+    // Do not perform the destructive S3 operation after lease loss.
+    recoveryAttemptHeartbeat.throwIfLeaseLost();
+
     await deleteDocumentAsset({
         storageKey: attempt.originalStorageKey,
+        signal: recoveryAttemptHeartbeat.signal,
     });
+
+    recoveryAttemptHeartbeat.throwIfLeaseLost();
 
     const updateResult =
         await updateAttemptWithRecoveryToken(
@@ -345,72 +634,128 @@ async function releaseAttemptForRetry(
     error,
     retryStatus = "recovering"
 ) {
-    await updateAttemptWithRecoveryToken(
-        attempt._id,
-        recoveryToken,
-        {
-            $set: {
-                status: retryStatus,
-                recoveryLeaseUntil: new Date(
-                    Date.now() + recoveryRetryDelayMs
-                ),
-                recoveryLeaseToken: null,
-                lastError: getErrorMessage(error),
-            },
-        }
-    );
+    const updateResult =
+        await updateAttemptWithRecoveryToken(
+            attempt._id,
+            recoveryToken,
+            {
+                $set: {
+                    status: retryStatus,
+                    recoveryLeaseUntil: new Date(
+                        Date.now() + recoveryRetryDelayMs
+                    ),
+                    recoveryLeaseToken: null,
+                    lastError: getErrorMessage(error),
+                },
+            }
+        );
+
+    return updateResult.modifiedCount === 1;
 }
 
 async function processRecoveryAttempt(attempt) {
     const recoveryToken = randomUUID();
-
     const now = new Date();
 
-    // Remember whether this was an explicitly requested cleanup.
-    // The claimed database status changes to "recovering".
     const isCleanupAttempt =
         attempt.status === "cleanupPending";
 
-    const claimedAttempt =
-        await StudentDocumentUploadAttempt.findOneAndUpdate(
-            {
-                _id: attempt._id,
-                status: attempt.status,
-                $or: [
-                    { recoveryLeaseUntil: null },
-                    { recoveryLeaseUntil: { $lte: now } },
-                ],
-            },
-            {
-                $set: {
-                    status: "recovering",
-                    recoveryLeaseToken: recoveryToken,
-                    recoveryLeaseUntil: new Date(
-                        now.getTime() + recoveryLeaseDurationMs
-                    ),
-                    lastRecoveryAttemptAt: now,
-                },
-                $inc: {
-                    recoveryAttempts: 1,
-                },
-            },
-            {
-                returnDocument: "after",
-            }
-        );
-
-    if (!claimedAttempt) {
-        return "skipped";
-    }
+    let studentOperationLease = null;
+    let studentOperationHeartbeat = null;
+    let recoveryAttemptHeartbeat = null;
+    let claimedAttempt = null;
 
     try {
-        // Reconcile only by the exact upload attempt.
+        studentOperationLease =
+            await acquireStudentOperationLease({
+                studentId: attempt.student,
+                operationType: "documentRecovery",
+            });
+
+        studentOperationHeartbeat =
+            startStudentOperationLeaseHeartbeat({
+                studentId: attempt.student,
+                operationId: studentOperationLease.operationId,
+            });
+
+        studentOperationHeartbeat.throwIfLeaseLost();
+
+        claimedAttempt =
+            await StudentDocumentUploadAttempt.findOneAndUpdate(
+                {
+                    _id: attempt._id,
+                    status: attempt.status,
+                    $or: [
+                        { recoveryLeaseUntil: null },
+                        { recoveryLeaseUntil: { $lte: now } },
+                    ],
+                },
+                {
+                    $set: {
+                        status: "recovering",
+                        recoveryLeaseToken: recoveryToken,
+                        recoveryLeaseUntil: new Date(
+                            now.getTime() + recoveryLeaseDurationMs
+                        ),
+                        lastRecoveryAttemptAt: now,
+                    },
+                    $inc: {
+                        recoveryAttempts: 1,
+                    },
+                },
+                {
+                    returnDocument: "after",
+                }
+            );
+
+        if (!claimedAttempt) {
+            return "skipped";
+        }
+
+        recoveryAttemptHeartbeat =
+            startRecoveryAttemptLeaseHeartbeat({
+                attemptId: claimedAttempt._id,
+                recoveryToken,
+            });
+
+        recoveryAttemptHeartbeat.throwIfLeaseLost();
+
+        // Never access an S3 object unless its key belongs to this Student.
+        const validStorageKey =
+            validateStudentDocumentStorageKey(
+                claimedAttempt.originalStorageKey,
+                claimedAttempt.student
+            );
+
+        if (!validStorageKey) {
+            return await markAttemptFailed(
+                claimedAttempt,
+                recoveryToken,
+                "The document storage key does not belong to this Student. The S3 object was preserved for investigation."
+            );
+        }
+
         const existingDocument =
             await findDocumentByUploadAttempt(
                 claimedAttempt._id
             );
 
+        recoveryAttemptHeartbeat.throwIfLeaseLost();
+
         if (existingDocument) {
+            if (
+                !validateExistingDocument(
+                    claimedAttempt,
+                    existingDocument
+                )
+            ) {
+                return await markAttemptFailed(
+                    claimedAttempt,
+                    recoveryToken,
+                    "Existing student document does not match its upload attempt. The S3 object was preserved for investigation."
+                );
+            }
+
             await markAttemptCompleted(
                 claimedAttempt,
                 recoveryToken,
@@ -420,12 +765,12 @@ async function processRecoveryAttempt(attempt) {
             return "reconciled";
         }
 
-        // A different document using this storage key is a conflict.
-        // Preserve the S3 object and do not link it to this attempt.
         const storageKeyConflict =
             await findDocumentByStorageKey(
                 claimedAttempt.originalStorageKey
             );
+
+        recoveryAttemptHeartbeat.throwIfLeaseLost();
 
         if (storageKeyConflict) {
             return await markAttemptFailed(
@@ -435,11 +780,13 @@ async function processRecoveryAttempt(attempt) {
             );
         }
 
-        // Cleanup is allowed only when explicitly requested.
+        studentOperationHeartbeat.throwIfLeaseLost();
+
         if (isCleanupAttempt) {
             return await safelyCleanOrphanedObject(
                 claimedAttempt,
-                recoveryToken
+                recoveryToken,
+                recoveryAttemptHeartbeat
             );
         }
 
@@ -447,6 +794,9 @@ async function processRecoveryAttempt(attempt) {
             await checkOriginalDocument({
                 storageKey: claimedAttempt.originalStorageKey,
             });
+
+        recoveryAttemptHeartbeat.throwIfLeaseLost();
+        studentOperationHeartbeat.throwIfLeaseLost();
 
         if (!storageResult.exists) {
             return await markAttemptFailed(
@@ -458,13 +808,11 @@ async function processRecoveryAttempt(attempt) {
 
         const metadataMatches =
             storageResult.bytes ===
-                claimedAttempt.originalBytes &&
+            claimedAttempt.originalBytes &&
             storageResult.contentType ===
-                claimedAttempt.originalMimeType;
+            claimedAttempt.originalMimeType;
 
         if (!metadataMatches) {
-            // Preserve the S3 object for investigation.
-            // Metadata mismatch alone never authorizes deletion.
             return await markAttemptFailed(
                 claimedAttempt,
                 recoveryToken,
@@ -474,11 +822,28 @@ async function processRecoveryAttempt(attempt) {
 
         return await restoreStudentDocument(
             claimedAttempt,
-            recoveryToken
+            recoveryToken,
+            studentOperationLease.operationId,
+            studentOperationHeartbeat,
+            recoveryAttemptHeartbeat
         );
     } catch (error) {
-        // A storage-key conflict discovered during the transaction
-        // must not be retried as an ordinary upload interruption.
+        if (!claimedAttempt) {
+            if (
+                error?.code ===
+                "STUDENT_DELETION_IN_PROGRESS"
+            ) {
+                return "skipped";
+            }
+
+            console.error(
+                "Student document recovery could not acquire or claim an operation:",
+                error
+            );
+
+            return "retry";
+        }
+
         if (
             error?.message ===
             "The storage key is already referenced by another student document."
@@ -490,20 +855,76 @@ async function processRecoveryAttempt(attempt) {
             );
         }
 
-        await releaseAttemptForRetry(
+        // Do not let a worker with a lost lease alter another worker's attempt.
+        if (recoveryAttemptHeartbeat?.hasLostLease) {
+            console.error(
+                "Student document recovery lost its attempt lease:",
+                error
+            );
+
+            return "skipped";
+        }
+
+        const retryScheduled = await releaseAttemptForRetry(
             claimedAttempt,
             recoveryToken,
             error,
             isCleanupAttempt ? "cleanupPending" : "recovering"
         );
 
-        return "retry";
+        return retryScheduled ? "retry" : "skipped";
+    } finally {
+        try {
+            if (recoveryAttemptHeartbeat) {
+                await recoveryAttemptHeartbeat.stop();
+            }
+        } catch (heartbeatError) {
+            console.error(
+                "Failed to stop recovery-attempt heartbeat:",
+                heartbeatError
+            );
+        }
+
+        try {
+            if (studentOperationHeartbeat) {
+                await studentOperationHeartbeat.stop();
+            }
+        } catch (heartbeatError) {
+            console.error(
+                "Failed to stop student document recovery heartbeat:",
+                heartbeatError
+            );
+        }
+
+        if (studentOperationLease) {
+            try {
+                await releaseStudentOperationLease({
+                    studentId: attempt.student,
+                    operationId: studentOperationLease.operationId,
+                });
+            } catch (releaseError) {
+                console.error(
+                    "Failed to release student document recovery operation lease:",
+                    releaseError
+                );
+            }
+        }
     }
 }
 
 export async function runStudentDocumentRecovery({
     batchSize = defaultBatchSize,
 } = {}) {
+    if (
+        !Number.isInteger(batchSize) ||
+        batchSize < 1 ||
+        batchSize > maximumBatchSize
+    ) {
+        throw new Error(
+            `Invalid recovery batch size. Provide an integer between 1 and ${maximumBatchSize}.`
+        );
+    }
+
     if (recoveryInProgress) {
         return {
             skipped: true,
@@ -541,8 +962,36 @@ export async function runStudentDocumentRecovery({
         for (const attempt of attempts) {
             summary.checked += 1;
 
-            const result =
-                await processRecoveryAttempt(attempt);
+            let result;
+
+            try {
+                result = await processRecoveryAttempt(attempt);
+            } catch (error) {
+                console.error(
+                    "Unexpected error while processing student document recovery attempt:",
+                    {
+                        attemptId: String(attempt._id),
+                        error,
+                    }
+                );
+
+                // The attempt may still have a valid lease.
+                // Do not change its database state without its token.
+                // It can be reconsidered after its lease expires.
+                result = "retry";
+            }
+
+            if (!recoveryResultTypes.includes(result)) {
+                console.error(
+                    "Student document recovery returned an invalid result:",
+                    {
+                        attemptId: String(attempt._id),
+                        result,
+                    }
+                );
+
+                result = "skipped";
+            }
 
             summary[result] += 1;
         }

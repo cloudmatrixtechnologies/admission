@@ -1,10 +1,25 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, {
+  createContext,
+  useContext,
+  useState,
+  useEffect,
+  useRef,
+  useCallback,
+} from 'react';
+import { AppState } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { getAuthToken, removeAuthToken } from '../services/mobileApiClient';
+import {
+  apiRequest,
+  getAuthToken,
+  removeAuthToken,
+  setAuthTokens,
+  USE_MOCK_AUTH,
+} from '../services/mobileApiClient';
 import {
   loginStudentAccount,
   registerStudentAccount,
   logoutStudentAccount,
+  getCurrentStudentAccount,
 } from '../services/authService';
 
 const USER_STORAGE_KEY = 'admizan_mobile_user';
@@ -15,30 +30,201 @@ const STUDENT_DATA_STORAGE_KEYS = [
 ];
 const ALL_STORAGE_KEYS = [USER_STORAGE_KEY, ...STUDENT_DATA_STORAGE_KEYS];
 
+const WARNING_AFTER_MS = 13 * 60 * 1000; // 13 minutes -> change to 15 * 1000 to test
+const AUTO_LOGOUT_AFTER_MS = 15 * 60 * 1000; // 15 minutes -> change to 25 * 1000 to test
+//const WARNING_AFTER_MS = 10 * 1000;
+//const AUTO_LOGOUT_AFTER_MS = 15 * 1000;
+const ACTIVITY_SYNC_INTERVAL_MS = 2 * 60 * 1000; // Sync to backend at most every 2 min
+
 const MobileAuthContext = createContext(null);
 
 export function MobileAuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [showSessionWarning, setShowSessionWarning] = useState(false);
+  const [isContinuingSession, setIsContinuingSession] = useState(false);
+  const [sessionExpiredMessage, setSessionExpiredMessage] = useState('');
 
+  const lastActivityRef = useRef(Date.now());
+  const lastServerSyncRef = useRef(0);
+  const inactivityIntervalRef = useRef(null);
+  const isAuthenticated = Boolean(user);
+
+  const clearLocalSession = useCallback(async (expiredMessage = '') => {
+    if (inactivityIntervalRef.current) {
+      clearInterval(inactivityIntervalRef.current);
+      inactivityIntervalRef.current = null;
+    }
+    setShowSessionWarning(false);
+    await removeAuthToken();
+    await AsyncStorage.multiRemove(ALL_STORAGE_KEYS).catch(() => {});
+    setUser(null);
+    if (expiredMessage) {
+      setSessionExpiredMessage(expiredMessage);
+    }
+  }, []);
+
+  const startInactivityTimer = useCallback(() => {
+    if (inactivityIntervalRef.current) {
+      clearInterval(inactivityIntervalRef.current);
+    }
+
+    inactivityIntervalRef.current = setInterval(() => {
+      const idleMs = Date.now() - lastActivityRef.current;
+
+      if (idleMs >= AUTO_LOGOUT_AFTER_MS) {
+        clearInterval(inactivityIntervalRef.current);
+        inactivityIntervalRef.current = null;
+        logoutStudentAccount().catch(() => {});
+        clearLocalSession('Your session has expired. Please log in again.');
+        return;
+      }
+
+      if (idleMs >= WARNING_AFTER_MS) {
+        setShowSessionWarning(true);
+      }
+    }, 1000);
+  }, [clearLocalSession]);
+
+  const signOut = useCallback(async () => {
+    try {
+      await logoutStudentAccount();
+    } catch {
+      // Proceed with local cleanup even if network logout fails
+    }
+    await clearLocalSession('');
+  }, [clearLocalSession]);
+
+  const recordMeaningfulActivity = useCallback(() => {
+    if (!isAuthenticated) return;
+    const now = Date.now();
+    lastActivityRef.current = now;
+    setShowSessionWarning(false);
+
+    if (
+      !USE_MOCK_AUTH &&
+      now - lastServerSyncRef.current >= ACTIVITY_SYNC_INTERVAL_MS
+    ) {
+      lastServerSyncRef.current = now;
+      apiRequest('/auth/activity', { method: 'POST' }).catch((err) => {
+        if (err?.status === 401) {
+          clearLocalSession('Your session has expired. Please log in again.');
+        }
+      });
+    }
+  }, [isAuthenticated, clearLocalSession]);
+
+  const handleContinueSession = useCallback(async () => {
+    const now = Date.now();
+    lastActivityRef.current = now;
+    setShowSessionWarning(false);
+    startInactivityTimer(); // kills old interval & starts a fresh countdown
+
+    setIsContinuingSession(true);
+    try {
+      if (!USE_MOCK_AUTH) {
+        await apiRequest('/auth/activity', { method: 'POST' });
+        lastServerSyncRef.current = Date.now();
+      }
+    } catch (err) {
+      if (err?.status === 401) {
+        await clearLocalSession('Your session has expired. Please log in again.');
+      }
+    } finally {
+      setIsContinuingSession(false);
+    }
+  }, [clearLocalSession, startInactivityTimer]);
+
+  // Restore session on app launch
   useEffect(() => {
+    let isMounted = true;
+
     async function restoreSession() {
       try {
         const [token, savedUser] = await Promise.all([
           getAuthToken(),
           AsyncStorage.getItem(USER_STORAGE_KEY),
         ]);
-        if (token && savedUser) {
-          setUser(JSON.parse(savedUser));
+
+        if (!token) {
+          if (savedUser) {
+            await AsyncStorage.multiRemove(ALL_STORAGE_KEYS);
+          }
+          return;
+        }
+
+        const parsedSavedUser = savedUser ? JSON.parse(savedUser) : null;
+        if (isMounted && parsedSavedUser) {
+          setUser(parsedSavedUser);
+          lastActivityRef.current = Date.now();
+        }
+
+        if (typeof getCurrentStudentAccount === 'function') {
+          const meResult = await getCurrentStudentAccount();
+          const freshUser =
+            meResult?.user || meResult?.data?.user || meResult?.data?.student;
+
+          if (isMounted && freshUser) {
+            const mergedUser = { ...parsedSavedUser, ...freshUser };
+            await AsyncStorage.setItem(
+              USER_STORAGE_KEY,
+              JSON.stringify(mergedUser)
+            );
+            setUser(mergedUser);
+            lastActivityRef.current = Date.now();
+          }
         }
       } catch {
-        setUser(null);
+        await removeAuthToken();
+        await AsyncStorage.multiRemove(ALL_STORAGE_KEYS);
+        if (isMounted) setUser(null);
       } finally {
-        setIsLoading(false);
+        if (isMounted) setIsLoading(false);
       }
     }
+
     restoreSession();
+
+    return () => {
+      isMounted = false;
+    };
   }, []);
+
+  // 13-minute warning & 15-minute auto-logout check (also runs when returning from background)
+  useEffect(() => {
+    if (!isAuthenticated) {
+      if (inactivityIntervalRef.current) {
+        clearInterval(inactivityIntervalRef.current);
+        inactivityIntervalRef.current = null;
+      }
+      setShowSessionWarning(false);
+      return;
+    }
+
+    startInactivityTimer();
+
+    const appStateSub = AppState.addEventListener('change', (nextState) => {
+      if (nextState === 'active') {
+        const idleMs = Date.now() - lastActivityRef.current;
+        if (idleMs >= AUTO_LOGOUT_AFTER_MS) {
+          logoutStudentAccount().catch(() => {});
+          clearLocalSession('Your session has expired. Please log in again.');
+        } else if (idleMs >= WARNING_AFTER_MS) {
+          setShowSessionWarning(true);
+        } else {
+          startInactivityTimer();
+        }
+      }
+    });
+
+    return () => {
+      if (inactivityIntervalRef.current) {
+        clearInterval(inactivityIntervalRef.current);
+        inactivityIntervalRef.current = null;
+      }
+      appStateSub.remove();
+    };
+  }, [isAuthenticated, startInactivityTimer, clearLocalSession]);
 
   const signIn = async ({ mobileNumber, mobileCountry = 'IN', password }) => {
     const result = await loginStudentAccount({
@@ -47,7 +233,15 @@ export function MobileAuthProvider({ children }) {
       password,
     });
 
-    // Clear any previous student's cached section data before saving the new session
+    const accessToken =
+      result?.accessToken || result?.token || result?.data?.accessToken;
+    const refreshToken =
+      result?.refreshToken || result?.data?.refreshToken;
+
+    if (accessToken && typeof setAuthTokens === 'function') {
+      await setAuthTokens({ accessToken, refreshToken });
+    }
+
     await AsyncStorage.multiRemove(STUDENT_DATA_STORAGE_KEYS);
 
     const serverUser =
@@ -66,6 +260,10 @@ export function MobileAuthProvider({ children }) {
         : {}),
     };
 
+    const now = Date.now();
+    lastActivityRef.current = now;
+    lastServerSyncRef.current = now;
+    setSessionExpiredMessage('');
     await AsyncStorage.setItem(USER_STORAGE_KEY, JSON.stringify(profile));
     setUser(profile);
     return result;
@@ -74,7 +272,15 @@ export function MobileAuthProvider({ children }) {
   const completeRegistration = async (formData) => {
     const result = await registerStudentAccount(formData);
 
-    // Ensure a newly registered student starts with clean local storage
+    const accessToken =
+      result?.accessToken || result?.token || result?.data?.accessToken;
+    const refreshToken =
+      result?.refreshToken || result?.data?.refreshToken;
+
+    if (accessToken && typeof setAuthTokens === 'function') {
+      await setAuthTokens({ accessToken, refreshToken });
+    }
+
     await AsyncStorage.multiRemove(STUDENT_DATA_STORAGE_KEYS);
 
     const serverUser =
@@ -115,20 +321,13 @@ export function MobileAuthProvider({ children }) {
         : {}),
     };
 
+    const now = Date.now();
+    lastActivityRef.current = now;
+    lastServerSyncRef.current = now;
+    setSessionExpiredMessage('');
     await AsyncStorage.setItem(USER_STORAGE_KEY, JSON.stringify(profile));
     setUser(profile);
     return result;
-  };
-
-  const signOut = async () => {
-    try {
-      await logoutStudentAccount();
-    } catch {
-      // Proceed with local cleanup even if network logout fails
-    }
-    await removeAuthToken();
-    await AsyncStorage.multiRemove(ALL_STORAGE_KEYS);
-    setUser(null);
   };
 
   return (
@@ -136,8 +335,14 @@ export function MobileAuthProvider({ children }) {
       value={{
         user,
         setUser,
-        isAuthenticated: Boolean(user),
+        isAuthenticated,
         isLoading,
+        showSessionWarning,
+        isContinuingSession,
+        sessionExpiredMessage,
+        clearSessionExpiredMessage: () => setSessionExpiredMessage(''),
+        recordMeaningfulActivity,
+        handleContinueSession,
         signIn,
         signInWithMobile: signIn,
         completeRegistration,

@@ -809,7 +809,6 @@ const studentSchema = new mongoose.Schema(
     studentMobile: {
       type: String,
       trim: true,
-      immutable: true,
     },
 
     fullName: {

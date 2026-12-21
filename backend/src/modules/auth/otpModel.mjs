@@ -19,7 +19,14 @@ const otpSchema = new mongoose.Schema(
 
     purpose: {
       type: String,
-     enum: ["registration", "login", "mobileChange", "passwordReset"],
+      enum: [
+        "registration",
+        "login",
+        "mobileChange",
+        "passwordReset",
+        "accountDeletion",
+        "studentMobileSetup",
+      ],
       required: true,
     },
 

@@ -1,7 +1,8 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
+  Image,
   Modal,
   Platform,
   ScrollView,
@@ -9,10 +10,9 @@ import {
   Text,
   TouchableOpacity,
   View,
-  Image,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as DocumentPicker from 'expo-document-picker';
 import { Ionicons } from '@expo/vector-icons';
@@ -42,6 +42,69 @@ function resolvePhotoMime(fileName = '', mimeType = '') {
   if (lower.endsWith('.webp')) return 'image/webp';
   if (lower.endsWith('.jpg') || lower.endsWith('.jpeg')) return 'image/jpeg';
   return '';
+}
+
+function extractExplicitStudentProfileId(authUser) {
+  const candidates = [
+    authUser?.studentProfileId,
+    authUser?.studentIdMongo,
+    authUser?.student?.id,
+    authUser?.student?._id,
+  ];
+  for (const c of candidates) {
+    const clean = String(c || '').trim();
+    if (isMongoObjectId(clean)) return clean;
+  }
+  return '';
+}
+
+async function uploadPhotoMultipartWithXhr({
+  url,
+  token,
+  fileUri,
+  fileName,
+  mimeType,
+}) {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('PUT', url);
+
+    if (token) {
+      xhr.setRequestHeader('Authorization', `Bearer ${token}`);
+    }
+
+    xhr.onload = () => {
+      let parsed = {};
+      try {
+        parsed = xhr.responseText ? JSON.parse(xhr.responseText) : {};
+      } catch {
+        parsed = {};
+      }
+
+      if (xhr.status >= 200 && xhr.status < 300) {
+        resolve(parsed);
+      } else {
+        reject(
+          new Error(
+            parsed?.message || `Upload failed with status ${xhr.status}`
+          )
+        );
+      }
+    };
+
+    xhr.onerror = () => {
+      reject(new Error('Network error while uploading student photo.'));
+    };
+
+    const formData = new FormData();
+    formData.append('photo', {
+      uri: fileUri,
+      name: fileName,
+      type: mimeType,
+    });
+
+    xhr.send(formData);
+  });
 }
 
 const PRIMARY_NAV = [
@@ -96,7 +159,6 @@ export default function DashboardSidebarDrawer({
   avatarUri = '',
   avatarSource = null,
   uploadingPhoto: uploadingPhotoProp = false,
-  onChangePhoto,
   wishlistCount = 0,
   onSelectRoute,
   onLogout,
@@ -106,53 +168,208 @@ export default function DashboardSidebarDrawer({
   const navigation = useNavigation();
   const { user, setUser } = useMobileAuth();
   const [authToken, setAuthToken] = useState('');
+  const [backendStudentId, setBackendStudentId] = useState('');
   const [internalUploading, setInternalUploading] = useState(false);
   const [photoCacheBuster, setPhotoCacheBuster] = useState(0);
-  const [photoLoadError, setPhotoLoadError] = useState(false);
+  const [backendPhotoUri, setBackendPhotoUri] = useState('');
+  const [localPhotoFailed, setLocalPhotoFailed] = useState(false);
+  const [backendPhotoFailed, setBackendPhotoFailed] = useState(false);
+  const [photoMenuVisible, setPhotoMenuVisible] = useState(false);
+  const [photoViewerVisible, setPhotoViewerVisible] = useState(false);
+
 
   const isUploading = Boolean(uploadingPhotoProp || internalUploading);
 
-  useEffect(() => {
-    getAuthToken().then((t) => {
-      if (t) setAuthToken(t);
-    });
-  }, [user, visible]);
-
   const resolvedMongoId = useMemo(() => {
-    const candidate =
-      user?.student?.id || user?.student?._id || user?.id || user?._id || '';
-    return isMongoObjectId(candidate) ? String(candidate) : '';
-  }, [user]);
+    if (isMongoObjectId(backendStudentId)) return backendStudentId;
+    return extractExplicitStudentProfileId(user);
+  }, [backendStudentId, user]);
+
+  const ensureStudentId = useCallback(async () => {
+    if (isMongoObjectId(backendStudentId)) {
+      return backendStudentId;
+    }
+
+    const explicitId = extractExplicitStudentProfileId(user);
+    if (explicitId) {
+      setBackendStudentId(explicitId);
+      return explicitId;
+    }
+
+    if (!USE_MOCK_AUTH) {
+      const listRes = await apiRequest('/students');
+      const firstStudent = Array.isArray(listRes?.students)
+        ? listRes.students[0]
+        : null;
+      const fetchedId = String(
+        firstStudent?.id || firstStudent?._id || ''
+      ).trim();
+
+      if (isMongoObjectId(fetchedId)) {
+        setBackendStudentId(fetchedId);
+
+        if (user && user.studentProfileId !== fetchedId) {
+          const updatedUser = {
+            ...user,
+            studentProfileId: fetchedId,
+            ...(firstStudent?.studentId
+              ? { studentIdDisplay: firstStudent.studentId }
+              : {}),
+          };
+          setUser?.(updatedUser);
+          AsyncStorage.setItem(
+            USER_STORAGE_KEY,
+            JSON.stringify(updatedUser)
+          ).catch(() => {});
+        }
+
+        return fetchedId;
+      }
+    }
+
+    return '';
+  }, [backendStudentId, user, setUser]);
+
+  // Preload auth token & real Student Profile ID immediately (even before drawer opens)
+  useEffect(() => {
+    let active = true;
+
+    getAuthToken()
+      .then((t) => {
+        if (active && t) setAuthToken(t);
+      })
+      .catch(() => {});
+
+    ensureStudentId().catch(() => {});
+
+    return () => {
+      active = false;
+    };
+  }, [user, visible, ensureStudentId]);
+
+  // Reset localPhotoFailed whenever a new local photo URI is selected
+  useEffect(() => {
+    setLocalPhotoFailed(false);
+  }, [user?.localPhotoUri, user?.student?.localPhotoUri, avatarUri]);
+
+
+/// Fetch backend profile photo as soon as Student ID is ready
+  useEffect(() => {
+    if (USE_MOCK_AUTH || !resolvedMongoId) return;
+
+    let active = true;
+    const url = `${API_BASE_URL}/students/${resolvedMongoId}/photo${
+      photoCacheBuster ? `?t=${photoCacheBuster}` : ''
+    }`;
+
+    (async () => {
+      try {
+        const latestToken = authToken || (await getAuthToken().catch(() => ''));
+        const headers = {};
+        if (latestToken) {
+          headers.Authorization = `Bearer ${latestToken}`;
+        }
+
+        const res = await fetch(url, {
+          method: 'GET',
+          headers,
+          credentials: 'include',
+        });
+
+        if (!active) return;
+
+        const ct = String(res.headers.get('content-type') || '').toLowerCase();
+        if (!res.ok) {
+          setBackendPhotoUri('');
+          setBackendPhotoFailed(true);
+          return;
+        }
+
+        // Case 1: Backend redirected (302) to a signed S3 / CDN URL
+        if (res.url && res.url !== url) {
+          setBackendPhotoUri(res.url);
+          setBackendPhotoFailed(false);
+          return;
+        }
+
+        // Case 2: Backend returned JSON containing a URL field
+        if (ct.includes('application/json')) {
+          const json = await res.json().catch(() => ({}));
+          const remoteUrl =
+            json?.url || json?.photoUrl || json?.signedUrl || json?.data?.url || '';
+          if (remoteUrl) {
+            setBackendPhotoUri(remoteUrl);
+            setBackendPhotoFailed(false);
+          } else {
+            setBackendPhotoFailed(true);
+          }
+          return;
+        }
+
+        // Case 3: Backend streamed raw image bytes -> convert to a valid image data URI
+        const blob = await res.blob();
+        const reader = new FileReader();
+        reader.onloadend = () => {
+          if (!active || typeof reader.result !== 'string') return;
+          let dataUri = reader.result;
+          if (dataUri.startsWith('data:application/octet-stream')) {
+            const safeMime = ct.startsWith('image/')
+              ? ct.split(';')[0]
+              : 'image/jpeg';
+            dataUri = dataUri.replace(
+              'data:application/octet-stream',
+              `data:${safeMime}`
+            );
+          }
+          setBackendPhotoUri(dataUri);
+          setBackendPhotoFailed(false);
+        };
+        reader.onerror = () => {
+          if (active) setBackendPhotoFailed(true);
+        };
+        reader.readAsDataURL(blob);
+      } catch {
+        if (active) setBackendPhotoFailed(true);
+      }
+    })();
+
+    return () => {
+      active = false;
+    };
+  }, [resolvedMongoId, authToken, photoCacheBuster]);
+
+  // Priority: 1. Valid fresh local URI -> 2. Passed avatarSource -> 3. Backend photo URI
+  const activeLocalUri =
+    user?.localPhotoUri || user?.student?.localPhotoUri || avatarUri || '';
 
   const resolvedAvatarSource = useMemo(() => {
-    if (avatarSource) return avatarSource;
-    if (avatarUri) return { uri: avatarUri };
-    const localUri = user?.localPhotoUri || user?.student?.localPhotoUri;
-    if (localUri) return { uri: localUri };
-    if (!USE_MOCK_AUTH && resolvedMongoId && authToken && !photoLoadError) {
-      const query = photoCacheBuster ? `?t=${photoCacheBuster}` : '';
-      return {
-        uri: `${API_BASE_URL}/students/${resolvedMongoId}/photo${query}`,
-        headers: { Authorization: `Bearer ${authToken}` },
-      };
+    if (activeLocalUri && !localPhotoFailed) {
+      return { uri: activeLocalUri };
+    }
+    if (avatarSource && !backendPhotoFailed) {
+      return avatarSource;
+    }
+    if (backendPhotoUri && !backendPhotoFailed) {
+      return { uri: backendPhotoUri };
     }
     return null;
   }, [
+    activeLocalUri,
+    localPhotoFailed,
     avatarSource,
-    avatarUri,
-    user?.localPhotoUri,
-    user?.student?.localPhotoUri,
-    resolvedMongoId,
-    authToken,
-    photoLoadError,
-    photoCacheBuster,
+    backendPhotoUri,
+    backendPhotoFailed,
   ]);
 
-  const handleInternalPhotoUpload = async () => {
-    if (onChangePhoto) {
-      onChangePhoto();
-      return;
+  const handleAvatarImageError = () => {
+    if (activeLocalUri && !localPhotoFailed) {
+      setLocalPhotoFailed(true);
+    } else {
+      setBackendPhotoFailed(true);
     }
+  };
+
+  const handleInternalPhotoUpload = async () => {
     if (internalUploading) return;
 
     try {
@@ -187,13 +404,7 @@ export default function DashboardSidebarDrawer({
       const nextPhotoUri = asset.uri;
 
       if (!USE_MOCK_AUTH) {
-        let targetStudentId = resolvedMongoId;
-        if (!targetStudentId) {
-          const listRes = await apiRequest('/students');
-          if (Array.isArray(listRes?.students) && listRes.students.length > 0) {
-            targetStudentId = listRes.students[0].id;
-          }
-        }
+        const targetStudentId = await ensureStudentId();
 
         if (!isMongoObjectId(targetStudentId)) {
           Alert.alert(
@@ -203,22 +414,22 @@ export default function DashboardSidebarDrawer({
           return;
         }
 
-        const formData = new FormData();
-        formData.append('photo', {
-          uri: asset.uri,
-          name: fileName,
-          type: mimeType,
+        const latestToken = (await getAuthToken()) || authToken;
+        if (latestToken) setAuthToken(latestToken);
+
+        await uploadPhotoMultipartWithXhr({
+          url: `${API_BASE_URL}/students/${targetStudentId}/photo`,
+          token: latestToken,
+          fileUri: asset.uri,
+          fileName,
+          mimeType,
         });
 
-        await apiRequest(`/students/${targetStudentId}/photo`, {
-          method: 'PUT',
-          body: formData,
-        });
-
+        setBackendPhotoFailed(false);
         setPhotoCacheBuster(Date.now());
       }
 
-      setPhotoLoadError(false);
+      setLocalPhotoFailed(false);
 
       const nextAuthUser = {
         ...(user || {}),
@@ -291,37 +502,44 @@ export default function DashboardSidebarDrawer({
             showsVerticalScrollIndicator={false}
           >
             <View style={styles.studentCard}>
-              <TouchableOpacity
-                style={styles.avatarWrap}
-                activeOpacity={0.8}
-                onPress={handleInternalPhotoUpload}
-                disabled={isUploading}
-                accessibilityLabel="Change student profile photo"
-              >
-                <View style={styles.avatarCircle}>
+              <View style={styles.avatarWrap}>
+                <TouchableOpacity
+                  style={styles.avatarCircle}
+                  activeOpacity={0.85}
+                  onPress={() => setPhotoViewerVisible(true)}
+                  disabled={isUploading}
+                  accessibilityLabel="View student profile photo"
+                >
                   {isUploading ? (
                     <ActivityIndicator size="small" color="#2563EB" />
                   ) : resolvedAvatarSource ? (
                     <Image
                       source={resolvedAvatarSource}
                       style={styles.avatarImg}
-                      onError={() => setPhotoLoadError(true)}
+                      onError={handleAvatarImageError}
                     />
                   ) : (
                     <Ionicons name="person" size={28} color="#2563EB" />
                   )}
-                </View>
-                <View style={styles.cameraBadge}>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  style={styles.cameraBadge}
+                  activeOpacity={0.85}
+                  onPress={() => setPhotoMenuVisible(true)}
+                  disabled={isUploading}
+                  accessibilityLabel="Profile photo options"
+                >
                   <Ionicons name="camera" size={11} color="#FFFFFF" />
-                </View>
-              </TouchableOpacity>
+                </TouchableOpacity>
+              </View>
 
               <Text style={styles.studentName} numberOfLines={1}>
                 {studentName || user?.fullName || 'Student Profile'}
               </Text>
-              {studentSubtitle || user?.studentIdDisplay || user?.studentId ? (
+              {studentSubtitle || user?.studentIdDisplay ? (
                 <Text style={styles.studentSub} numberOfLines={1}>
-                  {studentSubtitle || user?.studentIdDisplay || user?.studentId}
+                  {studentSubtitle || user?.studentIdDisplay}
                 </Text>
               ) : null}
             </View>
@@ -372,6 +590,10 @@ export default function DashboardSidebarDrawer({
                     style={[styles.navRow, isActive && styles.navRowActive]}
                     onPress={() => {
                       onClose?.();
+                      if (item.key === 'HelpSupport') {
+                        navigation.navigate('MainTabs', { screen: 'Contact' });
+                        return;
+                      }
                       onSelectRoute?.(item.key);
                     }}
                   >
@@ -421,6 +643,108 @@ export default function DashboardSidebarDrawer({
           activeOpacity={1}
           onPress={onClose}
         />
+
+        {photoMenuVisible ? (
+          <TouchableOpacity
+            style={[StyleSheet.absoluteFillObject, styles.photoMenuBackdrop]}
+            activeOpacity={1}
+            onPress={() => setPhotoMenuVisible(false)}
+          >
+            <View
+              style={styles.photoMenuCard}
+              onStartShouldSetResponder={() => true}
+            >
+              <View style={styles.photoMenuHeader}>
+                <Text style={styles.photoMenuTitle}>Profile Photo</Text>
+                <TouchableOpacity
+                  onPress={() => setPhotoMenuVisible(false)}
+                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                  accessibilityLabel="Close profile photo options"
+                >
+                  <Ionicons name="close" size={18} color="#64748B" />
+                </TouchableOpacity>
+              </View>
+
+              <TouchableOpacity
+                style={styles.photoMenuOption}
+                activeOpacity={0.8}
+                onPress={() => {
+                  setPhotoMenuVisible(false);
+                  setPhotoViewerVisible(true);
+                }}
+              >
+                <View
+                  style={[styles.photoMenuIconWrap, styles.photoMenuViewIconWrap]}
+                >
+                  <Ionicons name="eye-outline" size={18} color="#0F172A" />
+                </View>
+                <Text style={styles.photoMenuOptionText}>View Profile</Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={[styles.photoMenuOption, styles.photoMenuUploadOption]}
+                activeOpacity={0.8}
+                onPress={() => {
+                  setPhotoMenuVisible(false);
+                  setTimeout(() => {
+                    void handleInternalPhotoUpload();
+                  }, 150);
+                }}
+              >
+                <View
+                  style={[
+                    styles.photoMenuIconWrap,
+                    styles.photoMenuUploadIconWrap,
+                  ]}
+                >
+                  <Ionicons
+                    name="cloud-upload-outline"
+                    size={18}
+                    color="#2563EB"
+                  />
+                </View>
+                <Text
+                  style={[styles.photoMenuOptionText, styles.photoMenuUploadText]}
+                >
+                  Upload Profile
+                </Text>
+              </TouchableOpacity>
+            </View>
+          </TouchableOpacity>
+        ) : null}
+
+        {photoViewerVisible ? (
+          <View
+            style={[StyleSheet.absoluteFillObject, styles.photoViewerBackdrop]}
+          >
+            <View style={styles.photoViewerHeader}>
+              <Text style={styles.photoViewerTitle} numberOfLines={1}>
+                {studentName || user?.fullName || 'Student Profile'}
+              </Text>
+              <TouchableOpacity
+                style={styles.photoViewerCloseBtn}
+                onPress={() => setPhotoViewerVisible(false)}
+                accessibilityLabel="Close profile photo viewer"
+              >
+                <Ionicons name="close" size={24} color="#FFFFFF" />
+              </TouchableOpacity>
+            </View>
+
+            <View style={styles.photoViewerBody}>
+              {resolvedAvatarSource ? (
+                <Image
+                  source={resolvedAvatarSource}
+                  style={styles.photoViewerImg}
+                  resizeMode="contain"
+                />
+              ) : (
+                <View style={styles.photoViewerFallbackCircle}>
+                  <Ionicons name="person" size={64} color="#2563EB" />
+                </View>
+              )}
+            </View>
+          </View>
+        ) : null}
       </View>
     </Modal>
   );
@@ -596,5 +920,133 @@ const styles = StyleSheet.create({
     fontFamily: 'Prompt_600SemiBold',
     fontSize: 13.5,
     color: '#991B1B',
+  },
+  photoMenuBackdrop: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    width: '100%',
+    height: '100%',
+    zIndex: 20,
+    backgroundColor: 'rgba(15, 23, 42, 0.52)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 24,
+  },
+  photoMenuCard: {
+    width: '100%',
+    maxWidth: 310,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 18,
+    padding: 16,
+    gap: 10,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    elevation: 8,
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.16,
+    shadowRadius: 18,
+  },
+  photoMenuHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingBottom: 8,
+    borderBottomWidth: 1,
+    borderBottomColor: '#F1F5F9',
+  },
+  photoMenuTitle: {
+    fontFamily: 'Prompt_700Bold',
+    fontSize: 15.5,
+    color: '#0F172A',
+  },
+  photoMenuOption: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingVertical: 11,
+    paddingHorizontal: 12,
+    borderRadius: 12,
+    backgroundColor: '#F8FAFC',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+  photoMenuUploadOption: {
+    backgroundColor: '#EFF6FF',
+    borderColor: '#BFDBFE',
+  },
+  photoMenuIconWrap: {
+    width: 34,
+    height: 34,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  photoMenuViewIconWrap: {
+    backgroundColor: '#E2E8F0',
+  },
+  photoMenuUploadIconWrap: {
+    backgroundColor: '#DBEAFE',
+  },
+  photoMenuOptionText: {
+    fontFamily: 'Prompt_600SemiBold',
+    fontSize: 14,
+    color: '#0F172A',
+  },
+  photoMenuUploadText: {
+    fontFamily: 'Prompt_700Bold',
+    color: '#2563EB',
+  },
+  photoViewerBackdrop: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    zIndex: 30,
+    width: '100%',
+    height: '100%',
+    backgroundColor: 'rgba(2, 6, 23, 0.95)',
+    paddingTop: 44,
+    paddingBottom: 28,
+    paddingHorizontal: 16,
+  },
+  photoViewerHeader: {
+    width: '100%',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+  },
+  photoViewerTitle: {
+    flex: 1,
+    fontFamily: 'Prompt_700Bold',
+    fontSize: 16,
+    color: '#FFFFFF',
+  },
+  photoViewerCloseBtn: {
+    padding: 6,
+  },
+  photoViewerBody: {
+    flex: 1,
+    width: '100%',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  photoViewerImg: {
+    width: '100%',
+    height: 360,
+    borderRadius: 12,
+  },
+  photoViewerFallbackCircle: {
+    width: 140,
+    height: 140,
+    borderRadius: 70,
+    backgroundColor: '#EFF6FF',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 });

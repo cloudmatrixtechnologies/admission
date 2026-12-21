@@ -1,26 +1,74 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { useAuth } from '../../context/AuthContext';
+import { loginAdmin } from '../../services/apiClient';
+import { markSessionActive } from '../../services/authService';
 import './AdminLogin.css';
 
-// 5 Admin Roles Dummy Credentials
-const MOCK_CREDENTIALS = [
-  { mobile: '9876543210', password: '1234', role: 'SUPER_ADMIN' },
-  { mobile: '9876543211', password: '1234', role: 'MANAGER_ADMIN' },
-  { mobile: '9876543212', password: '1234', role: 'TELECALLER' },
-  { mobile: '9876543213', password: '1234', role: 'COLLEGE_ADMIN' },
-  { mobile: '9876543214', password: '1234', role: 'CONSULTATION_ADMIN' },
-];
+const normalizePhone = (value) =>
+  String(value || '').replace(/[\s\-()]/g, '').replace(/^\+91/, '');
 
-const normalizePhone = (value) => value.replace(/[\s\-()]/g, '').replace(/^\+91/, '');
+function normalizeRoleKey(role) {
+  return String(role || '').replace(/[\s_-]+/g, '').toLowerCase();
+}
 
 export default function AdminLoginPage({ onLoginSuccess }) {
   const navigate = useNavigate();
+  const { setUser, clearSessionExpiredMessage } = useAuth();
+
   const [mobile, setMobile] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const handleSubmit = (e) => {
+  const redirectByRole = (role) => {
+    const key = normalizeRoleKey(role);
+    if (key === 'superadmin') {
+      navigate('/superadmin', { replace: true });
+    } else if (key === 'manageradmin') {
+      navigate('/manager', { replace: true });
+    } else if (key === 'telecaller') {
+      navigate('/telecaller/dashboard', { replace: true });
+    } else if (key === 'collegeadmin' || key === 'collegestaff') {
+      navigate('/collegeadmin/dashboard', { replace: true });
+    } else if (key === 'consultationadmin' || key === 'consultationstaff') {
+      navigate('/consultation/dashboard', { replace: true });
+    } else {
+      setErrorMsg(`Unauthorized role (${role || 'unknown'}). Contact Super Admin.`);
+    }
+  };
+
+  const completeLoginSession = (loggedUser, token = '') => {
+    if (token) {
+      try {
+        localStorage.setItem('auth_token', token);
+      } catch {
+        // Ignore storage errors
+      }
+    }
+
+    try {
+      localStorage.setItem('admizan_auth_user_v1', JSON.stringify(loggedUser));
+    } catch {
+      // Ignore storage errors
+    }
+
+    markSessionActive(true);
+    if (typeof clearSessionExpiredMessage === 'function') {
+      clearSessionExpiredMessage();
+    }
+    if (typeof setUser === 'function') {
+      setUser(loggedUser);
+    }
+    if (typeof onLoginSuccess === 'function') {
+      onLoginSuccess(loggedUser);
+    }
+
+    redirectByRole(loggedUser.role);
+  };
+
+  const handleSubmit = async (e) => {
     e.preventDefault();
     setErrorMsg('');
 
@@ -28,47 +76,64 @@ export default function AdminLoginPage({ onLoginSuccess }) {
     const trimmedPass = password.trim();
 
     if (!trimmedMobile || !trimmedPass) {
-      setErrorMsg('Mobile Number matrum Password enter pannavum');
+      setErrorMsg('Mobile Number and Password are required.');
       return;
     }
 
     const normalizedInputPhone = normalizePhone(trimmedMobile);
+    if (normalizedInputPhone.length < 10) {
+      setErrorMsg('Please enter a valid 10-digit Mobile Number.');
+      return;
+    }
 
-    // Check credentials (mobile number match)
-    const foundUser = MOCK_CREDENTIALS.find(
-      (acc) =>
-        normalizePhone(acc.mobile) === normalizedInputPhone &&
-        acc.password === trimmedPass
-    );
+    setIsSubmitting(true);
 
-    if (foundUser) {
-      if (onLoginSuccess) {
-        onLoginSuccess(foundUser);
+    try {
+      let res;
+      try {
+        // Unified backend login (/api/auth/login) works for all roles except separate Super Admin check
+        res = await loginAdmin({
+          mobileNumber: normalizedInputPhone,
+          mobileCountry: 'IN',
+          password: trimmedPass,
+          isSuperAdmin: false,
+        });
+      } catch (primaryErr) {
+        if ([400, 401, 403, 404].includes(primaryErr?.status)) {
+          res = await loginAdmin({
+            mobileNumber: normalizedInputPhone,
+            mobileCountry: 'IN',
+            password: trimmedPass,
+            isSuperAdmin: true,
+          });
+        } else {
+          throw primaryErr;
+        }
       }
 
-      // Role-based Navigation
-      if (foundUser.role === 'SUPER_ADMIN') {
-        navigate('/superadmin');
-      } else if (foundUser.role === 'MANAGER_ADMIN') {
-        navigate('/manager');
-      } else if (foundUser.role === 'TELECALLER') {
-        navigate('/telecaller/dashboard');
-      } else if (foundUser.role === 'COLLEGE_ADMIN') {
-        navigate('/college-admin/dashboard');
-      } else if (foundUser.role === 'CONSULTATION_ADMIN') {
-        navigate('/consultation/dashboard');
-      } else {
-        alert(`Logged in as ${foundUser.role}`);
+      const loggedUser =
+        res?.data?.user || res?.user || res?.data || res || null;
+
+      if (!loggedUser || !loggedUser.role) {
+        throw new Error('Login succeeded, but user role was not returned by the server.');
       }
-    } else {
-      setErrorMsg('Invalid Mobile Number or Password!');
+
+      const token =
+        res?.token || res?.accessToken || res?.data?.token || res?.data?.accessToken || '';
+
+      completeLoginSession(loggedUser, token);
+    } catch (err) {
+      setErrorMsg(
+        err?.message || 'Invalid Mobile Number or Password. Please try again.'
+      );
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
   return (
     <div className="login-viewport">
       <div className="login-card">
-        {/* Direct Image from Public Folder */}
         <div className="login-brand-container">
           <img
             src="/brand_logo.png"
@@ -77,7 +142,6 @@ export default function AdminLoginPage({ onLoginSuccess }) {
           />
         </div>
 
-        {/* Title Image (replaces "Admizan Panel" text) */}
         <div className="login-title">
           <img
             src="/brand name.png"
@@ -86,14 +150,8 @@ export default function AdminLoginPage({ onLoginSuccess }) {
           />
         </div>
 
-        {/* Error message */}
-        {errorMsg && (
-          <div className="login-error-msg">
-            {errorMsg}
-          </div>
-        )}
+        {errorMsg && <div className="login-error-msg">{errorMsg}</div>}
 
-        {/* Form Fields */}
         <form onSubmit={handleSubmit} className="login-form">
           <div className="login-field">
             <label className="login-label">Mobile Number</label>
@@ -205,8 +263,12 @@ export default function AdminLoginPage({ onLoginSuccess }) {
             </a>
           </div>
 
-          <button type="submit" className="login-submit-btn">
-            <span>Login</span>
+          <button
+            type="submit"
+            className="login-submit-btn"
+            disabled={isSubmitting}
+          >
+            <span>{isSubmitting ? 'Logging in...' : 'Login'}</span>
             <svg
               width="16"
               height="16"

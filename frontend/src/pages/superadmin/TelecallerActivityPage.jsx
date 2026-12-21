@@ -394,7 +394,7 @@ export default function TelecallerActivityPage() {
   return (
     <div className="ta-container">
       {/* Page Header */}
-      <div>
+      <div className='dashboard-header-box'>
         <h1 className="ta-title">Telecaller Activity</h1>
         <p className="ta-breadcrumb">Admizan Panel / Super Admin / Telecaller Activity</p>
       </div>

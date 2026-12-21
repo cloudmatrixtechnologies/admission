@@ -1,66 +1,149 @@
 ﻿import { Platform } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
 
+function getDefaultApiBaseUrl() {
+  if (!__DEV__) {
+    return 'https://api.yourdomain.com/api';
+  }
+  if (Platform.OS === 'android') {
+    return 'http://10.0.2.2:8000/api';
+  }
+  return 'http://localhost:8000/api';
+}
+
 export const API_BASE_URL =
-  process.env.EXPO_PUBLIC_API_URL || 'http://localhost:8000/api';
+  process.env.EXPO_PUBLIC_API_URL || 'http://192.168.1.10:8000/api';
 
 export const USE_MOCK_AUTH =
   process.env.EXPO_PUBLIC_MOCK_AUTH === 'true';
 
-const TOKEN_KEY = 'admizan_auth_token';
+const ACCESS_TOKEN_KEY = 'admizan_auth_token';
+const REFRESH_TOKEN_KEY = 'admizan_refresh_token';
 
-export async function saveAuthToken(token) {
-  if (!token) return;
+async function setStorageItem(key, value) {
+  if (!value) return;
   if (Platform.OS === 'web') {
-    localStorage.setItem(TOKEN_KEY, String(token));
+    localStorage.setItem(key, String(value));
     return;
   }
-  await SecureStore.setItemAsync(TOKEN_KEY, String(token));
+  await SecureStore.setItemAsync(key, String(value));
 }
 
-export async function getAuthToken() {
+async function getStorageItem(key) {
   try {
     if (Platform.OS === 'web') {
-      return localStorage.getItem(TOKEN_KEY);
+      return localStorage.getItem(key);
     }
-    return await SecureStore.getItemAsync(TOKEN_KEY);
+    return await SecureStore.getItemAsync(key);
   } catch {
     return null;
   }
 }
 
-export async function removeAuthToken() {
+async function removeStorageItem(key) {
   try {
     if (Platform.OS === 'web') {
-      localStorage.removeItem(TOKEN_KEY);
+      localStorage.removeItem(key);
       return;
     }
-    await SecureStore.deleteItemAsync(TOKEN_KEY);
+    await SecureStore.deleteItemAsync(key);
   } catch {
     // Ignore storage cleanup errors
   }
+}
+
+export async function saveAuthToken(token) {
+  await setStorageItem(ACCESS_TOKEN_KEY, token);
+}
+
+export async function saveAuthTokens({ accessToken, refreshToken }) {
+  await Promise.all([
+    accessToken ? setStorageItem(ACCESS_TOKEN_KEY, accessToken) : Promise.resolve(),
+    refreshToken ? setStorageItem(REFRESH_TOKEN_KEY, refreshToken) : Promise.resolve(),
+  ]);
+}
+
+export async function getAuthToken() {
+  return getStorageItem(ACCESS_TOKEN_KEY);
+}
+
+export async function getRefreshToken() {
+  return getStorageItem(REFRESH_TOKEN_KEY);
+}
+
+export async function removeAuthToken() {
+  await Promise.all([
+    removeStorageItem(ACCESS_TOKEN_KEY),
+    removeStorageItem(REFRESH_TOKEN_KEY),
+  ]);
+}
+
+let refreshInFlight = null;
+
+async function refreshSessionTokens() {
+  if (refreshInFlight) {
+    return refreshInFlight;
+  }
+
+  refreshInFlight = (async () => {
+    const refreshToken = await getRefreshToken();
+    if (!refreshToken) {
+      await removeAuthToken();
+      return null;
+    }
+
+    const res = await fetch(`${API_BASE_URL}/auth/refresh`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Client-Platform': 'mobile',
+      },
+      body: JSON.stringify({ refreshToken }),
+    });
+
+    const data = await res.json().catch(() => ({}));
+
+    if (!res.ok || !data?.accessToken) {
+      // Do not wipe tokens on 429 (REFRESH_TOO_EARLY)
+      if (res.status !== 429) {
+        await removeAuthToken();
+      }
+      return null;
+    }
+
+    await saveAuthTokens({
+      accessToken: data.accessToken,
+      refreshToken: data.refreshToken || refreshToken,
+    });
+
+    return data.accessToken;
+  })().finally(() => {
+    refreshInFlight = null;
+  });
+
+  return refreshInFlight;
 }
 
 export async function apiRequest(endpoint, options = {}) {
   const token = await getAuthToken();
   const isFormData = options.body instanceof FormData;
 
-  const headers = {
-    ...(isFormData ? {} : { 'Content-Type': 'application/json' }),
+  const requestHeaders = {
     ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    ...(!isFormData ? { 'Content-Type': 'application/json' } : {}),
     ...(options.headers || {}),
   };
 
   const response = await fetch(`${API_BASE_URL}${endpoint}`, {
     ...options,
-    headers,
+    headers: requestHeaders,
     body:
       options.body && !isFormData && typeof options.body !== 'string'
         ? JSON.stringify(options.body)
         : options.body,
   });
 
-  const data = await response.json().catch(() => ({}));
+ const data = await response.json().catch(() => ({}));
 
   if (!response.ok) {
     const error = new Error(

@@ -1,21 +1,55 @@
 
+import mongoose from "mongoose";
+
+import Student from "./studentModel.mjs";
+
 import {
     uploadStudentPhoto,
     deleteStudentPhoto,
 } from "../../services/storages/studentPhotoStorageService.mjs";
 
+import {
+    acquireStudentOperationLease,
+    commitStudentOperation,
+    startStudentOperationLeaseHeartbeat,
+    releaseStudentOperationLease,
+} from "../accountDeletion/studentDeletionGuardService.mjs";
+
 export async function uploadStudentPhotoController(req, res, next) {
     let uploadedPhoto;
+    let uploadedPhotoStorageKey;
+    let operationLease;
+    let leaseHeartbeat;
+    let session;
 
     try {
         const student = req.studentProfile;
+        const studentId = student._id.toString();
 
-        // Upload the new photo to AWS S3.
+        operationLease = await acquireStudentOperationLease({
+            studentId,
+            operationType: "photoUpload",
+        });
+
+        leaseHeartbeat = startStudentOperationLeaseHeartbeat({
+            studentId,
+            operationId: operationLease.operationId,
+            leaseDurationMs: operationLease.leaseDurationMs,
+        });
+
         uploadedPhoto = await uploadStudentPhoto(
             req.file.buffer,
-            student._id.toString(),
-            req.studentPhotoFileType
+            studentId,
+            req.studentPhotoFileType,
+            {
+                signal: leaseHeartbeat.signal,
+                onStorageKey: (storageKey) => {
+                    uploadedPhotoStorageKey = storageKey;
+                },
+            }
         );
+
+        leaseHeartbeat.throwIfLeaseLost();
 
         const oldStorageKey = student.photo?.storageKey;
 
@@ -24,9 +58,20 @@ export async function uploadStudentPhotoController(req, res, next) {
             format: uploadedPhoto.format,
         };
 
-        await student.save();
+        session = await mongoose.startSession();
 
-        // Delete the old photo only after the new photo is saved.
+        await session.withTransaction(async () => {
+            leaseHeartbeat.throwIfLeaseLost();
+
+            await commitStudentOperation({
+                studentId,
+                operationId: operationLease.operationId,
+                session,
+            });
+
+            await student.save({ session });
+        });
+
         if (
             oldStorageKey &&
             oldStorageKey !== uploadedPhoto.storageKey
@@ -53,16 +98,38 @@ export async function uploadStudentPhotoController(req, res, next) {
             },
         });
     } catch (error) {
-        // If the upload succeeded but MongoDB save failed,
-        // remove the newly uploaded photo to avoid an orphaned asset.
-        if (uploadedPhoto?.storageKey) {
+        const newStorageKey =
+            uploadedPhoto?.storageKey || uploadedPhotoStorageKey;
+
+        if (newStorageKey) {
+            let safeToDeleteUploadedPhoto = false;
+
             try {
-                await deleteStudentPhoto(uploadedPhoto.storageKey);
-            } catch (deleteError) {
+                const currentStudent = await Student.findById(
+                    req.studentProfile._id
+                )
+                    .select("photo.storageKey")
+                    .read("primary")
+                    .lean();
+
+                safeToDeleteUploadedPhoto =
+                    currentStudent?.photo?.storageKey !== newStorageKey;
+            } catch (verificationError) {
                 console.error(
-                    "New student photo cleanup failed:",
-                    deleteError
+                    "Unable to verify uploaded student photo reference:",
+                    verificationError
                 );
+            }
+
+            if (safeToDeleteUploadedPhoto) {
+                try {
+                    await deleteStudentPhoto(newStorageKey);
+                } catch (deleteError) {
+                    console.error(
+                        "New student photo cleanup failed:",
+                        deleteError
+                    );
+                }
             }
         }
 
@@ -70,9 +137,49 @@ export async function uploadStudentPhotoController(req, res, next) {
 
         return next(
             Object.assign(
-                new Error("Unable to upload student photo. Please try again."),
-                { statusCode: 502 }
+                new Error(
+                    "Unable to upload student photo. Please try again."
+                ),
+                {
+                    statusCode: [
+                        "STUDENT_DELETION_IN_PROGRESS",
+                        "OPERATION_COMMIT_REJECTED",
+                        "OPERATION_LEASE_LOST",
+                    ].includes(error.code)
+                        ? 409
+                        : 502,
+                }
             )
         );
+    } finally {
+        if (leaseHeartbeat) {
+            await leaseHeartbeat.stop().catch((heartbeatError) => {
+                console.error(
+                    "Student photo lease heartbeat shutdown failed:",
+                    heartbeatError
+                );
+            });
+        }
+
+        if (operationLease) {
+            await releaseStudentOperationLease({
+                studentId: operationLease.studentId,
+                operationId: operationLease.operationId,
+            }).catch((releaseError) => {
+                console.error(
+                    "Student photo operation lease release failed:",
+                    releaseError
+                );
+            });
+        }
+
+        if (session) {
+            await session.endSession().catch((sessionError) => {
+                console.error(
+                    "Student photo MongoDB session cleanup failed:",
+                    sessionError
+                );
+            });
+        }
     }
 }
