@@ -216,7 +216,7 @@ export const approveCollege = async (
             },
         },
         {
-            new: true,
+             returnDocument: "after",
             runValidators: true,
         }
     );
@@ -264,7 +264,7 @@ export const rejectCollege = async (
             },
         },
         {
-            new: true,
+           returnDocument: "after",
             runValidators: true,
         }
     );

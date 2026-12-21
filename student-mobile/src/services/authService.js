@@ -2,6 +2,7 @@ import {
   apiRequest,
   USE_MOCK_AUTH,
   saveAuthToken,
+  saveAuthTokens,
   removeAuthToken,
 } from './mobileApiClient';
 
@@ -108,8 +109,14 @@ export async function registerStudentAccount(formData) {
     body: payload,
   });
 
-  const token = result?.token || result?.data?.token;
-  if (token) await saveAuthToken(token);
+  const accessToken =
+    result?.accessToken || result?.token || result?.data?.accessToken || result?.data?.token;
+  const refreshToken =
+    result?.refreshToken || result?.data?.refreshToken;
+
+  if (accessToken) {
+    await saveAuthTokens({ accessToken, refreshToken });
+  }
 
   return result;
 }
@@ -135,6 +142,7 @@ export async function loginStudentAccount({
 
   const result = await apiRequest('/auth/login', {
     method: 'POST',
+    skipAuthRefresh: true,
     body: {
       mobileNumber: mobileNumber.trim(),
       mobileCountry: mobileCountry || 'IN',
@@ -142,14 +150,41 @@ export async function loginStudentAccount({
     },
   });
 
-  const token = result?.token || result?.data?.token;
-  if (token) await saveAuthToken(token);
+  const accessToken =
+    result?.accessToken || result?.token || result?.data?.accessToken || result?.data?.token;
+  const refreshToken =
+    result?.refreshToken || result?.data?.refreshToken;
+
+  if (accessToken) {
+    await saveAuthTokens({ accessToken, refreshToken });
+  }
 
   return result;
 }
 
+export async function getCurrentStudentAccount() {
+  if (USE_MOCK_AUTH) {
+    return null;
+  }
+
+  return apiRequest('/auth/me', {
+    method: 'GET',
+  });
+}
+
 export async function logoutStudentAccount() {
-  await removeAuthToken();
+  try {
+    if (!USE_MOCK_AUTH) {
+      await apiRequest('/auth/logout', {
+        method: 'POST',
+        skipAuthRefresh: true,
+      });
+    }
+  } catch {
+    // Always clear local tokens even if server session is already expired
+  } finally {
+    await removeAuthToken();
+  }
 }
 
 export async function resetStudentPassword({
@@ -167,7 +202,7 @@ export async function resetStudentPassword({
     };
   }
 
-  return apiRequest('/auth/password/reset', {
+  return apiRequest('/auth/reset-password', {
     method: 'POST',
     body: {
       mobileNumber: String(mobileNumber || '').trim(),

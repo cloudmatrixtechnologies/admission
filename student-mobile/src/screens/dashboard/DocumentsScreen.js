@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -13,6 +13,7 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useFocusEffect } from '@react-navigation/native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as DocumentPicker from 'expo-document-picker';
 import { File, Paths } from 'expo-file-system';
@@ -25,6 +26,8 @@ import { apiRequest, USE_MOCK_AUTH } from '../../services/mobileApiClient';
 import { scanDocumentWithCamera } from '../../services/documentScannerService';
 
 const DOCUMENTS_STORAGE_KEY = 'admizan_mobile_documents';
+const getDocumentsStorageKey = (studentId) =>
+  studentId ? `${DOCUMENTS_STORAGE_KEY}_${studentId}` : DOCUMENTS_STORAGE_KEY;
 const USER_STORAGE_KEY = 'admizan_mobile_user';
 const BRAND_LOGO = require('../../../assets/brand_icon.png');
 
@@ -107,11 +110,17 @@ function normalizeTitle(str = '') {
   return String(str).trim().toLowerCase();
 }
 
+function canonicalDocKey(str = '') {
+  return String(str).trim().toLowerCase().replace(/[^a-z0-9]/g, '');
+}
+
+
 export default function DocumentsScreen({ navigation }) {
   const insets = useSafeAreaInsets();
   const { user, setUser, logout, signOut } = useMobileAuth();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [documents, setDocuments] = useState({});
+  const [resolvedStudentId, setResolvedStudentId] = useState('');
   const [educationHistory, setEducationHistory] = useState(
     Array.isArray(user?.educationHistory) ? user.educationHistory : []
   );
@@ -132,19 +141,47 @@ export default function DocumentsScreen({ navigation }) {
   // Download state
   const [downloadingKey, setDownloadingKey] = useState(null);
 
-  const mergeBackendDocumentsIntoState = (backendDocs = [], localDocs = {}) => {
+  const resolveStudentProfileId = useCallback(async () => {
+    const directStudentId = user?.student?.id || user?.student?._id;
+    if (directStudentId) return String(directStudentId);
+
+    if (!USE_MOCK_AUTH && user) {
+      const listRes = await apiRequest('/students').catch(() => null);
+      const firstStudent = Array.isArray(listRes?.students)
+        ? listRes.students[0]
+        : null;
+      if (firstStudent?.id || firstStudent?._id) {
+        return String(firstStudent.id || firstStudent._id);
+      }
+    }
+
+    if (user?.role === 'student') {
+      return String(user?.id || user?._id || '');
+    }
+
+    return String(user?.id || user?._id || '');
+  }, [user]);
+
+  const mergeBackendDocumentsIntoState = useCallback(
+  (backendDocs = [], localDocs = {}) => {
     const nextState = { ...localDocs };
-    const existingExtra = Array.isArray(localDocs?.additionalDocuments)
-      ? [...localDocs.additionalDocuments]
-      : [];
     const hiddenDeletedIds = new Set(
       Array.isArray(localDocs?.deletedBackendIds)
         ? localDocs.deletedBackendIds.map(String)
         : []
     );
 
-    const defaultByTitle = new Map(
-      DEFAULT_DOCUMENT_SLOTS.map((s) => [normalizeTitle(s.title), s])
+    const defaultByCanonicalTitle = new Map(
+      DEFAULT_DOCUMENT_SLOTS.map((s) => [canonicalDocKey(s.title), s])
+    );
+
+    const rawExtra = Array.isArray(localDocs?.additionalDocuments)
+      ? localDocs.additionalDocuments
+      : [];
+
+    // Filter out any accidental duplicate entries that belong to a default slot
+    const existingExtra = rawExtra.filter(
+      (item) => !defaultByCanonicalTitle.has(canonicalDocKey(item?.title || item?.documentType))
     );
 
     // Backend returns newest first; iterate oldest -> newest so latest upload wins per slot
@@ -155,8 +192,8 @@ export default function DocumentsScreen({ navigation }) {
         continue;
       }
 
-      const normalizedDocType = normalizeTitle(doc.documentType);
-      const matchedDefault = defaultByTitle.get(normalizedDocType);
+      const canonicalType = canonicalDocKey(doc.documentType);
+      const matchedDefault = defaultByCanonicalTitle.get(canonicalType);
 
       if (matchedDefault) {
         const prevSlot = nextState[matchedDefault.key] || {};
@@ -177,7 +214,7 @@ export default function DocumentsScreen({ navigation }) {
         const existingIdx = existingExtra.findIndex(
           (item) =>
             item.backendId === doc.id ||
-            normalizeTitle(item.title) === normalizedDocType
+            canonicalDocKey(item.title) === canonicalType
         );
 
         const mappedExtra = {
@@ -208,66 +245,79 @@ export default function DocumentsScreen({ navigation }) {
       }
     }
 
-    if (existingExtra.length > 0) {
-      nextState.additionalDocuments = existingExtra;
-    }
-
+    nextState.additionalDocuments = existingExtra;
     return nextState;
-  };
+  },
+  []
+);
 
-  useEffect(() => {
-    async function loadData() {
-      let cachedDocs = {};
-      try {
-        const rawDocs = await AsyncStorage.getItem(DOCUMENTS_STORAGE_KEY);
-        if (rawDocs) {
-          const parsedDocs = JSON.parse(rawDocs);
-          if (parsedDocs && typeof parsedDocs === 'object') {
-            cachedDocs = parsedDocs;
-          }
-        } else if (user?.documents && typeof user.documents === 'object') {
-          cachedDocs = user.documents;
-        }
-      } catch {
-        // Ignore storage read failure
-      }
-
-      setDocuments(cachedDocs);
-
-      if (!USE_MOCK_AUTH && (user?.id || user?._id)) {
-        const studentId = user.id || user._id;
-        try {
-          const [docsRes, profileRes] = await Promise.all([
-            apiRequest(`/students/${studentId}/documents`),
-            apiRequest(`/students/${studentId}`).catch(() => null),
-          ]);
-
-          if (Array.isArray(profileRes?.student?.educationHistory)) {
-            setEducationHistory(profileRes.student.educationHistory);
-          }
-
-          if (Array.isArray(docsRes?.documents)) {
-            const merged = mergeBackendDocumentsIntoState(
-              docsRes.documents,
-              cachedDocs
-            );
-            setDocuments(merged);
-            await AsyncStorage.setItem(
-              DOCUMENTS_STORAGE_KEY,
-              JSON.stringify(merged)
-            );
-          }
-        } catch {
-          // Keep cached local documents if offline
-        }
-      }
+  const loadData = useCallback(async () => {
+    if (USE_MOCK_AUTH || !user) {
+      setDocuments({});
+      return;
     }
-    loadData();
-  }, [user]);
+
+    const studentId = await resolveStudentProfileId();
+    if (!studentId) {
+      setDocuments({});
+      return;
+    }
+
+    setResolvedStudentId(studentId);
+    const storageKey = getDocumentsStorageKey(studentId);
+
+    let cachedDocs = {};
+    try {
+      const rawDocs = await AsyncStorage.getItem(storageKey);
+      if (rawDocs) {
+        const parsedDocs = JSON.parse(rawDocs);
+        if (parsedDocs && typeof parsedDocs === 'object') {
+          cachedDocs = parsedDocs;
+        }
+      }
+    } catch {
+      // Ignore storage read failure
+    }
+
+    setDocuments(cachedDocs);
+
+    try {
+      const [docsRes, profileRes] = await Promise.all([
+        apiRequest(`/students/${studentId}/documents`),
+        apiRequest(`/students/${studentId}`).catch(() => null),
+      ]);
+
+      if (Array.isArray(profileRes?.student?.educationHistory)) {
+        setEducationHistory(profileRes.student.educationHistory);
+      }
+
+      if (Array.isArray(docsRes?.documents)) {
+        const merged = mergeBackendDocumentsIntoState(
+          docsRes.documents,
+          cachedDocs
+        );
+        setDocuments(merged);
+        await AsyncStorage.setItem(
+          storageKey,
+          JSON.stringify(merged)
+        ).catch(() => {});
+      }
+    } catch {
+      // Keep this student's cached documents if offline or rate-limited
+    }
+  }, [user, resolveStudentProfileId, mergeBackendDocumentsIntoState]);
+
+  useFocusEffect(
+    useCallback(() => {
+      loadData();
+    }, [loadData])
+  );
 
   const persistLocalDocuments = async (updatedDocs) => {
     setDocuments(updatedDocs);
-    await AsyncStorage.setItem(DOCUMENTS_STORAGE_KEY, JSON.stringify(updatedDocs));
+    const studentId = resolvedStudentId || (await resolveStudentProfileId());
+    const storageKey = getDocumentsStorageKey(studentId);
+    await AsyncStorage.setItem(storageKey, JSON.stringify(updatedDocs));
     if (user) {
       const updatedUser = { ...user, documents: updatedDocs };
       setUser?.(updatedUser);
@@ -328,11 +378,11 @@ export default function DocumentsScreen({ navigation }) {
     documentType,
     educationRecordId,
   }) => {
-    if (USE_MOCK_AUTH || !(user?.id || user?._id)) {
+    const studentId = resolvedStudentId || (await resolveStudentProfileId());
+    if (USE_MOCK_AUTH || !studentId) {
       return null;
     }
 
-    const studentId = user.id || user._id;
     const formData = new FormData();
 
     // Backend multer & controller fields:
@@ -356,7 +406,6 @@ export default function DocumentsScreen({ navigation }) {
     return res?.document || null;
   };
 
-  // Immediate save to persistent storage + POST /:studentId/documents + AsyncStorage
   const commitDocumentToStorageAndBackend = async (slot, fileMeta) => {
     const ext = getExtensionFromName(fileMeta.fileName, fileMeta.mimeType);
     if (!ext) {
@@ -456,7 +505,6 @@ export default function DocumentsScreen({ navigation }) {
     await persistLocalDocuments(updatedDocs);
   };
 
-  // Option 1: Camera -> Document-Only Detection Scanner -> Immediate Upload
   const handleCameraScannerOption = async () => {
     if (!activeSlot) return;
     setProcessingMode('camera');
@@ -486,7 +534,6 @@ export default function DocumentsScreen({ navigation }) {
     }
   };
 
-  // Option 2: Upload from Device -> PDF, JPG, JPEG, PNG, WebP
   const handleDeviceUploadOption = async () => {
     if (!activeSlot) return;
     setProcessingMode('device');
@@ -544,23 +591,17 @@ export default function DocumentsScreen({ navigation }) {
     }
   };
 
-  // Fetch temporary S3 viewUrl from GET /:studentId/documents/:documentId/view
   const fetchBackendViewUrl = async (docItem) => {
-    if (
-      USE_MOCK_AUTH ||
-      !(user?.id || user?._id) ||
-      !docItem?.backendId
-    ) {
+    const studentId = resolvedStudentId || (await resolveStudentProfileId());
+    if (USE_MOCK_AUTH || !studentId || !docItem?.backendId) {
       return '';
     }
-    const studentId = user.id || user._id;
     const res = await apiRequest(
       `/students/${studentId}/documents/${docItem.backendId}/view`
     );
     return res?.viewUrl || '';
   };
 
-  // Open preview modal (resolves remote viewUrl if local preview image isn't cached)
   const handleOpenPreview = async (slot, uploaded) => {
     const initialDoc = {
       key: slot.key,
@@ -601,7 +642,6 @@ export default function DocumentsScreen({ navigation }) {
     }
   };
 
-  // Open PDF / document externally so students can inspect PDF pages
   const handleOpenDocumentExternally = async (docItem) => {
     try {
       let targetUri = String(
@@ -647,7 +687,6 @@ export default function DocumentsScreen({ navigation }) {
     }
   };
 
-  // Direct Download via GET /:studentId/documents/:documentId/download signed URL (or local file)
   const handleDirectPdfDownload = async (slot) => {
     const uploaded = slot?.uploadedData;
     if (!uploaded) return;
@@ -663,12 +702,8 @@ export default function DocumentsScreen({ navigation }) {
       const destFile = new File(Paths.document, `ADMIZAN_${rawFileName}`);
       let sourceUri = String(uploaded.fileUri || uploaded.previewUri || '');
 
-      if (
-        !USE_MOCK_AUTH &&
-        (user?.id || user?._id) &&
-        uploaded.backendId
-      ) {
-        const studentId = user.id || user._id;
+      const studentId = resolvedStudentId || (await resolveStudentProfileId());
+      if (!USE_MOCK_AUTH && studentId && uploaded.backendId) {
         const dlRes = await apiRequest(
           `/students/${studentId}/documents/${uploaded.backendId}/download`
         );
@@ -718,7 +753,6 @@ export default function DocumentsScreen({ navigation }) {
     }
   };
 
-  // Add new custom certificate slot (Sports / Extra-Curricular / etc.)
   const handleCreateCustomSlot = async () => {
     const cleanTitle = customCertTitle.trim().slice(0, 100);
     if (!cleanTitle) {
@@ -756,97 +790,23 @@ export default function DocumentsScreen({ navigation }) {
     }
   };
 
-  // Delete document (cleans up local file & state; backend DELETE endpoint will be wired here once added)
-  const handleDeleteDocument = (slot) => {
-    Alert.alert(
-      'Delete Document',
-      `Are you sure you want to delete "${slot.title}"?`,
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Delete',
-          style: 'destructive',
-          onPress: async () => {
-            try {
-              const targetData = slot.uploadedData;
 
-              // TODO: Once backend adds DELETE /:studentId/documents/:documentId, uncomment:
-              // if (!USE_MOCK_AUTH && (user?.id || user?._id) && targetData?.backendId) {
-              //   const studentId = user.id || user._id;
-              //   await apiRequest(
-              //     `/students/${studentId}/documents/${targetData.backendId}`,
-              //     { method: 'DELETE' }
-              //   );
-              // }
-
-              if (
-                targetData?.fileUri &&
-                targetData.fileUri.startsWith('file://')
-              ) {
-                try {
-                  const localFile = new File(targetData.fileUri);
-                  if (localFile.exists) localFile.delete();
-                } catch {
-                  // Ignore local cleanup errors
-                }
-              }
-
-              if (
-                targetData?.previewUri &&
-                targetData.previewUri.startsWith('file://')
-              ) {
-                try {
-                  const previewFile = new File(targetData.previewUri);
-                  if (previewFile.exists) previewFile.delete();
-                } catch {
-                  // Ignore local cleanup errors
-                }
-              }
-
-              const updatedDocs = { ...documents };
-
-              if (targetData?.backendId) {
-                const prevDeletedIds = Array.isArray(updatedDocs.deletedBackendIds)
-                  ? updatedDocs.deletedBackendIds
-                  : [];
-                updatedDocs.deletedBackendIds = Array.from(
-                  new Set([...prevDeletedIds, String(targetData.backendId)])
-                );
-              }
-
-              if (slot.isCustom) {
-                const existingExtraList = Array.isArray(
-                  updatedDocs.additionalDocuments
-                )
-                  ? updatedDocs.additionalDocuments
-                  : [];
-                updatedDocs.additionalDocuments = existingExtraList.filter(
-                  (item) => item.key !== slot.key
-                );
-              } else {
-                delete updatedDocs[slot.key];
-              }
-
-              await persistLocalDocuments(updatedDocs);
-            } catch (err) {
-              Alert.alert(
-                'Delete Failed',
-                err?.message || 'Could not delete document.'
-              );
-            }
-          },
-        },
-      ]
-    );
-  };
 
   const handleLogout = async () => {
-    try {
-      await (logout || signOut)?.();
-    } finally {
-      navigation.reset({ index: 0, routes: [{ name: 'MainTabs' }] });
+  try {
+    const studentId =
+      resolvedStudentId || (await resolveStudentProfileId().catch(() => ''));
+    const keysToRemove = [DOCUMENTS_STORAGE_KEY];
+    if (studentId) {
+      keysToRemove.push(getDocumentsStorageKey(studentId));
     }
-  };
+    await AsyncStorage.multiRemove(keysToRemove).catch(() => {});
+    setDocuments({});
+    await (logout || signOut)?.();
+  } finally {
+    navigation.reset({ index: 0, routes: [{ name: 'MainTabs' }] });
+  }
+};
 
   const handleDeleteAccount = () => {
     Alert.alert(
@@ -863,9 +823,15 @@ export default function DocumentsScreen({ navigation }) {
     );
   };
 
-  const extraSlots = Array.isArray(documents?.additionalDocuments)
+  const defaultTitleKeys = new Set(
+  DEFAULT_DOCUMENT_SLOTS.map((s) => canonicalDocKey(s.title))
+);
+
+const extraSlots = (
+  Array.isArray(documents?.additionalDocuments)
     ? documents.additionalDocuments
-    : [];
+    : []
+).filter((item) => !defaultTitleKeys.has(canonicalDocKey(item?.title || item?.documentType)));
 
   const allSlots = [
     ...DEFAULT_DOCUMENT_SLOTS.map((slot) => ({
@@ -994,66 +960,48 @@ export default function DocumentsScreen({ navigation }) {
                         <Ionicons name="cloud-upload-outline" size={16} color="#2563EB" />
                         <Text style={styles.uploadBtnText}>Upload</Text>
                       </TouchableOpacity>
-
-                      {slot.isCustom ? (
-                        <TouchableOpacity
-                          style={styles.removeBtn}
-                          onPress={() => handleDeleteDocument(slot)}
-                        >
-                          <Ionicons name="trash-outline" size={16} color="#DC2626" />
-                        </TouchableOpacity>
-                      ) : null}
                     </View>
                   ) : null}
                 </View>
 
-                {/* Post-Upload Actions: Preview (Image), Download (PDF), Change, and Delete */}
                 {uploaded ? (
-                  <View style={styles.uploadedActionsBar}>
-                    <TouchableOpacity
-                      style={styles.actionPillBtn}
-                      onPress={() => handleOpenPreview(slot, uploaded)}
-                    >
-                      <Ionicons name="eye-outline" size={14} color="#0F172A" />
-                      <Text style={styles.actionPillText}>Preview</Text>
-                    </TouchableOpacity>
+  <View style={styles.uploadedActionsBar}>
+    <TouchableOpacity
+      style={styles.actionPillBtn}
+      onPress={() => handleOpenPreview(slot, uploaded)}
+    >
+      <Ionicons name="eye-outline" size={14} color="#0F172A" />
+      <Text style={styles.actionPillText}>Preview</Text>
+    </TouchableOpacity>
 
-                    <TouchableOpacity
-                      style={[styles.actionPillBtn, styles.downloadPillBtn]}
-                      onPress={() => handleDirectPdfDownload(slot)}
-                      disabled={isDownloadingThis}
-                    >
-                      {isDownloadingThis ? (
-                        <ActivityIndicator size="small" color="#15803D" />
-                      ) : (
-                        <>
-                          <Ionicons
-                            name="download-outline"
-                            size={14}
-                            color="#15803D"
-                          />
-                          <Text style={styles.downloadPillText}>PDF</Text>
-                        </>
-                      )}
-                    </TouchableOpacity>
+    <TouchableOpacity
+      style={[styles.actionPillBtn, styles.downloadPillBtn]}
+      onPress={() => handleDirectPdfDownload(slot)}
+      disabled={isDownloadingThis}
+    >
+      {isDownloadingThis ? (
+        <ActivityIndicator size="small" color="#15803D" />
+      ) : (
+        <>
+          <Ionicons
+            name="download-outline"
+            size={14}
+            color="#15803D"
+          />
+          <Text style={styles.downloadPillText}>PDF</Text>
+        </>
+      )}
+    </TouchableOpacity>
 
-                    <TouchableOpacity
-                      style={[styles.actionPillBtn, styles.changePillBtn]}
-                      onPress={() => openSlotModal(slot)}
-                    >
-                      <Ionicons name="swap-horizontal-outline" size={14} color="#2563EB" />
-                      <Text style={styles.changePillText}>Change</Text>
-                    </TouchableOpacity>
-
-                    <TouchableOpacity
-                      style={[styles.actionPillBtn, styles.deletePillBtn]}
-                      onPress={() => handleDeleteDocument(slot)}
-                    >
-                      <Ionicons name="trash-outline" size={14} color="#DC2626" />
-                      <Text style={styles.deletePillText}>Delete</Text>
-                    </TouchableOpacity>
-                  </View>
-                ) : null}
+    <TouchableOpacity
+      style={[styles.actionPillBtn, styles.changePillBtn]}
+      onPress={() => openSlotModal(slot)}
+    >
+      <Ionicons name="swap-horizontal-outline" size={14} color="#2563EB" />
+      <Text style={styles.changePillText}>Change</Text>
+    </TouchableOpacity>
+  </View>
+) : null}
               </View>
             );
           })}
@@ -1433,11 +1381,6 @@ const styles = StyleSheet.create({
     borderColor: '#BFDBFE',
   },
   uploadBtnText: { fontFamily: 'Prompt_600SemiBold', fontSize: 12.5, color: '#2563EB' },
-  removeBtn: {
-    padding: 6,
-    borderRadius: 8,
-    backgroundColor: '#FEF2F2',
-  },
   uploadedActionsBar: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1482,15 +1425,7 @@ const styles = StyleSheet.create({
     fontSize: 11.5,
     color: '#2563EB',
   },
-  deletePillBtn: {
-    backgroundColor: '#FEF2F2',
-    borderColor: '#FECACA',
-  },
-  deletePillText: {
-    fontFamily: 'Prompt_600SemiBold',
-    fontSize: 11.5,
-    color: '#DC2626',
-  },
+
   modalOverlay: {
     flex: 1,
     backgroundColor: 'rgba(15, 23, 42, 0.45)',

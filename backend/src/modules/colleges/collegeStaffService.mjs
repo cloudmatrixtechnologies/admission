@@ -239,7 +239,7 @@ export async function updateCollegeStaff(
     },
     { $set: safeUpdates },
     {
-      new: true,
+      returnDocument: "after",
       runValidators: true,
     }
   ).select(
@@ -346,7 +346,7 @@ export async function activateCollegeStaff(
           },
         },
         {
-          new: true,
+          returnDocument: "after",
           runValidators: true,
           session,
         }

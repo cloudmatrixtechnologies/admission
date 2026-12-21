@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import {
   Alert,
   Image,
@@ -13,15 +13,13 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import { useFocusEffect } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import DashboardSidebarDrawer from '../../components/dashboard/DashboardSidebarDrawer';
 import ProfileCompletionCard from '../../components/dashboard/ProfileCompletionCard';
 import { useMobileAuth } from '../../context/MobileAuthContext';
 import { apiRequest, USE_MOCK_AUTH } from '../../services/mobileApiClient';
 
-const EDUCATION_HISTORY_KEY = 'admizan_mobile_education_history';
-const USER_STORAGE_KEY = 'admizan_mobile_user';
 const BRAND_LOGO = require('../../../assets/brand_icon.png');
 
 const EDUCATION_LEVELS = ['school', 'diploma', 'iti', 'ug', 'pg'];
@@ -49,7 +47,7 @@ function parseOptionalNumber(raw) {
 }
 
 export default function EducationHistoryScreen({ navigation }) {
-  const { user, setUser, logout, signOut } = useMobileAuth();
+  const { user, logout, signOut } = useMobileAuth();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [records, setRecords] = useState([]);
   const [modalVisible, setModalVisible] = useState(false);
@@ -80,50 +78,48 @@ export default function EducationHistoryScreen({ navigation }) {
 
   const insets = useSafeAreaInsets();
 
-  useEffect(() => {
-    async function loadRecords() {
-      try {
-        if (!USE_MOCK_AUTH && (user?.id || user?._id)) {
-          const studentId = user.id || user._id;
-          const profileRes = await apiRequest(`/students/${studentId}`);
-          const backendHistory = profileRes?.student?.educationHistory;
-          if (Array.isArray(backendHistory)) {
-            setRecords(backendHistory);
-            await AsyncStorage.setItem(
-              EDUCATION_HISTORY_KEY,
-              JSON.stringify(backendHistory)
-            );
-            return;
-          }
-        }
+  const resolveStudentProfileId = useCallback(async () => {
+    const directCandidate = user?.student?.id || user?.student?._id;
+    if (directCandidate) return String(directCandidate);
 
-        const raw = await AsyncStorage.getItem(EDUCATION_HISTORY_KEY);
-        if (raw) {
-          const parsed = JSON.parse(raw);
-          if (Array.isArray(parsed)) {
-            setRecords(parsed);
-            return;
-          }
-        }
-        if (Array.isArray(user?.educationHistory)) {
-          setRecords(user.educationHistory);
-        }
-      } catch {
-        // Fallback to cached state if network read fails
-      }
+    const listRes = await apiRequest('/students');
+    const firstStudent = Array.isArray(listRes?.students)
+      ? listRes.students[0]
+      : null;
+    if (firstStudent?.id || firstStudent?._id) {
+      return String(firstStudent.id || firstStudent._id);
     }
-    loadRecords();
+
+    if (user?.role === 'student') {
+      return String(user?.id || user?._id || '');
+    }
+    return '';
   }, [user]);
 
-  const persistRecords = async (nextRecords) => {
-    setRecords(nextRecords);
-    await AsyncStorage.setItem(EDUCATION_HISTORY_KEY, JSON.stringify(nextRecords));
-    if (user) {
-      const updatedUser = { ...user, educationHistory: nextRecords };
-      setUser?.(updatedUser);
-      await AsyncStorage.setItem(USER_STORAGE_KEY, JSON.stringify(updatedUser));
+  const fetchEducationFromBackend = useCallback(async () => {
+    if (USE_MOCK_AUTH || !user) {
+      setRecords([]);
+      return;
     }
-  };
+    try {
+      const studentId = await resolveStudentProfileId();
+      if (!studentId) {
+        setRecords([]);
+        return;
+      }
+      const profileRes = await apiRequest(`/students/${studentId}`);
+      const backendHistory = profileRes?.student?.educationHistory;
+      setRecords(Array.isArray(backendHistory) ? backendHistory : []);
+    } catch {
+      setRecords([]);
+    }
+  }, [user, resolveStudentProfileId]);
+
+  useFocusEffect(
+    useCallback(() => {
+      fetchEducationFromBackend();
+    }, [fetchEducationFromBackend])
+  );
 
   const resetForm = () => {
     setEditingRecord(null);
@@ -163,7 +159,9 @@ export default function EducationHistoryScreen({ navigation }) {
     setBoardOrUniversity(item.boardOrUniversity || '');
     setInstitutionName(item.institutionName || '');
     setStartYear(item.startYear != null ? String(item.startYear) : '');
-    setCompletionYear(item.completionYear != null ? String(item.completionYear) : '');
+    setCompletionYear(
+      item.completionYear != null ? String(item.completionYear) : ''
+    );
     setTotalMarksObtained(
       item.totalMarksObtained != null ? String(item.totalMarksObtained) : ''
     );
@@ -172,14 +170,18 @@ export default function EducationHistoryScreen({ navigation }) {
     );
     setPercentage(item.percentage != null ? String(item.percentage) : '');
     setCgpa(item.cgpa != null ? String(item.cgpa) : '');
-    setGradingScale(item.gradingScale != null ? String(item.gradingScale) : '');
+    setGradingScale(
+      item.gradingScale != null ? String(item.gradingScale) : ''
+    );
     setSubjectRows(
       Array.isArray(item.subjectMarks)
         ? item.subjectMarks.map((s, idx) => ({
             rowKey: `sub_${idx}_${Date.now()}`,
             subjectName: s.subjectName || '',
-            marksObtained: s.marksObtained != null ? String(s.marksObtained) : '',
-            maximumMarks: s.maximumMarks != null ? String(s.maximumMarks) : '',
+            marksObtained:
+              s.marksObtained != null ? String(s.marksObtained) : '',
+            maximumMarks:
+              s.maximumMarks != null ? String(s.maximumMarks) : '',
           }))
         : []
     );
@@ -192,7 +194,9 @@ export default function EducationHistoryScreen({ navigation }) {
 
   const updateSubjectRow = (rowKey, field, value) => {
     setSubjectRows((prev) =>
-      prev.map((row) => (row.rowKey === rowKey ? { ...row, [field]: value } : row))
+      prev.map((row) =>
+        row.rowKey === rowKey ? { ...row, [field]: value } : row
+      )
     );
   };
 
@@ -315,11 +319,17 @@ export default function EducationHistoryScreen({ navigation }) {
 
     setSaving(true);
     try {
-      let nextRecords = records;
+      if (!USE_MOCK_AUTH && user) {
+        const studentId = await resolveStudentProfileId();
+        if (!studentId) {
+          Alert.alert(
+            'Profile Not Ready',
+            'Student profile ID is not available yet.'
+          );
+          return;
+        }
 
-      if (!USE_MOCK_AUTH && (user?.id || user?._id)) {
-        const studentId = user.id || user._id;
-        const res = await apiRequest(
+        await apiRequest(
           editingId
             ? `/students/${studentId}/education/${editingId}`
             : `/students/${studentId}/education`,
@@ -329,26 +339,20 @@ export default function EducationHistoryScreen({ navigation }) {
           }
         );
 
-        const savedEducation = res?.education;
-        if (savedEducation) {
-          nextRecords = editingId
-            ? records.map((r) =>
-                getRecordId(r) === editingId ? savedEducation : r
-              )
-            : [savedEducation, ...records];
-        }
+        await fetchEducationFromBackend();
       } else {
         const localItem = {
           ...editingRecord,
           ...payload,
           id: editingId || `edu_${Date.now()}`,
         };
-        nextRecords = editingId
-          ? records.map((r) => (getRecordId(r) === editingId ? localItem : r))
-          : [localItem, ...records];
+        setRecords((prev) =>
+          editingId
+            ? prev.map((r) => (getRecordId(r) === editingId ? localItem : r))
+            : [localItem, ...prev]
+        );
       }
 
-      await persistRecords(nextRecords);
       resetForm();
       setModalVisible(false);
     } catch (err) {
@@ -370,22 +374,25 @@ export default function EducationHistoryScreen({ navigation }) {
         style: 'destructive',
         onPress: async () => {
           try {
-            let nextRecords = records.filter((r) => getRecordId(r) !== targetId);
-
-            if (!USE_MOCK_AUTH && (user?.id || user?._id) && targetId) {
-              const studentId = user.id || user._id;
-              const res = await apiRequest(
+            if (!USE_MOCK_AUTH && user && targetId) {
+              const studentId = await resolveStudentProfileId();
+              if (!studentId) {
+                Alert.alert(
+                  'Profile Not Ready',
+                  'Student profile ID is not available yet.'
+                );
+                return;
+              }
+              await apiRequest(
                 `/students/${studentId}/education/${targetId}`,
                 { method: 'DELETE' }
               );
-              if (Array.isArray(res?.student?.educationHistory)) {
-                nextRecords = res.student.educationHistory;
-              } else if (Array.isArray(res?.educationHistory)) {
-                nextRecords = res.educationHistory;
-              }
+              await fetchEducationFromBackend();
+            } else {
+              setRecords((prev) =>
+                prev.filter((r) => getRecordId(r) !== targetId)
+              );
             }
-
-            await persistRecords(nextRecords);
           } catch (err) {
             Alert.alert(
               'Delete Failed',
@@ -490,7 +497,9 @@ export default function EducationHistoryScreen({ navigation }) {
                       </View>
                       {item.status ? (
                         <View style={styles.statusBadge}>
-                          <Text style={styles.statusBadgeText}>{item.status}</Text>
+                          <Text style={styles.statusBadgeText}>
+                            {item.status}
+                          </Text>
                         </View>
                       ) : null}
                     </View>
@@ -500,19 +509,29 @@ export default function EducationHistoryScreen({ navigation }) {
                         style={styles.iconActionBtn}
                         onPress={() => openEditModal(item)}
                       >
-                        <Ionicons name="create-outline" size={18} color="#2563EB" />
+                        <Ionicons
+                          name="create-outline"
+                          size={18}
+                          color="#2563EB"
+                        />
                       </TouchableOpacity>
                       <TouchableOpacity
                         style={styles.iconActionBtn}
                         onPress={() => handleDeleteRecord(item)}
                       >
-                        <Ionicons name="trash-outline" size={18} color="#DC2626" />
+                        <Ionicons
+                          name="trash-outline"
+                          size={18}
+                          color="#DC2626"
+                        />
                       </TouchableOpacity>
                     </View>
                   </View>
 
                   {item.institutionName ? (
-                    <Text style={styles.recordTitle}>{item.institutionName}</Text>
+                    <Text style={styles.recordTitle}>
+                      {item.institutionName}
+                    </Text>
                   ) : null}
 
                   {item.qualificationName ? (
@@ -522,7 +541,9 @@ export default function EducationHistoryScreen({ navigation }) {
                   ) : null}
 
                   {item.courseName ? (
-                    <Text style={styles.recordMeta}>Course: {item.courseName}</Text>
+                    <Text style={styles.recordMeta}>
+                      Course: {item.courseName}
+                    </Text>
                   ) : null}
 
                   {item.streamOrGroup ? (
@@ -539,14 +560,16 @@ export default function EducationHistoryScreen({ navigation }) {
 
                   {item.startYear || item.completionYear ? (
                     <Text style={styles.recordMeta}>
-                      Years: {item.startYear || '—'} – {item.completionYear || '—'}
+                      Years: {item.startYear || '—'} –{' '}
+                      {item.completionYear || '—'}
                     </Text>
                   ) : null}
 
                   {item.totalMarksObtained != null &&
                   item.maximumTotalMarks != null ? (
                     <Text style={styles.recordMeta}>
-                      Marks: {item.totalMarksObtained} / {item.maximumTotalMarks}
+                      Marks: {item.totalMarksObtained} /{' '}
+                      {item.maximumTotalMarks}
                     </Text>
                   ) : null}
 
@@ -559,7 +582,9 @@ export default function EducationHistoryScreen({ navigation }) {
                   {item.cgpa != null ? (
                     <Text style={styles.recordMeta}>
                       CGPA: {item.cgpa}
-                      {item.gradingScale != null ? ` / ${item.gradingScale}` : ''}
+                      {item.gradingScale != null
+                        ? ` / ${item.gradingScale}`
+                        : ''}
                     </Text>
                   ) : null}
 
@@ -575,7 +600,7 @@ export default function EducationHistoryScreen({ navigation }) {
         </View>
       </ScrollView>
 
-   <Modal
+      <Modal
         visible={modalVisible}
         animationType="slide"
         transparent
@@ -588,7 +613,9 @@ export default function EducationHistoryScreen({ navigation }) {
           <View style={styles.modalCard}>
             <View style={styles.modalHeader}>
               <Text style={styles.modalTitle}>
-                {editingRecord ? 'Edit Education Record' : 'Add Education Record'}
+                {editingRecord
+                  ? 'Edit Education Record'
+                  : 'Add Education Record'}
               </Text>
               <TouchableOpacity onPress={() => setModalVisible(false)}>
                 <Ionicons name="close" size={22} color="#0F172A" />
@@ -783,7 +810,10 @@ export default function EducationHistoryScreen({ navigation }) {
                     <TouchableOpacity
                       style={styles.addSubBtn}
                       onPress={() =>
-                        setSubjectRows((prev) => [...prev, createEmptySubjectRow()])
+                        setSubjectRows((prev) => [
+                          ...prev,
+                          createEmptySubjectRow(),
+                        ])
                       }
                     >
                       <Ionicons
@@ -827,7 +857,11 @@ export default function EducationHistoryScreen({ navigation }) {
                             style={styles.input}
                             value={row.marksObtained}
                             onChangeText={(val) =>
-                              updateSubjectRow(row.rowKey, 'marksObtained', val)
+                              updateSubjectRow(
+                                row.rowKey,
+                                'marksObtained',
+                                val
+                              )
                             }
                             keyboardType="numeric"
                           />
@@ -838,7 +872,11 @@ export default function EducationHistoryScreen({ navigation }) {
                             style={styles.input}
                             value={row.maximumMarks}
                             onChangeText={(val) =>
-                              updateSubjectRow(row.rowKey, 'maximumMarks', val)
+                              updateSubjectRow(
+                                row.rowKey,
+                                'maximumMarks',
+                                val
+                              )
                             }
                             keyboardType="numeric"
                           />
@@ -876,9 +914,20 @@ export default function EducationHistoryScreen({ navigation }) {
                   />
                 </>
               ) : null}
+            </ScrollView>
 
+            <View
+              style={[
+                styles.modalFooter,
+                { paddingBottom: Math.max(insets.bottom, 14) + 10 },
+              ]}
+            >
               <TouchableOpacity
-                style={[styles.saveBtn, saving && styles.saveBtnDisabled]}
+                style={[
+                  styles.saveBtn,
+                  { marginTop: 0 },
+                  saving && styles.saveBtnDisabled,
+                ]}
                 onPress={handleSaveRecord}
                 disabled={saving}
               >
@@ -890,31 +939,10 @@ export default function EducationHistoryScreen({ navigation }) {
                     : 'Save Education Record'}
                 </Text>
               </TouchableOpacity>
-           </ScrollView>
-
-      <View
-        style={[
-          styles.modalFooter,
-          { paddingBottom: Math.max(insets.bottom, 14) + 10 },
-        ]}
-      >
-        <TouchableOpacity
-  style={[styles.saveBtn, { marginTop: 0 }, saving && styles.saveBtnDisabled]}
-  onPress={handleSaveRecord}
-  disabled={saving}
->
-  <Text style={styles.saveBtnText}>
-    {saving
-      ? 'Saving...'
-      : editingRecord
-      ? 'Update Education Record'
-      : 'Save Education Record'}
-  </Text>
-</TouchableOpacity>
-      </View>
-    </View>
-  </KeyboardAvoidingView>
-</Modal>
+            </View>
+          </View>
+        </KeyboardAvoidingView>
+      </Modal>
 
       <DashboardSidebarDrawer
         visible={drawerOpen}
@@ -935,23 +963,6 @@ export default function EducationHistoryScreen({ navigation }) {
 
 const styles = StyleSheet.create({
   safeArea: { flex: 1, backgroundColor: '#F8FAFC' },
-
-  modalCard: {
-    backgroundColor: '#FFFFFF',
-    borderTopLeftRadius: 18,
-    borderTopRightRadius: 18,
-    maxHeight: '88%',
-    paddingTop: 16,
-    paddingHorizontal: 16,
-  },
-  modalFooter: {
-    paddingTop: 10,
-    borderTopWidth: 1,
-    borderTopColor: '#E2E8F0',
-    backgroundColor: '#FFFFFF',
-  },
-
-
   topBar: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1029,7 +1040,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
   },
-  badgeRow: { flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' },
+  badgeRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    flexWrap: 'wrap',
+  },
   recordActionRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   iconActionBtn: { padding: 2 },
   levelBadge: {
@@ -1038,21 +1054,33 @@ const styles = StyleSheet.create({
     paddingVertical: 3,
     borderRadius: 999,
   },
-  levelBadgeText: { fontFamily: 'Prompt_700Bold', fontSize: 11.5, color: '#1D4ED8' },
+  levelBadgeText: {
+    fontFamily: 'Prompt_700Bold',
+    fontSize: 11.5,
+    color: '#1D4ED8',
+  },
   statusBadge: {
     backgroundColor: '#E2E8F0',
     paddingHorizontal: 9,
     paddingVertical: 3,
     borderRadius: 999,
   },
-  statusBadgeText: { fontFamily: 'Prompt_600SemiBold', fontSize: 11, color: '#334155' },
+  statusBadgeText: {
+    fontFamily: 'Prompt_600SemiBold',
+    fontSize: 11,
+    color: '#334155',
+  },
   recordTitle: {
     fontFamily: 'Prompt_700Bold',
     fontSize: 14.5,
     color: '#0F172A',
     marginTop: 4,
   },
-  recordMeta: { fontFamily: 'Prompt_400Regular', fontSize: 12.5, color: '#475569' },
+  recordMeta: {
+    fontFamily: 'Prompt_400Regular',
+    fontSize: 12.5,
+    color: '#475569',
+  },
   modalOverlay: {
     flex: 1,
     backgroundColor: 'rgba(15, 23, 42, 0.45)',
@@ -1063,7 +1091,14 @@ const styles = StyleSheet.create({
     borderTopLeftRadius: 18,
     borderTopRightRadius: 18,
     maxHeight: '88%',
-    padding: 16,
+    paddingTop: 16,
+    paddingHorizontal: 16,
+  },
+  modalFooter: {
+    paddingTop: 10,
+    borderTopWidth: 1,
+    borderTopColor: '#E2E8F0',
+    backgroundColor: '#FFFFFF',
   },
   modalHeader: {
     flexDirection: 'row',
@@ -1124,7 +1159,11 @@ const styles = StyleSheet.create({
     borderRadius: 8,
     backgroundColor: '#EFF6FF',
   },
-  addSubBtnText: { fontFamily: 'Prompt_600SemiBold', fontSize: 12, color: '#2563EB' },
+  addSubBtnText: {
+    fontFamily: 'Prompt_600SemiBold',
+    fontSize: 12,
+    color: '#2563EB',
+  },
   subjectBox: {
     padding: 10,
     borderRadius: 12,
@@ -1144,7 +1183,11 @@ const styles = StyleSheet.create({
     gap: 8,
     marginTop: 6,
   },
-  arrearLabel: { fontFamily: 'Prompt_600SemiBold', fontSize: 13, color: '#334155' },
+  arrearLabel: {
+    fontFamily: 'Prompt_600SemiBold',
+    fontSize: 13,
+    color: '#334155',
+  },
   saveBtn: {
     backgroundColor: '#2563EB',
     borderRadius: 12,
@@ -1153,5 +1196,9 @@ const styles = StyleSheet.create({
     marginTop: 14,
   },
   saveBtnDisabled: { opacity: 0.65 },
-  saveBtnText: { fontFamily: 'Prompt_700Bold', fontSize: 14.5, color: '#FFFFFF' },
+  saveBtnText: {
+    fontFamily: 'Prompt_700Bold',
+    fontSize: 14.5,
+    color: '#FFFFFF',
+  },
 });

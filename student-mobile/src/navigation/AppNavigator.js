@@ -1,6 +1,10 @@
-import React from 'react';
-import { NavigationContainer } from '@react-navigation/native';
+import React, { useEffect, useRef } from 'react';
+import {
+  NavigationContainer,
+  createNavigationContainerRef,
+} from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
+import { useMobileAuth } from '../context/MobileAuthContext';
 import StudentTabNavigator from './StudentTabNavigator';
 import CollegeDetailScreen from '../screens/discovery/CollegeDetailScreen';
 import WishlistScreen from '../screens/dashboard/WishlistScreen';
@@ -14,10 +18,34 @@ import RegisterScreen from '../screens/auth/RegisterScreen';
 import ForgotPasswordScreen from '../screens/auth/ForgotPasswordScreen';
 
 const RootStack = createNativeStackNavigator();
+export const navigationRef = createNavigationContainerRef();
+
+function SessionRedirectBridge() {
+  const { isAuthenticated, sessionExpiredMessage } = useMobileAuth();
+  const wasAuthenticatedRef = useRef(isAuthenticated);
+
+  useEffect(() => {
+    const expiredOrLoggedOut =
+      Boolean(sessionExpiredMessage) ||
+      (wasAuthenticatedRef.current && !isAuthenticated);
+
+    if (expiredOrLoggedOut && navigationRef.isReady()) {
+      navigationRef.reset({
+        index: 0,
+        routes: [{ name: 'MainTabs' }],
+      });
+    }
+
+    wasAuthenticatedRef.current = isAuthenticated;
+  }, [isAuthenticated, sessionExpiredMessage]);
+
+  return null;
+}
 
 export default function AppNavigator() {
   return (
-    <NavigationContainer>
+    <NavigationContainer ref={navigationRef}>
+      <SessionRedirectBridge />
       <RootStack.Navigator screenOptions={{ headerShown: false }}>
         <RootStack.Screen name="MainTabs" component={StudentTabNavigator} />
         <RootStack.Screen name="CollegeDetail" component={CollegeDetailScreen} />
