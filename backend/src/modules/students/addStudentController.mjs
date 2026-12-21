@@ -84,6 +84,13 @@ export async function addStudentController(req, res, next) {
           throw new Error("PARENT_ACCOUNT_NOT_FOUND");
         }
 
+        if (
+          typeof parentUser.mobileNumber !== "string" ||
+          !parentUser.mobileNumber.trim()
+        ) {
+          throw new Error("PARENT_MOBILE_NUMBER_NOT_FOUND");
+        }
+
         // 6. Verify the student mobile only when provided.
         if (studentMobile) {
           await consumeVerificationGrant({
@@ -118,13 +125,41 @@ export async function addStudentController(req, res, next) {
           }
         }
 
-        // 7. Create the student profile.
+        // 7. Prevent new Family records while this Parent still has
+        // legacy Student-owned Family records awaiting migration.
+        const existingStudents = await Student.find({
+          parentUser: parentUserId,
+        })
+          .select("_id")
+          .session(session)
+          .lean();
+
+        const existingStudentIds = existingStudents.map(
+          (student) => student._id
+        );
+
+        if (existingStudentIds.length > 0) {
+          // Use the raw collection because "student" is intentionally
+          // no longer part of the new Family model schema.
+          const legacyFamily = await Family.collection.findOne(
+            {
+              student: { $in: existingStudentIds },
+            },
+            { session }
+          );
+
+          if (legacyFamily) {
+            throw new Error("FAMILY_MIGRATION_REQUIRED");
+          }
+        }
+
+        // 8. Create the independent Student profile.
         const studentProfile = new Student({
           parentUser: parentUserId,
           studentUser: null,
           parentRelationship: data.parentRelationship,
           studentMobile: studentMobile || undefined,
-          
+
           fullName: data.fullName,
           email: data.email,
           dateOfBirth: studentDob,
@@ -138,31 +173,34 @@ export async function addStudentController(req, res, next) {
 
         await studentProfile.save({ session });
 
-        // 8. Put the parent's registered number
-        // into the field matching their relationship.
-        const familyData = {
-          student: studentProfile._id,
-        };
+        // 9. Create or update the single Parent-owned Family record.
+        // Only update the mobile field for this Student's relationship.
+        // Existing family details are preserved.
+        const mobileField =
+          `${data.parentRelationship}.mobileNumber`;
 
-        if (data.parentRelationship === "father") {
-          familyData.father = {
-            mobileNumber: parentUser.mobileNumber,
-          };
-        } else if (data.parentRelationship === "mother") {
-          familyData.mother = {
-            mobileNumber: parentUser.mobileNumber,
-          };
-        } else if (data.parentRelationship === "guardian") {
-          familyData.guardian = {
-            mobileNumber: parentUser.mobileNumber,
-          };
-        }
+        await Family.findOneAndUpdate(
+          {
+            parentUser: parentUserId,
+          },
+          {
+            $set: {
+              [mobileField]: parentUser.mobileNumber,
+            },
+            $setOnInsert: {
+              parentUser: parentUserId,
+            },
+          },
+          {
+            session,
+            upsert: true,
+            returnDocument: "after",
+            runValidators: true,
+            setDefaultsOnInsert: true,
+          }
+        );
 
-        const familyProfile = new Family(familyData);
-
-        await familyProfile.save({ session });
-
-        // 9. Prepare the response.
+        // 10. Prepare the response.
         responseData = {
           success: true,
           message: "Student profile added successfully.",
@@ -191,6 +229,21 @@ export async function addStudentController(req, res, next) {
       return res.status(401).json({
         success: false,
         message: "Parent account not found.",
+      });
+    }
+
+    if (error.message === "PARENT_MOBILE_NUMBER_NOT_FOUND") {
+      return res.status(409).json({
+        success: false,
+        message: "Parent mobile number is unavailable.",
+      });
+    }
+
+    if (error.message === "FAMILY_MIGRATION_REQUIRED") {
+      return res.status(409).json({
+        success: false,
+        message:
+          "Existing family records must be migrated before adding another student profile.",
       });
     }
 

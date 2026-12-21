@@ -17,12 +17,14 @@ const ALLOWED_PURPOSES = new Set([
   "mobileChange",
   "passwordReset",
   "accountDeletion",
+  "studentMobileSetup",
 ]);
 
 const GRANT_PURPOSES = new Set([
   "registration",
   "mobileChange",
   "passwordReset",
+  "studentMobileSetup",
 ]);
 
 function validateInput(mobile, purpose) {

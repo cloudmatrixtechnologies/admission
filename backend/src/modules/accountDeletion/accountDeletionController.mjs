@@ -317,7 +317,7 @@ export async function confirmAccountDeletion(req, res) {
                         },
                     },
                     {
-                        new: true,
+                        returnDocument: 'after',
                         session: mongoSession,
                     }
                 );

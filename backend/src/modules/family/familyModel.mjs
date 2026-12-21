@@ -87,9 +87,9 @@ const siblingSchema = new mongoose.Schema(
 
 const familySchema = new mongoose.Schema(
   {
-    student: {
+    parentUser: {
       type: mongoose.Schema.Types.ObjectId,
-      ref: "Student",
+      ref: "User",
       required: true,
       immutable: true,
     },
@@ -126,7 +126,6 @@ const familySchema = new mongoose.Schema(
       max: 100,
     },
 
-
     residentialAddress: {
       type: String,
       trim: true,
@@ -157,8 +156,9 @@ const familySchema = new mongoose.Schema(
   }
 );
 
-// Each student can have only one family details document.
-familySchema.index({ student: 1 }, { unique: true });
+// One shared Family document per Parent account.
+// Sparse keeps existing legacy documents without parentUser out of this index.
+familySchema.index({ parentUser: 1 }, { unique: true, sparse: true });
 
 const Family = mongoose.model("Family", familySchema);
 

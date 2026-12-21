@@ -25,6 +25,7 @@ const otpSchema = new mongoose.Schema(
         "mobileChange",
         "passwordReset",
         "accountDeletion",
+        "studentMobileSetup",
       ],
       required: true,
     },

@@ -545,7 +545,7 @@ export async function claimStudentDeletionCleanup({
     },
     {
       returnDocument: "after",
-      runValidators: true,
+      runValidators: false,
     }
   );
 

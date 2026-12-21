@@ -123,7 +123,7 @@ async function recordFailedLogin(userId) {
       },
     ],
     {
-      new: true,
+      returnDocument: 'after',
       updatePipeline: true,
     }
   );
@@ -304,12 +304,12 @@ export async function loginController(req, res) {
     return res.status(200).json({
       success: true,
       message: "Login successful.",
-     user: {
-  id: user._id.toString(),
-  mobileNumber: user.mobileNumber,
-  role: user.role,
-  mustChangePassword: user.mustChangePassword,
-},
+      user: {
+        id: user._id.toString(),
+        mobileNumber: user.mobileNumber,
+        role: user.role,
+        mustChangePassword: user.mustChangePassword,
+      },
     });
   } catch (error) {
     // If session creation succeeded but a later step failed,
