@@ -149,20 +149,11 @@ export async function requireAuth(req, res, next) {
         message: "Your session has expired. Please log in again.",
       });
     }
-
-    // 7. Find and validate the user account.
-   const user = await User.findById(payload.sub).select(
-  "_id mobileNumber role status mobileVerifiedAt mustChangePassword"
-);
    
-let staffPermissions = {};
-
-if (
-    ["collegeStaff", "consultationStaff"].includes(user.role)
-) {
-    staffPermissions = user.permissions || {};
-}
-
+    // 7. Find and validate the user account.
+    const user = await User.findById(payload.sub).select(
+      "_id mobileNumber role status mobileVerifiedAt mustChangePassword permissions"
+    );
 
     if (
       !user ||
@@ -179,16 +170,26 @@ if (
       });
     }
 
+    // Load permissions only for staff accounts.
+    let staffPermissions = {};
+
+    if (
+      ["collegeStaff", "consultationStaff"].includes(user.role)
+    ) {
+      staffPermissions = user.permissions || {};
+    }
+
     // 8. Attach authenticated information to the request.
     req.user = {
-  id: user._id.toString(),
-  mobileNumber: user.mobileNumber,
-  role: user.role,
-  permissions: staffPermissions,
-  mustChangePassword: user.mustChangePassword,
-};
+      id: user._id.toString(),
+      mobileNumber: user.mobileNumber,
+      role: user.role,
+      permissions: staffPermissions,
+      mustChangePassword: user.mustChangePassword,
+    };
 
     req.sessionId = session._id.toString();
+
 
     // Meaningful activity is handled by the separate activity endpoint.
     return next();

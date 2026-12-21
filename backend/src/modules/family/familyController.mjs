@@ -17,7 +17,7 @@ export async function getFamilyDetailsController(req, res, next) {
       family: family
         ? {
             id: family._id.toString(),
-            student: family.student.toString(),
+            parentUser: family.parentUser.toString(),
             father: family.father,
             mother: family.mother,
             guardian: family.guardian ?? null,
@@ -62,7 +62,7 @@ export async function updateFamilyDetailsController(req, res, next) {
       message: "Family details saved successfully.",
       family: {
         id: family._id.toString(),
-        student: family.student.toString(),
+        parentUser: family.parentUser.toString(),
         father: family.father,
         mother: family.mother,
         guardian: family.guardian ?? null,

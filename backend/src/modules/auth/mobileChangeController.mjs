@@ -311,32 +311,40 @@ export async function confirmMobileChange(req, res) {
                 throw error;
             }
 
-            // Find every Student profile belonging to this Parent.
+            // Find every active Student profile belonging to this Parent.
             const students = await Student.find({
                 parentUser: user._id,
                 status: "active",
             })
-                .select("_id parentRelationship")
+                .select("parentRelationship")
                 .session(mongoSession)
                 .lean();
 
-            // Synchronize the matching Family mobile field.
-            // All changes remain inside the same MongoDB transaction.
-            for (const student of students) {
-                const relationship = student.parentRelationship;
+            // Collect unique Parent relationship roles.
+            const relationships = [
+                ...new Set(
+                    students
+                        .map((student) => student.parentRelationship)
+                        .filter((relationship) =>
+                            ["father", "mother", "guardian"].includes(relationship)
+                        )
+                ),
+            ];
 
-                if (!["father", "mother", "guardian"].includes(relationship)) {
-                    continue;
+            // Synchronize all matching mobile fields in the shared Family record.
+            if (relationships.length > 0) {
+                const familyUpdate = {};
+
+                for (const relationship of relationships) {
+                    familyUpdate[`${relationship}.mobileNumber`] = mobile;
                 }
 
                 await Family.updateOne(
                     {
-                        student: student._id,
+                        parentUser: user._id,
                     },
                     {
-                        $set: {
-                            [`${relationship}.mobileNumber`]: mobile,
-                        },
+                        $set: familyUpdate,
                     },
                     {
                         session: mongoSession,

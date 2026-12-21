@@ -4,27 +4,54 @@ import Student from "../students/studentModel.mjs";
 import User from "../users/userModel.mjs";
 
 export async function getFamilyDetails(studentId) {
-  return Family.findOne({ student: studentId }).lean();
-}
-
-export async function upsertFamilyDetails(studentId, data) {
-  // Find which Parent account and relationship belong to this Student.
+  // Find the Parent account that owns this Student profile.
   const student = await Student.findById(studentId)
-    .select("parentUser parentRelationship")
+    .select("parentUser")
     .lean();
 
   if (!student) {
     throw new Error("STUDENT_NOT_FOUND");
   }
 
+  // Every Student belonging to this Parent shares one Family record.
+  return Family.findOne({
+    parentUser: student.parentUser,
+  }).lean();
+}
+
+export async function upsertFamilyDetails(studentId, data) {
+  // Find the Parent account and relationship for this Student.
+  const student = await Student.findById(studentId)
+    .select("parentUser")
+    .lean();
+
+  if (!student) {
+    throw new Error("STUDENT_NOT_FOUND");
+  }
+
+  const parentUser = student.parentUser;
+
+  // Get every Student profile belonging to this Parent.
+  // Each Student may have its own parentRelationship.
+  const parentStudents = await Student.find({ parentUser })
+    .select("parentRelationship")
+    .lean();
+
+  const parentRelationships = [
+    ...new Set(
+      parentStudents
+        .map((item) => item.parentRelationship)
+        .filter((relationship) =>
+          ["father", "mother", "guardian"].includes(relationship)
+        )
+    ),
+  ];
+
   let parentMobileNumber = null;
-  const parentRelationship = student.parentRelationship;
 
   // Get the current Parent login mobile number.
-  if (
-    ["father", "mother", "guardian"].includes(parentRelationship)
-  ) {
-    const parent = await User.findById(student.parentUser)
+  if (parentRelationships.length > 0) {
+    const parent = await User.findById(parentUser)
       .select("mobileNumber")
       .lean();
 
@@ -54,40 +81,40 @@ export async function upsertFamilyDetails(studentId, data) {
     }
   }
 
-  // Always synchronize the Parent login number with the
-  // matching Father, Mother, or Guardian mobile field.
-  if (parentMobileNumber && parentRelationship) {
-    const mobileField = `${parentRelationship}.mobileNumber`;
+  // Synchronize the Parent login number with every relationship
+  // role used by the Parent's Student profiles.
+  if (parentMobileNumber) {
+    for (const relationship of parentRelationships) {
+      const mobileField = `${relationship}.mobileNumber`;
 
-    // If guardian:null was submitted, do not delete the guardian
-    // details because the Parent is registered as the guardian.
-    if (
-      parentRelationship === "guardian" &&
-      data.guardian === null
-    ) {
-      delete updateData.guardian;
+      // If guardian:null was submitted and at least one Student
+      // identifies this Parent as guardian, preserve guardian details.
+      if (
+        relationship === "guardian" &&
+        data.guardian === null
+      ) {
+        delete updateData.guardian;
 
-      // Preserve existing guardian details when available.
-      const existingFamily = await Family.findOne({
-        student: studentId,
-      })
-        .select("guardian")
-        .lean();
+        const existingFamily = await Family.findOne({ parentUser })
+          .select("guardian")
+          .lean();
 
-      updateData.guardian = {
-        ...(existingFamily?.guardian || {}),
-        mobileNumber: parentMobileNumber,
-      };
-    } else {
-      updateData[mobileField] = parentMobileNumber;
+        updateData.guardian = {
+          ...(existingFamily?.guardian || {}),
+          mobileNumber: parentMobileNumber,
+        };
+      } else {
+        updateData[mobileField] = parentMobileNumber;
+      }
     }
   }
 
+  // Create or update the single shared Family record for this Parent.
   const family = await Family.findOneAndUpdate(
-    { student: studentId },
+    { parentUser },
     {
       $set: updateData,
-      $setOnInsert: { student: studentId },
+      $setOnInsert: { parentUser },
     },
     {
       returnDocument: "after",

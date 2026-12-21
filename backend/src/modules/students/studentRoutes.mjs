@@ -18,6 +18,11 @@ import {
 } from "./studentAccessMiddleware.mjs";
 
 import { addStudentController } from "./addStudentController.mjs";
+import {
+  requestStudentMobileOtp,
+  verifyStudentMobileOtp,
+  confirmStudentLoginSetup,
+} from "./studentLoginMobileController.mjs";
 
 import { receiveAndValidateStudentPhoto } from "./studentPhotoValidation.mjs";
 import { uploadStudentPhotoController } from "./studentPhotoController.mjs";
@@ -66,6 +71,32 @@ router.post(
   requireAuth,
   allowRoles("parent"),
   addStudentController
+);
+// Set up or update a Student's separate login mobile.
+router.post(
+  "/:studentId/login-mobile/request",
+  requireAuth,
+  allowRoles("parent"),
+  requireStudentProfileAccess,
+  requestStudentMobileOtp
+);
+
+// Verify the Student login mobile OTP.
+router.post(
+  "/:studentId/login-mobile/verify",
+  requireAuth,
+  allowRoles("parent"),
+  requireStudentProfileAccess,
+  verifyStudentMobileOtp
+);
+
+// Confirm Student login setup using the Parent's current password.
+router.post(
+  "/:studentId/login-mobile/confirm",
+  requireAuth,
+  allowRoles("parent"),
+  requireStudentProfileAccess,
+  confirmStudentLoginSetup
 );
 
 // Upload or replace a student photo.

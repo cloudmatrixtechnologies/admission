@@ -333,10 +333,13 @@ function startLeaseHeartbeat({ renew }) {
 }
 
 // Claim one confirmed or retryable account-deletion request.
+
 export async function claimAccountDeletionCleanup({
     cleanupLeaseDurationMs = CLEANUP_LEASE_DURATION_MS,
+    requestId = null,
 } = {}) {
     assertAccountDeletionTestEnvironment();
+
     if (
         !Number.isInteger(cleanupLeaseDurationMs) ||
         cleanupLeaseDurationMs <= 0
@@ -344,24 +347,37 @@ export async function claimAccountDeletionCleanup({
         throw new Error("INVALID_CLEANUP_LEASE_DURATION");
     }
 
+    if (
+        requestId !== null &&
+        !mongoose.isValidObjectId(requestId)
+    ) {
+        throw new Error("INVALID_CLEANUP_REQUEST_ID");
+    }
+
     const now = new Date();
     const cleanupLeaseToken = randomUUID();
 
-    const request = await AccountDeletionRequest.findOneAndUpdate(
-        {
-            status: {
-                $in: [
-                    "confirmed",
-                    "partiallyCompleted",
-                    "processing",
-                ],
-            },
-            $or: [
-                { cleanupLeaseExpiresAt: null },
-                { cleanupLeaseExpiresAt: { $exists: false } },
-                { cleanupLeaseExpiresAt: { $lte: now } },
+    const filter = {
+        status: {
+            $in: [
+                "confirmed",
+                "partiallyCompleted",
+                "processing",
             ],
         },
+        $or: [
+            { cleanupLeaseExpiresAt: null },
+            { cleanupLeaseExpiresAt: { $exists: false } },
+            { cleanupLeaseExpiresAt: { $lte: now } },
+        ],
+    };
+
+    if (requestId !== null) {
+        filter._id = new mongoose.Types.ObjectId(requestId);
+    }
+
+    const request = await AccountDeletionRequest.findOneAndUpdate(
+        filter,
         {
             $set: {
                 status: "processing",
@@ -373,7 +389,7 @@ export async function claimAccountDeletionCleanup({
             },
         },
         {
-           returnDocument: "after",
+            returnDocument: 'after',
             sort: { confirmedAt: 1, requestedAt: 1 },
         }
     ).lean();
@@ -385,6 +401,7 @@ export async function claimAccountDeletionCleanup({
         cleanupLeaseToken,
     };
 }
+
 
 // Renew the account-deletion request lease.
 export async function renewAccountDeletionCleanupLease({
@@ -418,7 +435,7 @@ export async function renewAccountDeletionCleanupLease({
                     ),
                 },
             },
-            { returnDocument: "after", }
+            { returnDocument: 'after' }
         ).select("_id cleanupLeaseExpiresAt");
 
     if (!updatedRequest) {
@@ -474,7 +491,7 @@ export async function releaseAccountDeletionCleanupLease({
                     cleanupLeaseExpiresAt: null,
                 },
             },
-            {  returnDocument: "after", }
+            { returnDocument: 'after' }
         ).select("_id status lastError");
 
     if (!updatedRequest) {
@@ -609,6 +626,10 @@ export async function cleanupStudentAccountData({
         studentHeartbeat.assertHealthy();
     };
 
+    let requestHeartbeatPaused = false;
+    let studentHeartbeatPaused = false;
+    let studentCleanupCommitted = false;
+
     try {
         assertHealthy();
 
@@ -697,9 +718,7 @@ export async function cleanupStudentAccountData({
         // Both leases must be healthy before starting MongoDB cleanup.
         assertHealthy();
 
-        let requestHeartbeatPaused = false;
-        let studentHeartbeatPaused = false;
-        let studentCleanupCommitted = false;
+
 
         try {
             // Pause the request heartbeat first.
@@ -812,16 +831,8 @@ export async function cleanupStudentAccountData({
 
                         assertHealthy();
 
-                        // Remove Student-owned family and wishlist data.
-                        await Family.deleteMany(
-                            {
-                                student: studentId,
-                            },
-                            {
-                                session: mongoSession,
-                            }
-                        );
-
+                        // Family data is Parent-owned and shared across all Student profiles.
+                        // Do not delete it when an individual Student is removed.
                         await Wishlist.deleteMany(
                             {
                                 student: studentId,
@@ -1116,6 +1127,17 @@ async function cleanupOneUserAccount({
                         { session: mongoSession }
                     );
 
+                    // Family belongs to the Parent account, not an individual Student.
+                    // Delete the shared Family record only during Parent account deletion.
+                    if (currentUser.role === "parent") {
+                        await Family.deleteOne(
+                            { parentUser: currentUser._id },
+                            { session: mongoSession }
+                        );
+                    }
+
+                    // The lock must belong to this exact deletion request.
+
                     // The lock must belong to this exact deletion request.
                     const deletedLock =
                         await AccountDeletionLock.deleteOne(
@@ -1180,9 +1202,14 @@ async function cleanupOneUserAccount({
 
 // Process one confirmed or retryable account-deletion request.
 // This function is not connected to the scheduler.
-export async function processNextAccountDeletionRequest() {
+export async function processNextAccountDeletionRequest({
+    requestId: requestedRequestId = null,
+} = {}) {
     assertAccountDeletionTestEnvironment();
-    const claimed = await claimAccountDeletionCleanup();
+
+    const claimed = await claimAccountDeletionCleanup({
+        requestId: requestedRequestId,
+    });
 
     if (!claimed) {
         return {

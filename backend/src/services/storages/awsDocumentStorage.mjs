@@ -36,11 +36,12 @@ function getOriginalContentType(originalFormat) {
     return contentType;
 }
 
+
 function validateStorageKey(storageKey) {
     if (
         typeof storageKey !== "string" ||
         !storageKey.trim() ||
-        !storageKey.startsWith("originals/") ||
+        storageKey !== storageKey.trim() ||
         storageKey.includes("\\") ||
         /[\u0000-\u001F\u007F]/.test(storageKey)
     ) {
@@ -51,19 +52,17 @@ function validateStorageKey(storageKey) {
 
     if (
         segments.length !== 2 ||
-        segments.some(
-            (segment) =>
-                !segment ||
-                segment === "." ||
-                segment === ".."
-        ) ||
-        !segments[1].startsWith("student-")
+        segments[0] !== "originals" ||
+        !/^student-[a-f0-9]{24}-.+\.(pdf|jpg|jpeg|png|webp)$/i.test(
+            segments[1]
+        )
     ) {
         throw new Error("INVALID_DOCUMENT_STORAGE_KEY");
     }
 
     return storageKey;
 }
+
 
 function getOriginalObjectKey(originalStorageKey, originalFormat) {
     if (

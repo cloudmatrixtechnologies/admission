@@ -8,6 +8,7 @@ const ALLOWED_PURPOSES = new Set([
   "registration",
   "mobileChange",
   "passwordReset",
+  "studentMobileSetup",
 ]);
 
 function createTokenHash(token) {
