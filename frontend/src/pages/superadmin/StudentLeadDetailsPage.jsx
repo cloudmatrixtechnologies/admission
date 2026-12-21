@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import './StudentLeadDetails.css';
+import { request } from '../../services/apiClient';
 
 function normalizeRoleKey(role) {
   return String(role || '')
@@ -39,10 +40,9 @@ export default function StudentLeadDetailsPage({
     let active = true;
     setLoadingFamily(true);
 
-    fetch(`/api/students/${studentId}/family`)
-      .then((res) => (res.ok ? res.json() : null))
+    request(`/students/${studentId}/family`)
       .then((result) => {
-        if (!active) return;
+        if (!active || !result) return;
         const doc = result?.family || result?.data || result || null;
         if (
           doc &&
@@ -55,8 +55,10 @@ export default function StudentLeadDetailsPage({
           setFamilyData(doc);
         }
       })
-      .catch(() => {
-        // Fallback to student.family or empty fields when endpoint is not yet connected
+      .catch((err) => {
+        if (err?.status !== 404 && err?.status !== 401) {
+          // Fallback to student.family or empty fields when endpoint is not yet connected
+        }
       })
       .finally(() => {
         if (active) setLoadingFamily(false);

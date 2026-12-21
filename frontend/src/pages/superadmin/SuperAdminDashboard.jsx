@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import './SuperAdmin.css';
 import AllLeadsPage from './AllLeadsPage';
-import AdminAccountsPage, { DUMMY_ADMIN_ACCOUNTS } from './AdminAccountsPage';
+import AdminAccountsPage from './AdminAccountsPage';
 import CreateAdminAccountPage from './CreateAdminAccountPage';
 import AdminAccountDetailsPage from './AdminAccountDetailsPage';
 import StudentLeadDetailsPage from './StudentLeadDetailsPage';
@@ -11,6 +11,7 @@ import RegistrationLeadsPage, {
 } from './RegistrationLeadsPage';
 import TelecallerActivityPage from './TelecallerActivityPage';
 import FollowUpResultsPage from './FollowUpResultsPage';
+import { superAdminApi } from '../../services/apiClient';
 
 const MOCK_METRICS = {
   totalLeads: '1,248',
@@ -47,8 +48,8 @@ const MOCK_FOLLOWUP_SUMMARY = [
 export default function SuperAdminDashboard({ onLogout }) {
   const [activeMenu, setActiveMenu] = useState('dashboard');
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [adminAccountsList, setAdminAccountsList] = useState(DUMMY_ADMIN_ACCOUNTS);
-  const [selectedAccount, setSelectedAccount] = useState(DUMMY_ADMIN_ACCOUNTS[0]);
+  const [adminAccounts, setAdminAccounts] = useState([]);
+  const [selectedAccount, setSelectedAccount] = useState(null);
   const [selectedStudentLead, setSelectedStudentLead] = useState(null);
   const [registrationLeadsList, setRegistrationLeadsList] = useState(() =>
     getRegistrationLeads()
@@ -57,6 +58,23 @@ export default function SuperAdminDashboard({ onLogout }) {
   useEffect(() => {
     setRegistrationLeadsList(getRegistrationLeads());
     return subscribeRegistrationLeads(setRegistrationLeadsList);
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    superAdminApi
+      .listAdmins()
+      .then((list) => {
+        if (active && Array.isArray(list)) {
+          setAdminAccounts(list);
+        }
+      })
+      .catch(() => {
+        // Ignore auth/network errors here; AdminAccountsPage handles display
+      });
+    return () => {
+      active = false;
+    };
   }, []);
 
   const menuItems = [
@@ -206,7 +224,7 @@ export default function SuperAdminDashboard({ onLogout }) {
         <main className="sa-body">
           {activeMenu === 'dashboard' && (
             <>
-              <div className='dashboard-header-box'>
+              <div className="dashboard-header-box">
                 <h1 className="sa-page-title">Dashboard</h1>
                 <p className="sa-page-sub">Admizan Panel / Super Admin / Dashboard</p>
               </div>
@@ -437,7 +455,7 @@ export default function SuperAdminDashboard({ onLogout }) {
                         </tr>
                       </thead>
                       <tbody>
-                        {adminAccountsList.map((acc, idx) => (
+                        {adminAccounts.map((acc, idx) => (
                           <tr key={acc.id || idx}>
                             <td className="sa-td-bold">{acc.name}</td>
                             <td>
@@ -515,7 +533,7 @@ export default function SuperAdminDashboard({ onLogout }) {
 
           {activeMenu === 'admin-accounts' && (
             <AdminAccountsPage
-              accountsList={adminAccountsList}
+              accountsList={adminAccounts}
               setActivePage={(page) => setActiveMenu(page)}
               onViewDetails={(acc) => {
                 setSelectedAccount(acc);
@@ -528,7 +546,7 @@ export default function SuperAdminDashboard({ onLogout }) {
             <CreateAdminAccountPage
               onBack={() => setActiveMenu('admin-accounts')}
               onAccountCreated={(newAccount) => {
-                setAdminAccountsList((prev) => [newAccount, ...prev]);
+                setAdminAccounts((prev) => [newAccount, ...prev]);
                 setSelectedAccount(newAccount);
                 setActiveMenu('account-details');
               }}

@@ -12,46 +12,6 @@ function normalizeRoleKey(role) {
   return String(role || '').replace(/[\s_-]+/g, '').toLowerCase();
 }
 
-// Default mobile number & password for non-Super Admin roles (Super Admin excluded)
-const DEFAULT_NON_SUPERADMIN_CREDENTIALS = [
-  {
-    role: 'managerAdmin',
-    label: 'Manager Admin',
-    mobileNumber: '9876543211',
-    password: '1234',
-    fullName: 'Manager Admin',
-  },
-  {
-    role: 'telecaller',
-    label: 'Telecaller',
-    mobileNumber: '9876543212',
-    password: '1234',
-    fullName: 'Telecaller Executive',
-  },
-  {
-    role: 'collegeAdmin',
-    label: 'College Admin',
-    mobileNumber: '9876543213',
-    password: '1234',
-    fullName: 'College Admin',
-  },
-  {
-    role: 'consultationAdmin',
-    label: 'Consultation Admin',
-    mobileNumber: '9876543214',
-    password: '1234',
-    fullName: 'Consultation Admin',
-  },
-];
-
-function findDefaultNonSuperAdmin(mobile, password) {
-  const cleanPhone = normalizePhone(mobile);
-  const cleanPass = String(password || '').trim();
-  return DEFAULT_NON_SUPERADMIN_CREDENTIALS.find(
-    (item) => item.mobileNumber === cleanPhone && item.password === cleanPass
-  );
-}
-
 export default function AdminLoginPage({ onLoginSuccess }) {
   const navigate = useNavigate();
   const { setUser, clearSessionExpiredMessage } = useAuth();
@@ -70,9 +30,9 @@ export default function AdminLoginPage({ onLoginSuccess }) {
       navigate('/manager', { replace: true });
     } else if (key === 'telecaller') {
       navigate('/telecaller/dashboard', { replace: true });
-    } else if (key === 'collegeadmin') {
+    } else if (key === 'collegeadmin' || key === 'collegestaff') {
       navigate('/collegeadmin/dashboard', { replace: true });
-    } else if (key === 'consultationadmin') {
+    } else if (key === 'consultationadmin' || key === 'consultationstaff') {
       navigate('/consultation/dashboard', { replace: true });
     } else {
       setErrorMsg(`Unauthorized role (${role || 'unknown'}). Contact Super Admin.`);
@@ -131,7 +91,7 @@ export default function AdminLoginPage({ onLoginSuccess }) {
     try {
       let res;
       try {
-        // Primary unified admin login endpoint (/api/auth/login)
+        // Unified backend login (/api/auth/login) works for all roles except separate Super Admin check
         res = await loginAdmin({
           mobileNumber: normalizedInputPhone,
           mobileCountry: 'IN',
@@ -139,7 +99,6 @@ export default function AdminLoginPage({ onLoginSuccess }) {
           isSuperAdmin: false,
         });
       } catch (primaryErr) {
-        // If backend separates Super Admin login into /api/auth/superAdmin/login, try that on 401/403/404
         if ([400, 401, 403, 404].includes(primaryErr?.status)) {
           res = await loginAdmin({
             mobileNumber: normalizedInputPhone,
@@ -164,18 +123,6 @@ export default function AdminLoginPage({ onLoginSuccess }) {
 
       completeLoginSession(loggedUser, token);
     } catch (err) {
-      const matchedDefault = findDefaultNonSuperAdmin(normalizedInputPhone, trimmedPass);
-      if (matchedDefault) {
-        completeLoginSession({
-          id: `default-${matchedDefault.role}`,
-          fullName: matchedDefault.fullName,
-          mobileNumber: matchedDefault.mobileNumber,
-          role: matchedDefault.role,
-          isDefaultFallback: true,
-        });
-        return;
-      }
-
       setErrorMsg(
         err?.message || 'Invalid Mobile Number or Password. Please try again.'
       );
@@ -187,7 +134,6 @@ export default function AdminLoginPage({ onLoginSuccess }) {
   return (
     <div className="login-viewport">
       <div className="login-card">
-        {/* Direct Image from Public Folder */}
         <div className="login-brand-container">
           <img
             src="/brand_logo.png"
@@ -196,7 +142,6 @@ export default function AdminLoginPage({ onLoginSuccess }) {
           />
         </div>
 
-        {/* Title Image */}
         <div className="login-title">
           <img
             src="/brand name.png"
@@ -205,10 +150,8 @@ export default function AdminLoginPage({ onLoginSuccess }) {
           />
         </div>
 
-        {/* Error message */}
         {errorMsg && <div className="login-error-msg">{errorMsg}</div>}
 
-        {/* Form Fields */}
         <form onSubmit={handleSubmit} className="login-form">
           <div className="login-field">
             <label className="login-label">Mobile Number</label>

@@ -1,7 +1,14 @@
 import React, { useState } from 'react';
 import './CreateAdminAccountPage.css';
+import { superAdminApi } from '../../services/superAdminApi';
 
 const ADMIN_TYPES = ['Manager Admin', 'College Admin', 'Consultation Admin'];
+
+const ROLE_API_MAP = {
+  'Manager Admin': 'managerAdmin',
+  'College Admin': 'collegeAdmin',
+  'Consultation Admin': 'consultationAdmin',
+};
 
 const INITIAL_COLLEGES = [
   'ABC Engineering College',
@@ -9,65 +16,47 @@ const INITIAL_COLLEGES = [
   'AVS Engineering College',
 ];
 
-const QUICK_FILL_PROFILES = {
-  'Manager Admin': [
-    {
-      key: 'gopal',
-      fullName: 'Gopal',
-      email: 'gopal.manager@admizan.com',
-      mobile: '9876543211',
-      password: 'Gopal@123',
-      supervisionBox: 'Telecallers Supervision (Head Office)',
-    },
-  ],
-  'College Admin': [
-    {
-      key: 'prakash',
-      fullName: 'Prakash',
-      email: 'prakash.college@admizan.com',
-      mobile: '9876543213',
-      password: 'Prakash@123',
-      college: 'AVS Engineering College',
-    },
-    {
-      key: 'senthil',
-      fullName: 'Senthil',
-      email: 'senthil.college@admizan.com',
-      mobile: '9876543215',
-      password: 'Senthil@123',
-      college: 'ABC Engineering College',
-    },
-  ],
-  'Consultation Admin': [
-    {
-      key: 'rajendran',
-      fullName: 'Rajendran',
-      email: 'rajendran.consult@admizan.com',
-      mobile: '9876543214',
-      password: 'Rajendran@123',
-      college: 'ABC Engineering College',
-    },
-  ],
+const DEFAULT_ROLE_PROFILES = {
+  'Manager Admin': {
+    fullName: 'Gopal',
+    email: 'gopal.manager@admizan.com',
+    mobile: '9876543211',
+    password: 'Gopal@123',
+    supervisionBox: 'Telecallers Supervision (Head Office)',
+  },
+  'College Admin': {
+    fullName: 'Prakash',
+    email: 'prakash.college@admizan.com',
+    mobile: '9876543213',
+    password: 'Prakash@123',
+    college: 'AVS Engineering College',
+  },
+  'Consultation Admin': {
+    fullName: 'Rajendran',
+    email: 'rajendran.consult@admizan.com',
+    mobile: '9876543214',
+    password: 'Rajendran@123',
+    college: 'ABC Engineering College',
+  },
 };
 
 export default function CreateAdminAccountPage({ onBack, onAccountCreated }) {
-  // 'selector' | 'Manager Admin' | 'College Admin' | 'Consultation Admin'
   const [stepPage, setStepPage] = useState('selector');
   const [accountType, setAccountType] = useState('Manager Admin');
-  const [selectedQuickKey, setSelectedQuickKey] = useState('');
 
   const [fullName, setFullName] = useState('');
   const [mobileNumber, setMobileNumber] = useState('');
   const [email, setEmail] = useState('');
+  const [passwordMode, setPasswordMode] = useState('manual');
   const [temporaryPassword, setTemporaryPassword] = useState('PM7@kL9#');
   const [isActive, setIsActive] = useState(true);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [errorMsg, setErrorMsg] = useState('');
 
-  // Manager Admin supervision box
   const [managerSupervision, setManagerSupervision] = useState(
     'Telecallers Supervision (Head Office)'
   );
 
-  // Select or type college for College Admin & Consultation Admin
   const [collegeOptions, setCollegeOptions] = useState(INITIAL_COLLEGES);
   const [collegeInput, setCollegeInput] = useState('');
 
@@ -87,44 +76,42 @@ export default function CreateAdminAccountPage({ onBack, onAccountCreated }) {
       result += chars.charAt(Math.floor(Math.random() * chars.length));
     }
     setTemporaryPassword(result);
-  };
-
-  const applyQuickFill = (profile) => {
-    if (!profile) return;
-    setSelectedQuickKey(profile.key);
-    setFullName(profile.fullName);
-    setEmail(profile.email);
-    setMobileNumber(profile.mobile);
-    setTemporaryPassword(profile.password);
-    setIsActive(true);
-
-    if (profile.supervisionBox) {
-      setManagerSupervision(profile.supervisionBox);
-    }
-    if (profile.college) {
-      setCollegeOptions((prev) =>
-        prev.includes(profile.college) ? prev : [...prev, profile.college]
-      );
-      setCollegeInput(profile.college);
-    }
+    setPasswordMode('manual');
   };
 
   const handleOpenRolePage = (type) => {
+    const profile = DEFAULT_ROLE_PROFILES[type] || {};
     setAccountType(type);
-    setSelectedQuickKey('');
-    setFullName('');
-    setEmail('');
-    setMobileNumber('');
-    setCollegeInput('');
+    setFullName(profile.fullName || '');
+    setEmail(profile.email || '');
+    setMobileNumber(profile.mobile || '');
+    setTemporaryPassword(profile.password || 'PM7@kL9#');
+    setPasswordMode('manual');
+    setIsActive(true);
+    setErrorMsg('');
+
     if (type === 'Manager Admin') {
-      setManagerSupervision('Telecallers Supervision (Head Office)');
+      setManagerSupervision(
+        profile.supervisionBox || 'Telecallers Supervision (Head Office)'
+      );
+      setCollegeInput('');
+    } else {
+      const defaultCol = profile.college || '';
+      if (defaultCol) {
+        setCollegeOptions((prev) =>
+          prev.includes(defaultCol) ? prev : [...prev, defaultCol]
+        );
+      }
+      setCollegeInput(defaultCol);
     }
-    generateNewPassword();
+
     setStepPage(type);
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
+    setErrorMsg('');
+
     const needsCollege = accountType !== 'Manager Admin';
     const finalCollege = collegeInput.trim();
 
@@ -132,10 +119,10 @@ export default function CreateAdminAccountPage({ onBack, onAccountCreated }) {
       !fullName.trim() ||
       !email.trim() ||
       !mobileNumber.trim() ||
-      !temporaryPassword.trim() ||
+      (passwordMode === 'manual' && !temporaryPassword.trim()) ||
       (needsCollege && !finalCollege)
     ) {
-      alert('Please fill all mandatory fields!');
+      setErrorMsg('Please fill all mandatory fields!');
       return;
     }
 
@@ -153,36 +140,56 @@ export default function CreateAdminAccountPage({ onBack, onAccountCreated }) {
         ? managerSupervision.trim() || 'Telecallers Supervision (Head Office)'
         : finalCollege;
 
-    const newAccount = {
-      id: `ADM-${Math.floor(1000 + Math.random() * 9000)}`,
-      name: fullName.trim(),
-      mobile: mobileNumber.trim(),
-      email: email.trim(),
-      temporaryPassword: temporaryPassword.trim(),
-      type: accountType,
-      assigned: assignedValue,
-      status: isActive ? 'Active' : 'Inactive',
-      created:
-        new Date().toLocaleDateString('en-GB', {
-          day: '2-digit',
-          month: 'short',
-          year: 'numeric',
-        }) + ', 11:30 AM',
-      lastLogin: 'Never logged in',
-      permissions: permissions,
+    // Exact strict payload for backend createAdminSchema.mjs
+    const apiPayload = {
+      fullName: fullName.trim(),
+      mobileNumber: mobileNumber.trim(),
+      mobileCountry: 'IN',
+      role: ROLE_API_MAP[accountType],
+      passwordMode,
+      ...(passwordMode === 'manual' ? { password: temporaryPassword.trim() } : {}),
     };
 
-    if (onAccountCreated) {
-      onAccountCreated(newAccount);
+    setIsSubmitting(true);
+    try {
+      const res = await superAdminApi.createAdmin(apiPayload);
+      const created = res?.admin || res;
+
+      const newAccount = {
+        id: created?.id || `ADM-${Math.floor(1000 + Math.random() * 9000)}`,
+        name: created?.fullName || fullName.trim(),
+        mobile: created?.mobileNumber || mobileNumber.trim(),
+        email: email.trim(),
+        temporaryPassword:
+          created?.temporaryPassword || temporaryPassword.trim(),
+        type: accountType,
+        assigned: assignedValue,
+        status: isActive ? 'Active' : 'Inactive',
+        created:
+          new Date().toLocaleDateString('en-GB', {
+            day: '2-digit',
+            month: 'short',
+            year: 'numeric',
+          }) + ', 11:30 AM',
+        lastLogin: 'Never logged in',
+        permissions,
+      };
+
+      if (onAccountCreated) {
+        onAccountCreated(newAccount);
+      }
+    } catch (err) {
+      setErrorMsg(err?.message || 'Failed to create admin account.');
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
   const otherAdminTypes = ADMIN_TYPES.filter((t) => t !== accountType);
-  const currentQuickProfiles = QUICK_FILL_PROFILES[accountType] || [];
 
   return (
     <div className="caap-wrapper">
-      <div className='dashboard-header-box'>
+      <div className="dashboard-header-box">
         <h1 className="aa-title">
           {stepPage === 'selector'
             ? 'Create Admin Account'
@@ -332,60 +339,24 @@ export default function CreateAdminAccountPage({ onBack, onAccountCreated }) {
             </div>
           </div>
 
-          {/* Quick Fill Bar */}
-          {currentQuickProfiles.length > 0 && (
+          {errorMsg && (
             <div
               style={{
-                display: 'flex',
-                alignItems: 'center',
-                flexWrap: 'wrap',
-                gap: '8px',
                 padding: '10px 14px',
-                marginBottom: '18px',
-                borderRadius: '12px',
-                backgroundColor: '#f8fafc',
-                border: '1px solid #e2e8f0',
+                marginBottom: '14px',
+                borderRadius: '10px',
+                backgroundColor: '#fef2f2',
+                border: '1px solid #fecaca',
+                color: '#b91c1c',
+                fontSize: '13px',
+                fontWeight: 600,
               }}
             >
-              <span
-                style={{
-                  fontSize: '12px',
-                  fontWeight: 700,
-                  color: '#475569',
-                  marginRight: '4px',
-                }}
-              >
-                Quick Fill:
-              </span>
-              {currentQuickProfiles.map((profile) => {
-                const isSelected = selectedQuickKey === profile.key;
-                return (
-                  <button
-                    key={profile.key}
-                    type="button"
-                    onClick={() => applyQuickFill(profile)}
-                    style={{
-                      padding: '6px 14px',
-                      borderRadius: '999px',
-                      border: isSelected
-                        ? '1px solid #2563eb'
-                        : '1px solid #cbd5e1',
-                      backgroundColor: isSelected ? '#eff6ff' : '#ffffff',
-                      color: isSelected ? '#1d4ed8' : '#334155',
-                      fontSize: '12.5px',
-                      fontWeight: 700,
-                      cursor: 'pointer',
-                    }}
-                  >
-                    {profile.fullName} ({profile.mobile})
-                  </button>
-                );
-              })}
+              {errorMsg}
             </div>
           )}
 
           <form onSubmit={handleSubmit} className="caap-form">
-            {/* Manager Admin: Telecallers Supervision (Head Office) Box */}
             {accountType === 'Manager Admin' && (
               <div className="ca-role-box college">
                 <p className="ca-role-box-title">Manager Supervision Box</p>
@@ -402,7 +373,6 @@ export default function CreateAdminAccountPage({ onBack, onAccountCreated }) {
               </div>
             )}
 
-            {/* College Admin & Consultation Admin: Select or Type College in One Box */}
             {(accountType === 'College Admin' ||
               accountType === 'Consultation Admin') && (
               <div
@@ -479,8 +449,11 @@ export default function CreateAdminAccountPage({ onBack, onAccountCreated }) {
                   <input
                     type="text"
                     value={temporaryPassword}
-                    onChange={(e) => setTemporaryPassword(e.target.value)}
-                    required
+                    onChange={(e) => {
+                      setTemporaryPassword(e.target.value);
+                      setPasswordMode('manual');
+                    }}
+                    required={passwordMode === 'manual'}
                     className="ca-input caap-pass-input"
                   />
                   <button
@@ -540,7 +513,6 @@ export default function CreateAdminAccountPage({ onBack, onAccountCreated }) {
               </div>
             </div>
 
-            {/* Form Actions */}
             <div className="caap-footer">
               <button
                 type="button"
@@ -549,8 +521,12 @@ export default function CreateAdminAccountPage({ onBack, onAccountCreated }) {
               >
                 Cancel
               </button>
-              <button type="submit" className="caap-submit-btn">
-                Create Account
+              <button
+                type="submit"
+                className="caap-submit-btn"
+                disabled={isSubmitting}
+              >
+                {isSubmitting ? 'Creating...' : 'Create Account'}
               </button>
             </div>
           </form>

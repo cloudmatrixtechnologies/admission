@@ -6,7 +6,16 @@ const STORAGE_KEY = "admizan_registration_leads_v1";
 const UPDATE_EVENT = "admizan:registration-leads-updated";
 
 const RAW_API_BASE =
-  (typeof import.meta !== "undefined" && import.meta.env?.VITE_API_BASE_URL) || "";
+  (typeof import.meta !== "undefined" &&
+    (import.meta.env?.VITE_API_BASE_URL || import.meta.env?.VITE_API_URL)) ||
+  "http://localhost:8000/api";
+
+const TOKEN_STORAGE_KEYS = [
+  "auth_token",
+  "token",
+  "accessToken",
+  "admin_token",
+];
 
 const STUDENTS_ENDPOINT = "/api/students";
 
@@ -20,6 +29,21 @@ let lastSuccessfulStudents = null;
 let lastFetchAt = 0;
 let rateLimitUntil = 0;
 const familyCache = new Map();
+
+function getStoredAuthHeaders() {
+  for (const key of TOKEN_STORAGE_KEYS) {
+    try {
+      const val =
+        localStorage.getItem(key) || sessionStorage.getItem(key) || "";
+      if (val) {
+        return { Authorization: `Bearer ${val}` };
+      }
+    } catch {
+      // Ignore storage access errors
+    }
+  }
+  return {};
+}
 
 export function normalizeRoleKey(role) {
   return String(role || "")
@@ -139,10 +163,14 @@ async function fetchStudentsFromBackend(isManualRetry = false) {
   inFlightFetchPromise = (async () => {
     try {
       const targetUrl = buildUrl(STUDENTS_ENDPOINT);
+      const authHeaders = getStoredAuthHeaders();
       const res = await fetch(targetUrl, {
         method: "GET",
         credentials: "include",
-        headers: { Accept: "application/json" },
+        headers: {
+          Accept: "application/json",
+          ...authHeaders,
+        },
       });
 
       if (res.status === 429) {
@@ -209,7 +237,10 @@ async function fetchStudentsFromBackend(isManualRetry = false) {
                 {
                   method: "GET",
                   credentials: "include",
-                  headers: { Accept: "application/json" },
+                  headers: {
+                    Accept: "application/json",
+                    ...authHeaders,
+                  },
                 }
               );
 
