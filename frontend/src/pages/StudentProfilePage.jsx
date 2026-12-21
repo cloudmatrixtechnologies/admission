@@ -38,55 +38,7 @@ const getApiBaseUrl = () =>
     'http://localhost:8000/api'
   ).replace(/\/+$/, '');
 
-async function fetchStudentPhotoDataUrl(studentId) {
-  if (!studentId) return null;
 
-  let token = '';
-  try {
-    token =
-      localStorage.getItem('auth_token') ||
-      localStorage.getItem('token') ||
-      localStorage.getItem('accessToken') ||
-      sessionStorage.getItem('auth_token') ||
-      sessionStorage.getItem('token') ||
-      '';
-  } catch {
-    token = '';
-  }
-
-  const url = `${getApiBaseUrl()}/students/${studentId}/photo?t=${Date.now()}`;
-
-  for (let attempt = 0; attempt < 2; attempt += 1) {
-    try {
-      const res = await fetch(url, {
-        method: 'GET',
-        credentials: 'include',
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
-      });
-
-      if (res.status === 404) return null; // genuinely no photo uploaded
-      if (res.ok) {
-        const blob = await res.blob();
-        if (!blob || !blob.type.startsWith('image/')) return null;
-
-        return await new Promise((resolve) => {
-          const reader = new FileReader();
-          reader.onloadend = () =>
-            resolve(typeof reader.result === 'string' ? reader.result : null);
-          reader.onerror = () => resolve(null);
-          reader.readAsDataURL(blob);
-        });
-      }
-    } catch (err) {
-      if (attempt === 1) {
-        console.warn('Could not load student photo:', err);
-      }
-    }
-    await new Promise((r) => setTimeout(r, 350));
-  }
-
-  return null;
-}
 
 const cleanOrNull = (val) => {
   if (val === undefined || val === null) return null;
@@ -931,14 +883,13 @@ export default function StudentProfilePage({ wishlistCount = 0 }) {
             };
           }
 
-          const photoDataUrl = await fetchStudentPhotoDataUrl(targetId);
-          if (photoDataUrl) {
-            fullStudent = {
-              ...fullStudent,
-              avatarUrl: photoDataUrl,
-            };
-          }
+          const photoUrl = `${getApiBaseUrl()}/students/${targetId}/photo?t=${Date.now()}`;
+          fullStudent = {
+            ...fullStudent,
+            avatarUrl: photoUrl,
+          };
         }
+        
 
         if (!cancelled) {
           setProfile((prev) => {
@@ -1659,11 +1610,11 @@ export default function StudentProfilePage({ wishlistCount = 0 }) {
                   }}
                 >
                   <img
-                    src={profile.personal.avatarUrl}
-                    alt={displayName}
-                    className="sp-avatar-img"
-                    onError={handleAvatarImageError}
-                  />
+  src={profile.personal.avatarUrl}
+  alt={profile.personal.fullName || 'Student'}
+  className="sp-avatar-img"
+  onError={handleAvatarImageError}
+/>
                 </button>
               ) : (
                 <button

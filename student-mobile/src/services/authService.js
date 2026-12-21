@@ -6,7 +6,11 @@ import {
   removeAuthToken,
 } from './mobileApiClient';
 
-export async function requestRegistrationOtp(mobileNumber, mobileCountry = 'IN') {
+export async function requestOtpCode(
+  mobileNumber,
+  mobileCountry = 'IN',
+  purpose = 'registration'
+) {
   if (USE_MOCK_AUTH) {
     await new Promise((r) => setTimeout(r, 350));
     return {
@@ -17,15 +21,21 @@ export async function requestRegistrationOtp(mobileNumber, mobileCountry = 'IN')
 
   return apiRequest('/auth/otp/request', {
     method: 'POST',
+    skipAuthRefresh: true,
     body: {
       mobileNumber: String(mobileNumber || '').trim(),
-      mobileCountry: mobileCountry || 'IN',
-      purpose: 'registration',
+      mobileCountry: (mobileCountry || 'IN').toUpperCase(),
+      purpose,
     },
   });
 }
 
-export async function verifyRegistrationOtp(mobileNumber, otp, mobileCountry = 'IN') {
+export async function verifyOtpCode(
+  mobileNumber,
+  otp,
+  mobileCountry = 'IN',
+  purpose = 'registration'
+) {
   if (USE_MOCK_AUTH) {
     await new Promise((r) => setTimeout(r, 350));
     return {
@@ -36,11 +46,12 @@ export async function verifyRegistrationOtp(mobileNumber, otp, mobileCountry = '
 
   const result = await apiRequest('/auth/otp/verify', {
     method: 'POST',
+    skipAuthRefresh: true,
     body: {
       mobileNumber: String(mobileNumber || '').trim(),
-      mobileCountry: mobileCountry || 'IN',
+      mobileCountry: (mobileCountry || 'IN').toUpperCase(),
       otp: String(otp || '').trim(),
-      purpose: 'registration',
+      purpose,
     },
   });
 
@@ -53,19 +64,32 @@ export async function verifyRegistrationOtp(mobileNumber, otp, mobileCountry = '
     result?.data?.token ||
     '';
 
-  if (!verificationToken) {
+  if (purpose !== 'login' && !verificationToken) {
     throw new Error('OTP verified, but verification token was missing.');
   }
 
   return { ...result, verificationToken };
 }
 
+export async function requestRegistrationOtp(mobileNumber, mobileCountry = 'IN') {
+  return requestOtpCode(mobileNumber, mobileCountry, 'registration');
+}
+
+export async function verifyRegistrationOtp(
+  mobileNumber,
+  otp,
+  mobileCountry = 'IN'
+) {
+  return verifyOtpCode(mobileNumber, otp, mobileCountry, 'registration');
+}
+
 export async function registerStudentAccount(formData) {
-  const studentCountry = formData.mobileCountry || 'IN';
-  const parentCountry = formData.guardianCountry || 'IN';
+  const studentCountry = (formData.mobileCountry || 'IN').toUpperCase();
+  const parentCountry = (formData.guardianCountry || 'IN').toUpperCase();
   const isSameNumber =
     studentCountry === parentCountry &&
-    formData.mobileNumber.trim() === formData.guardianMobile.trim();
+    String(formData.mobileNumber || '').trim() ===
+      String(formData.guardianMobile || '').trim();
 
   if (USE_MOCK_AUTH) {
     await new Promise((r) => setTimeout(r, 450));
@@ -76,43 +100,56 @@ export async function registerStudentAccount(formData) {
       token: mockToken,
       accountType: isSameNumber ? 'parentOnly' : 'parentAndStudent',
       user: {
-        fullName: formData.fullName.trim(),
-        mobileNumber: formData.mobileNumber.trim(),
+        fullName: String(formData.fullName || '').trim(),
+        mobileNumber: String(formData.mobileNumber || '').trim(),
         mobileCountry: studentCountry,
-        guardianMobile: formData.guardianMobile.trim(),
+        guardianMobile: String(formData.guardianMobile || '').trim(),
         guardianCountry: parentCountry,
-        email: formData.email.trim(),
+        email: String(formData.email || '').trim(),
         accountType: isSameNumber ? 'parentOnly' : 'parentAndStudent',
       },
     };
   }
 
+  const dobValue = String(formData.dateOfBirth || formData.dob || '').trim();
+
   const payload = {
-    mobileNumber: formData.mobileNumber.trim(),
+    mobileNumber: String(formData.mobileNumber || '').trim(),
     mobileCountry: studentCountry,
-    guardianMobile: formData.guardianMobile.trim(),
+    guardianMobile: String(formData.guardianMobile || '').trim(),
     guardianCountry: parentCountry,
-    fullName: formData.fullName.trim(),
-    email: formData.email.trim(),
-    dob: formData.dob.trim(),
-    gender: formData.gender.toLowerCase(),
+    parentRelationship: formData.parentRelationship || 'father',
+    fullName: String(formData.fullName || '').trim(),
+    email: String(formData.email || '').trim(),
+    dateOfBirth: dobValue,
+    ...(formData.gender ? { gender: String(formData.gender).toLowerCase() } : {}),
     password: formData.password,
     confirmPassword: formData.confirmPassword,
     mobileVerificationToken: formData.mobileVerificationToken,
     ...(!isSameNumber && formData.guardianVerificationToken
       ? { guardianVerificationToken: formData.guardianVerificationToken }
       : {}),
+    ...(formData.religion?.trim() ? { religion: formData.religion.trim() } : {}),
+    ...(formData.caste?.trim() ? { caste: formData.caste.trim() } : {}),
+    ...(formData.community ? { community: formData.community } : {}),
+    ...(formData.motherTongue?.trim()
+      ? { motherTongue: formData.motherTongue.trim() }
+      : {}),
+    ...(formData.bloodGroup ? { bloodGroup: formData.bloodGroup } : {}),
   };
 
   const result = await apiRequest('/auth/register', {
     method: 'POST',
+    skipAuthRefresh: true,
     body: payload,
   });
 
   const accessToken =
-    result?.accessToken || result?.token || result?.data?.accessToken || result?.data?.token;
-  const refreshToken =
-    result?.refreshToken || result?.data?.refreshToken;
+    result?.accessToken ||
+    result?.token ||
+    result?.data?.accessToken ||
+    result?.data?.token;
+  const refreshToken = result?.refreshToken || result?.data?.refreshToken;
 
   if (accessToken) {
     await saveAuthTokens({ accessToken, refreshToken });
@@ -134,8 +171,8 @@ export async function loginStudentAccount({
       success: true,
       token: mockToken,
       user: {
-        mobileNumber: mobileNumber.trim(),
-        mobileCountry: mobileCountry || 'IN',
+        mobileNumber: String(mobileNumber || '').trim(),
+        mobileCountry: (mobileCountry || 'IN').toUpperCase(),
       },
     };
   }
@@ -144,16 +181,18 @@ export async function loginStudentAccount({
     method: 'POST',
     skipAuthRefresh: true,
     body: {
-      mobileNumber: mobileNumber.trim(),
-      mobileCountry: mobileCountry || 'IN',
+      mobileNumber: String(mobileNumber || '').trim(),
+      mobileCountry: (mobileCountry || 'IN').toUpperCase(),
       password,
     },
   });
 
   const accessToken =
-    result?.accessToken || result?.token || result?.data?.accessToken || result?.data?.token;
-  const refreshToken =
-    result?.refreshToken || result?.data?.refreshToken;
+    result?.accessToken ||
+    result?.token ||
+    result?.data?.accessToken ||
+    result?.data?.token;
+  const refreshToken = result?.refreshToken || result?.data?.refreshToken;
 
   if (accessToken) {
     await saveAuthTokens({ accessToken, refreshToken });
@@ -190,7 +229,7 @@ export async function logoutStudentAccount() {
 export async function resetStudentPassword({
   mobileNumber,
   mobileCountry = 'IN',
-  otp,
+  verificationToken,
   newPassword,
   confirmPassword,
 }) {
@@ -204,10 +243,11 @@ export async function resetStudentPassword({
 
   return apiRequest('/auth/reset-password', {
     method: 'POST',
+    skipAuthRefresh: true,
     body: {
       mobileNumber: String(mobileNumber || '').trim(),
-      mobileCountry: mobileCountry || 'IN',
-      otp: String(otp || '').trim(),
+      mobileCountry: (mobileCountry || 'IN').toUpperCase(),
+      verificationToken: String(verificationToken || '').trim(),
       newPassword,
       confirmPassword,
     },
