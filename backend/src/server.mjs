@@ -17,6 +17,9 @@ import telecallerRoutes from "./modules/telecaller/telecallerRoutes.mjs";
 import collegeRoutes from "./modules/colleges/collegeRoutes.mjs";
 import courseRoutes from "./modules/courses/courseRoutes.mjs";
 import leadRoutes from "./modules/leads/leadRoutes.mjs";
+import { listAdminsController } from "./modules/users/listAdminsController.mjs";
+import { requireAuth } from "./modules/auth/authMiddleware.mjs";
+import { allowRoles } from "./modules/auth/roleMiddleware.mjs";
 import applicationRoutes from "./modules/applications/applicationRoutes.mjs";
 import accountDeletionRoutes from "./modules/accountDeletion/accountDeletionRoutes.mjs";
 
@@ -116,8 +119,14 @@ app.get("/api/health", (req, res) => {
 });
 
 app.use("/api/auth", authRoutes);
-app.use("/api/superAdmin", superAdminRoutes);
-app.use("/api/super-admin/leads", leadRoutes);
+app.use("/api/superadmin", superAdminRoutes);
+app.use("/api/superAdmin/leads", leadRoutes);
+app.get(
+  "/api/superAdmin/listAdmins",
+  requireAuth,
+  allowRoles("superAdmin"),
+  listAdminsController
+);
 app.use("/api/managerAdmin", managerAdminRoutes);
 app.use("/api/students", studentRoutes);
 app.use("/api/reports", reportRoutes);

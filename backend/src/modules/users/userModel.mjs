@@ -59,28 +59,40 @@ const userSchema = new mongoose.Schema(
 },
 
     // Permissions assigned to college staff by the college admin.
-    permissions: {
-      viewLeads: {
-        type: Boolean,
-        default: false,
-      },
-      updateLeads: {
-        type: Boolean,
-        default: false,
-      },
-      viewStudents: {
-        type: Boolean,
-        default: false,
-      },
-      viewCertificates: {
-        type: Boolean,
-        default: false,
-      },
-      manageFollowUps: {
-        type: Boolean,
-        default: false,
-      },
-    },
+   permissions: {
+  viewAllLeads: {
+    type: Boolean,
+    default: false,
+  },
+  viewAssignedLeads: {
+    type: Boolean,
+    default: false,
+  },
+  updateLeads: {
+    type: Boolean,
+    default: false,
+  },
+  acceptCollegeLeads: {
+    type: Boolean,
+    default: false,
+  },
+  acceptConsultationLeads: {
+    type: Boolean,
+    default: false,
+  },
+  viewStudents: {
+    type: Boolean,
+    default: false,
+  },
+  viewCertificates: {
+    type: Boolean,
+    default: false,
+  },
+  manageFollowUps: {
+    type: Boolean,
+    default: false,
+  },
+}, 
 
     // Never store plaintext passwords.
     passwordHash: {
