@@ -44,6 +44,18 @@ function normalizeCollegeWishlistItem(rawEntry) {
   };
 }
 
+function resolveStudentId(user) {
+  return (
+    user?.student?.id ||
+    user?.student?._id ||
+    user?.studentProfileId ||
+    user?.studentId ||
+    user?._id ||
+    user?.id ||
+    null
+  );
+}
+
 export function MobileWishlistProvider({ children }) {
   const { isAuthenticated, user } = useMobileAuth();
   const [wishlist, setWishlist] = useState([]);
@@ -52,26 +64,32 @@ export function MobileWishlistProvider({ children }) {
   const [compareCollegeIds, setCompareCollegeIds] = useState([]);
   const [authPromptVisible, setAuthPromptVisible] = useState(false);
 
-  const studentId = user?.studentProfileId || user?.studentId || user?._id || user?.id || null;
+  const studentId = resolveStudentId(user);
 
-  const refreshWishlist = useCallback(async () => {
-    if (USE_MOCK_AUTH || !isAuthenticated || !studentId) {
-      setWishlist([]);
-      setCompareCollegeIds([]);
-      return;
-    }
+  const refreshWishlist = useCallback(
+    async (overrideStudentId = null) => {
+      const targetId = overrideStudentId || studentId;
+      if (USE_MOCK_AUTH || !isAuthenticated || !targetId) {
+        if (!overrideStudentId) {
+          setWishlist([]);
+          setCompareCollegeIds([]);
+        }
+        return;
+      }
 
-    setLoadingWishlist(true);
-    try {
-      const res = await apiRequest(`/students/${studentId}/wishlist`);
-      const items = Array.isArray(res?.wishlist) ? res.wishlist : [];
-      setWishlist(items.map(normalizeCollegeWishlistItem).filter((i) => i.collegeId));
-    } catch {
-      setWishlist([]);
-    } finally {
-      setLoadingWishlist(false);
-    }
-  }, [isAuthenticated, studentId]);
+      setLoadingWishlist(true);
+      try {
+        const res = await apiRequest(`/students/${targetId}/wishlist`);
+        const items = Array.isArray(res?.wishlist) ? res.wishlist : [];
+        setWishlist(items.map(normalizeCollegeWishlistItem).filter((i) => i.collegeId));
+      } catch {
+        setWishlist([]);
+      } finally {
+        setLoadingWishlist(false);
+      }
+    },
+    [isAuthenticated, studentId]
+  );
 
   useEffect(() => {
     refreshWishlist();
@@ -121,16 +139,18 @@ export function MobileWishlistProvider({ children }) {
     return { requiresAuth: false, added: true };
   };
 
-  const commitPendingWishlistItem = async () => {
-    if (!pendingWishlistAction?.item || !studentId) return null;
+  const commitPendingWishlistItem = async (overrideStudentId = null) => {
+    const targetId = overrideStudentId || studentId;
+    if (!pendingWishlistAction?.item || !targetId) return null;
+
     const collegeId = getCollegeId(pendingWishlistAction.item);
     if (collegeId && !isWishlisted(collegeId)) {
       try {
-        await apiRequest(`/students/${studentId}/wishlist`, {
+        await apiRequest(`/students/${targetId}/wishlist`, {
           method: 'POST',
           body: { collegeId },
         });
-        await refreshWishlist();
+        await refreshWishlist(targetId);
       } catch {
         // Ignore 409 already saved
       }

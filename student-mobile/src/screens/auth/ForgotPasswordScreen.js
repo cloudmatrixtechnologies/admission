@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   StyleSheet,
   View,
@@ -21,9 +21,34 @@ import {
   isValidPhoneForCountry,
 } from '../../services/countries';
 import {
-  requestRegistrationOtp,
+  requestOtpCode,
+  verifyOtpCode,
   resetStudentPassword,
 } from '../../services/authService';
+
+const RESEND_COOLDOWN_SEC = 60;
+
+function getPasswordPolicyError(password) {
+  if (!password || password.length < 8) {
+    return 'New password must contain at least 8 characters.';
+  }
+  if (password.length > 128) {
+    return 'New password is too long.';
+  }
+  if (!/[A-Z]/.test(password)) {
+    return 'New password must contain an uppercase letter.';
+  }
+  if (!/[a-z]/.test(password)) {
+    return 'New password must contain a lowercase letter.';
+  }
+  if (!/[0-9]/.test(password)) {
+    return 'New password must contain a number.';
+  }
+  if (!/[^A-Za-z0-9]/.test(password)) {
+    return 'New password must contain a special character.';
+  }
+  return '';
+}
 
 export default function ForgotPasswordScreen({ navigation, route }) {
   const initialMobile = route?.params?.mobileNumber || '';
@@ -35,6 +60,8 @@ export default function ForgotPasswordScreen({ navigation, route }) {
   const [mobileNumber, setMobileNumber] = useState(initialMobile);
   const [otpSent, setOtpSent] = useState(false);
   const [otp, setOtp] = useState('');
+  const [verificationToken, setVerificationToken] = useState('');
+  const [resendCooldown, setResendCooldown] = useState(0);
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showNewPassword, setShowNewPassword] = useState(false);
@@ -47,6 +74,14 @@ export default function ForgotPasswordScreen({ navigation, route }) {
   const [infoMsg, setInfoMsg] = useState('');
 
   const selectedCountry = getCountryByIso(mobileCountry);
+
+  useEffect(() => {
+    if (resendCooldown <= 0) return;
+    const timer = setInterval(() => {
+      setResendCooldown((prev) => (prev > 0 ? prev - 1 : 0));
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [resendCooldown]);
 
   const handlePasswordFocus = (yOffset = 180) => {
     setTimeout(() => {
@@ -87,13 +122,43 @@ export default function ForgotPasswordScreen({ navigation, route }) {
 
     setLoading(true);
     try {
-      await requestRegistrationOtp(cleanMobile, mobileCountry);
+      const res = await requestOtpCode(cleanMobile, mobileCountry, 'passwordReset');
       setOtpSent(true);
+      setVerificationToken('');
+      setResendCooldown(RESEND_COOLDOWN_SEC);
       setInfoMsg(
-        `OTP sent to ${selectedCountry.dialCode} ${cleanMobile}. Type the 6-digit OTP and enter your new password below.`
+        res?.message ||
+          `If eligible, a verification code was sent to ${selectedCountry.dialCode} ${cleanMobile}.`
       );
     } catch (err) {
       setErrorMsg(err?.message || 'Could not send OTP. Please try again.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleVerifyOtp = async () => {
+    setErrorMsg('');
+    setInfoMsg('');
+
+    const cleanMobile = mobileNumber.replace(/\D/g, '');
+    if (!/^\d{6}$/.test(otp)) {
+      setErrorMsg('Please type the 6-digit OTP.');
+      return;
+    }
+
+    setLoading(true);
+    try {
+      const res = await verifyOtpCode(
+        cleanMobile,
+        otp,
+        mobileCountry,
+        'passwordReset'
+      );
+      setVerificationToken(res.verificationToken);
+      setInfoMsg('Identity verified. Enter your new password below.');
+    } catch (err) {
+      setErrorMsg(err?.message || 'Invalid or expired verification code.');
     } finally {
       setLoading(false);
     }
@@ -110,12 +175,13 @@ export default function ForgotPasswordScreen({ navigation, route }) {
       );
       return;
     }
-    if (!/^\d{6}$/.test(otp)) {
-      setErrorMsg('Please type the 6-digit OTP.');
+    if (!verificationToken) {
+      setErrorMsg('Please verify the 6-digit OTP first.');
       return;
     }
-    if (newPassword.length < 8) {
-      setErrorMsg('New password must be at least 8 characters.');
+    const passwordError = getPasswordPolicyError(newPassword);
+    if (passwordError) {
+      setErrorMsg(passwordError);
       return;
     }
     if (newPassword !== confirmPassword) {
@@ -128,7 +194,7 @@ export default function ForgotPasswordScreen({ navigation, route }) {
       await resetStudentPassword({
         mobileNumber: cleanMobile,
         mobileCountry,
-        otp,
+        verificationToken,
         newPassword,
         confirmPassword,
       });
@@ -181,7 +247,6 @@ export default function ForgotPasswordScreen({ navigation, route }) {
             </View>
           ) : null}
 
-          {/* Mobile Number Field */}
           <View style={styles.fieldGroup}>
             <Text style={styles.label}>Mobile Number</Text>
             <View style={styles.mobileRow}>
@@ -224,18 +289,26 @@ export default function ForgotPasswordScreen({ navigation, route }) {
                 <Text style={styles.primaryBtnText}>Send OTP</Text>
               )}
             </TouchableOpacity>
-          ) : (
+          ) : !verificationToken ? (
             <>
-              {/* 6-Digit OTP Input */}
               <View style={styles.fieldGroup}>
                 <View style={styles.rowBetween}>
                   <Text style={styles.label}>Enter 6-Digit OTP</Text>
                   <TouchableOpacity
                     activeOpacity={0.75}
                     onPress={handleSendOtp}
-                    disabled={loading}
+                    disabled={loading || resendCooldown > 0}
                   >
-                    <Text style={styles.linkText}>Resend OTP</Text>
+                    <Text
+                      style={[
+                        styles.linkText,
+                        resendCooldown > 0 && styles.disabledLinkText,
+                      ]}
+                    >
+                      {resendCooldown > 0
+                        ? `Resend in ${resendCooldown}s`
+                        : 'Resend OTP'}
+                    </Text>
                   </TouchableOpacity>
                 </View>
                 <View style={styles.inputBox}>
@@ -251,14 +324,28 @@ export default function ForgotPasswordScreen({ navigation, route }) {
                 </View>
               </View>
 
-              {/* New Password Input + Show/Hide */}
+              <TouchableOpacity
+                style={[styles.primaryBtn, loading && styles.btnDisabled]}
+                activeOpacity={0.85}
+                onPress={handleVerifyOtp}
+                disabled={loading}
+              >
+                {loading ? (
+                  <ActivityIndicator color="#FFFFFF" />
+                ) : (
+                  <Text style={styles.primaryBtnText}>Verify OTP</Text>
+                )}
+              </TouchableOpacity>
+            </>
+          ) : (
+            <>
               <View style={styles.fieldGroup}>
                 <Text style={styles.label}>New Password</Text>
                 <View style={styles.inputBox}>
                   <Ionicons name="lock-closed-outline" size={18} color="#090909" />
                   <TextInput
                     style={styles.textInput}
-                    placeholder="Enter new password"
+                    placeholder="8–128 chars, A-Z, a-z, 0-9, symbol"
                     placeholderTextColor="#94A3B8"
                     secureTextEntry={!showNewPassword}
                     autoCapitalize="none"
@@ -278,7 +365,6 @@ export default function ForgotPasswordScreen({ navigation, route }) {
                 </View>
               </View>
 
-              {/* Confirm New Password Input + Show/Hide */}
               <View style={styles.fieldGroup}>
                 <Text style={styles.label}>Confirm New Password</Text>
                 <View style={styles.inputBox}>
@@ -316,13 +402,12 @@ export default function ForgotPasswordScreen({ navigation, route }) {
                 {loading ? (
                   <ActivityIndicator color="#FFFFFF" />
                 ) : (
-                  <Text style={styles.primaryBtnText}>Verify OTP & Save Password</Text>
+                  <Text style={styles.primaryBtnText}>Save New Password</Text>
                 )}
               </TouchableOpacity>
             </>
           )}
 
-          {/* Back to Sign In */}
           <TouchableOpacity
             style={styles.backBtn}
             activeOpacity={0.75}
@@ -333,7 +418,6 @@ export default function ForgotPasswordScreen({ navigation, route }) {
         </ScrollView>
       </KeyboardAvoidingView>
 
-      {/* Country Picker Modal */}
       <Modal
         visible={pickerVisible}
         animationType="slide"
@@ -390,13 +474,8 @@ export default function ForgotPasswordScreen({ navigation, route }) {
 }
 
 const styles = StyleSheet.create({
-  safeArea: {
-    flex: 1,
-    backgroundColor: '#FFFFFF',
-  },
-  flex: {
-    flex: 1,
-  },
+  safeArea: { flex: 1, backgroundColor: '#FFFFFF' },
+  flex: { flex: 1 },
   scrollContent: {
     flexGrow: 1,
     paddingHorizontal: 20,
@@ -404,10 +483,7 @@ const styles = StyleSheet.create({
     paddingBottom: 140,
     justifyContent: 'center',
   },
-  brandHeader: {
-    alignItems: 'center',
-    marginBottom: 24,
-  },
+  brandHeader: { alignItems: 'center', marginBottom: 24 },
   pageTitle: {
     fontFamily: 'Prompt_600SemiBold',
     fontSize: 30,
@@ -427,12 +503,7 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     marginBottom: 14,
   },
-  errorText: {
-    flex: 1,
-    fontSize: 12.5,
-    fontWeight: '600',
-    color: '#DC2626',
-  },
+  errorText: { flex: 1, fontSize: 12.5, fontWeight: '600', color: '#DC2626' },
   infoBox: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -445,32 +516,17 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     marginBottom: 14,
   },
-  infoText: {
-    flex: 1,
-    fontSize: 12.5,
-    fontWeight: '600',
-    color: '#1E40AF',
-  },
-  fieldGroup: {
-    marginBottom: 18,
-  },
+  infoText: { flex: 1, fontSize: 12.5, fontWeight: '600', color: '#1E40AF' },
+  fieldGroup: { marginBottom: 18 },
   rowBetween: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     marginBottom: 8,
   },
-  label: {
-    fontSize: 13.5,
-    fontWeight: '700',
-    color: '#1E293B',
-    marginBottom: 8,
-  },
-  linkText: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: '#1D4ED8',
-  },
+  label: { fontSize: 13.5, fontWeight: '700', color: '#1E293B', marginBottom: 8 },
+  linkText: { fontSize: 13, fontWeight: '700', color: '#1D4ED8' },
+  disabledLinkText: { color: '#94A3B8' },
   mobileRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -491,11 +547,7 @@ const styles = StyleSheet.create({
     borderRightColor: '#E2E8F0',
     backgroundColor: '#F8FAFC',
   },
-  countryCodeText: {
-    fontSize: 14.5,
-    fontWeight: '700',
-    color: '#0F172A',
-  },
+  countryCodeText: { fontSize: 14.5, fontWeight: '700', color: '#0F172A' },
   mobileInput: {
     flex: 1,
     height: 50,
@@ -515,17 +567,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     minHeight: 50,
   },
-  textInput: {
-    flex: 1,
-    height: 50,
-    fontSize: 14.5,
-    color: '#0F172A',
-  },
-  toggleText: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: '#1D4ED8',
-  },
+  textInput: { flex: 1, height: 50, fontSize: 14.5, color: '#0F172A' },
+  toggleText: { fontSize: 13, fontWeight: '700', color: '#1D4ED8' },
   primaryBtn: {
     backgroundColor: '#1D4ED8',
     borderRadius: 14,
@@ -534,23 +577,10 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     marginTop: 6,
   },
-  btnDisabled: {
-    opacity: 0.7,
-  },
-  primaryBtnText: {
-    color: '#FFFFFF',
-    fontSize: 15.5,
-    fontWeight: '700',
-  },
-  backBtn: {
-    alignItems: 'center',
-    marginTop: 18,
-  },
-  backBtnText: {
-    fontSize: 13.5,
-    fontWeight: '700',
-    color: '#475569',
-  },
+  btnDisabled: { opacity: 0.7 },
+  primaryBtnText: { color: '#FFFFFF', fontSize: 15.5, fontWeight: '700' },
+  backBtn: { alignItems: 'center', marginTop: 18 },
+  backBtnText: { fontSize: 13.5, fontWeight: '700', color: '#475569' },
   modalOverlay: {
     flex: 1,
     backgroundColor: 'rgba(15, 23, 42, 0.45)',
@@ -569,11 +599,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     marginBottom: 12,
   },
-  modalTitle: {
-    fontSize: 16,
-    fontWeight: '800',
-    color: '#0F172A',
-  },
+  modalTitle: { fontSize: 16, fontWeight: '800', color: '#0F172A' },
   searchInput: {
     borderWidth: 1,
     borderColor: '#CBD5E1',
@@ -593,18 +619,7 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: '#F1F5F9',
   },
-  countryRowSelected: {
-    backgroundColor: '#EFF6FF',
-    borderRadius: 8,
-  },
-  countryName: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: '#0F172A',
-  },
-  countryDial: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: '#1D4ED8',
-  },
+  countryRowSelected: { backgroundColor: '#EFF6FF', borderRadius: 8 },
+  countryName: { fontSize: 14, fontWeight: '600', color: '#0F172A' },
+  countryDial: { fontSize: 14, fontWeight: '700', color: '#1D4ED8' },
 });

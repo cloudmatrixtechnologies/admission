@@ -11,6 +11,28 @@ import { getCountryByDialCode, isValidPhoneForDialCode } from '../../services/co
 import CountryPhoneInput from '../common/CountryPhoneInput';
 import './WishlistAuthModal.css';
 
+function getPasswordPolicyError(password) {
+  if (!password || password.length < 8) {
+    return 'Password must contain at least 8 characters.';
+  }
+  if (password.length > 128) {
+    return 'Password is too long.';
+  }
+  if (!/[A-Z]/.test(password)) {
+    return 'Password must contain an uppercase letter.';
+  }
+  if (!/[a-z]/.test(password)) {
+    return 'Password must contain a lowercase letter.';
+  }
+  if (!/[0-9]/.test(password)) {
+    return 'Password must contain a number.';
+  }
+  if (!/[^A-Za-z0-9]/.test(password)) {
+    return 'Password must contain a special character.';
+  }
+  return '';
+}
+
 export default function WishlistAuthModal({
   isOpen,
   onClose,
@@ -308,8 +330,9 @@ export default function WishlistAuthModal({
     setErrorMsg('');
     setInfoMsg('');
 
-    if (password.length < 8) {
-      setErrorMsg('Password must be at least 8 characters long.');
+    const passwordError = getPasswordPolicyError(password);
+    if (passwordError) {
+      setErrorMsg(passwordError);
       return;
     }
     if (password !== confirmPassword) {
@@ -319,28 +342,27 @@ export default function WishlistAuthModal({
 
     setIsLoading(true);
     try {
-      const response = await registerStudentAccount({
+     const response = await registerStudentAccount({
         mobileNumber,
         mobileCountry,
         guardianMobile,
         guardianCountry,
         parentRelationship,
-        fullName,
-        email,
+        fullName: fullName.trim(),
+        email: email.trim(),
         dateOfBirth,
         gender,
         password,
         confirmPassword,
         mobileVerificationToken,
-        guardianVerificationToken,
-        religion,
-        caste,
-        community,
-        motherTongue,
-        bloodGroup,
-        currentAddress,
-        isSameAsPermanent,
-        permanentAddress,
+        ...(!isSameNumber && guardianVerificationToken
+          ? { guardianVerificationToken }
+          : {}),
+        ...(religion.trim() ? { religion: religion.trim() } : {}),
+        ...(caste.trim() ? { caste: caste.trim() } : {}),
+        ...(community ? { community } : {}),
+        ...(motherTongue.trim() ? { motherTongue: motherTongue.trim() } : {}),
+        ...(bloodGroup ? { bloodGroup } : {}),
       });
 
       const studentSummary = {
@@ -408,13 +430,13 @@ export default function WishlistAuthModal({
           {infoMsg && <div className="wl-alert wl-alert-info">{infoMsg}</div>}
 
           <div className="wl-brand-header">
-  <img
-    src="/brand_icon.png"
-    alt="ADMIZAN - Your Future Your Choice"
-    className="wl-brand-logo"
-  />
-  <h2>Registration</h2>
-</div>
+            <img
+              src="/brand_icon.png"
+              alt="ADMIZAN - Your Future Your Choice"
+              className="wl-brand-logo"
+            />
+            <h2>Registration</h2>
+          </div>
 
           {step === 1 ? (
             /* ==================== STEP 1: STUDENT MOBILE & OTP ==================== */
@@ -945,6 +967,7 @@ export default function WishlistAuthModal({
                       type={showPassword ? 'text' : 'password'}
                       required
                       minLength={8}
+                      maxLength={128}
                       className="wl-input"
                       placeholder="Min 8 characters"
                       value={password}
@@ -965,6 +988,7 @@ export default function WishlistAuthModal({
                     type={showPassword ? 'text' : 'password'}
                     required
                     minLength={8}
+                    maxLength={128}
                     className="wl-input"
                     placeholder="Re-enter password"
                     value={confirmPassword}
@@ -976,8 +1000,8 @@ export default function WishlistAuthModal({
               <div className="wl-password-rules">
                 <div className="wl-rules-title">Password Requirements:</div>
                 <ul>
-                  <li>Minimum 8 characters (e.g., TestPass@123)</li>
-                  <li>Include at least one letter and one number</li>
+                  <li>8–128 characters (e.g., TestPass@123)</li>
+                  <li>Include uppercase, lowercase, a number, and a special character</li>
                   <li>Both Password and Confirm Password fields must match</li>
                 </ul>
               </div>

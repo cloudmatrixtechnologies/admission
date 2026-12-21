@@ -28,6 +28,7 @@ import {
   verifyRegistrationOtp,
 } from '../../services/authService';
 import { useMobileAuth } from '../../context/MobileAuthContext';
+import { useMobileWishlist } from '../../context/MobileWishlistContext';
 
 const RELATIONSHIP_OPTIONS = [
   { label: 'Father', value: 'father' },
@@ -41,11 +42,8 @@ const GENDER_OPTIONS = [
   { label: 'Other', value: 'other' },
 ];
 
-const COMMUNITY_OPTIONS = ['OC', 'BC', 'BCM', 'MBC', 'SC', 'SCA', 'ST'];
-const BLOOD_GROUP_OPTIONS = [
-  'A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-',
-  'A1+', 'A1-', 'A2+', 'A2-', 'A1B+', 'A1B-', 'A2B+', 'A2B-', 'Bombay Oh',
-];
+const COMMUNITY_OPTIONS = ['OC', 'BC', 'MBC', 'SC', 'ST'];
+const BLOOD_GROUP_OPTIONS = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];
 
 const TAMIL_NADU_DISTRICTS = [
   'Ariyalur', 'Chengalpattu', 'Chennai', 'Coimbatore', 'Cuddalore',
@@ -57,6 +55,28 @@ const TAMIL_NADU_DISTRICTS = [
   'Tirupattur', 'Tiruppur', 'Tiruvallur', 'Tiruvannamalai', 'Tiruvarur',
   'Vellore', 'Viluppuram', 'Virudhunagar',
 ];
+
+function getPasswordPolicyError(password) {
+  if (!password || password.length < 8) {
+    return 'Password must contain at least 8 characters.';
+  }
+  if (password.length > 128) {
+    return 'Password is too long.';
+  }
+  if (!/[A-Z]/.test(password)) {
+    return 'Password must contain an uppercase letter.';
+  }
+  if (!/[a-z]/.test(password)) {
+    return 'Password must contain a lowercase letter.';
+  }
+  if (!/[0-9]/.test(password)) {
+    return 'Password must contain a number.';
+  }
+  if (!/[^A-Za-z0-9]/.test(password)) {
+    return 'Password must contain a special character.';
+  }
+  return '';
+}
 
 function normalizeDateOfBirth(raw) {
   const trimmed = raw.trim();
@@ -71,10 +91,9 @@ function normalizeDateOfBirth(raw) {
 
 export default function RegisterScreen({ navigation }) {
   const { completeRegistration } = useMobileAuth();
+  const { commitPendingWishlistItem } = useMobileWishlist();
   const scrollRef = useRef(null);
 
-  // Steps: 1 = Student Mobile & OTP, 2 = Parent Mobile & OTP,
-  // 3 = Student Details, 4 = Address Details, 5 = Create Password
   const [step, setStep] = useState(1);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -106,19 +125,15 @@ export default function RegisterScreen({ navigation }) {
   const [religion, setReligion] = useState('');
   const [caste, setCaste] = useState('');
 
-  // Step 4: Address Details (skippable)
+  // Step 4: Address Details (collected locally / skipped on register; not sent to /auth/register)
   const [addressLine1, setAddressLine1] = useState('');
   const [addressLine2, setAddressLine2] = useState('');
-  const [stateName, setStateName] = useState('');
   const [district, setDistrict] = useState('');
-  const [city, setCity] = useState('');
   const [pincode, setPincode] = useState('');
   const [isSameAsPermanent, setIsSameAsPermanent] = useState(true);
   const [permAddressLine1, setPermAddressLine1] = useState('');
   const [permAddressLine2, setPermAddressLine2] = useState('');
-  const [permState, setPermState] = useState('');
   const [permDistrict, setPermDistrict] = useState('');
-  const [permCity, setPermCity] = useState('');
   const [permPincode, setPermPincode] = useState('');
 
   // Step 5: Password
@@ -129,7 +144,7 @@ export default function RegisterScreen({ navigation }) {
 
   const [showDobPicker, setShowDobPicker] = useState(false);
   const [activeDropdown, setActiveDropdown] = useState(null);
-  const [countryPickerTarget, setCountryPickerTarget] = useState(null); // 'student' | 'guardian' | null
+  const [countryPickerTarget, setCountryPickerTarget] = useState(null);
   const [countrySearch, setCountrySearch] = useState('');
 
   const studentCountryObj = getCountryByIso(mobileCountry);
@@ -238,6 +253,7 @@ export default function RegisterScreen({ navigation }) {
       setMobileVerificationToken(res.verificationToken);
       setGuardianCountry(mobileCountry);
       setGuardianMobile('');
+      setGuardianVerificationToken('');
       setStep(2);
     } catch (err) {
       setError(err?.message || 'OTP verification failed.');
@@ -317,8 +333,9 @@ export default function RegisterScreen({ navigation }) {
 
   const handleFinalSubmit = async () => {
     setError('');
-    if (password.length < 8) {
-      setError('Password must be at least 8 characters.');
+    const passwordError = getPasswordPolicyError(password);
+    if (passwordError) {
+      setError(passwordError);
       return;
     }
     if (password !== confirmPassword) {
@@ -330,32 +347,6 @@ export default function RegisterScreen({ navigation }) {
       setLoading(true);
 
       const formattedDob = normalizeDateOfBirth(dateOfBirthInput);
-      const currentAddressObj = addressLine1.trim()
-        ? {
-            addressLine1: addressLine1.trim(),
-            ...(addressLine2.trim() ? { addressLine2: addressLine2.trim() } : {}),
-            ...(stateName.trim() ? { state: stateName.trim() } : {}),
-            ...(district.trim() ? { district: district.trim() } : {}),
-            ...(city.trim() ? { city: city.trim() } : {}),
-            ...(pincode.trim() ? { pincode: pincode.trim() } : {}),
-          }
-        : undefined;
-
-      const permanentAddressObj = currentAddressObj
-        ? isSameAsPermanent
-          ? currentAddressObj
-          : {
-              addressLine1: permAddressLine1.trim(),
-              ...(permAddressLine2.trim()
-                ? { addressLine2: permAddressLine2.trim() }
-                : {}),
-              ...(permState.trim() ? { state: permState.trim() } : {}),
-              ...(permDistrict.trim() ? { district: permDistrict.trim() } : {}),
-              ...(permCity.trim() ? { city: permCity.trim() } : {}),
-              ...(permPincode.trim() ? { pincode: permPincode.trim() } : {}),
-            }
-        : undefined;
-
       const payload = {
         mobileNumber,
         mobileCountry,
@@ -377,18 +368,13 @@ export default function RegisterScreen({ navigation }) {
         ...(community ? { community } : {}),
         ...(motherTongue.trim() ? { motherTongue: motherTongue.trim() } : {}),
         ...(bloodGroup ? { bloodGroup } : {}),
-        ...(currentAddressObj
-          ? {
-              currentAddress: currentAddressObj,
-              isSameAsPermanent: Boolean(isSameAsPermanent),
-              permanentAddress: permanentAddressObj,
-            }
-          : {}),
       };
 
       const result = await completeRegistration(payload);
       const registeredUser =
         result?.user || result?.data?.user || result?.student || payload;
+
+      await commitPendingWishlistItem?.();
 
       navigation.reset({
         index: 0,
@@ -419,7 +405,6 @@ export default function RegisterScreen({ navigation }) {
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
-          {/* Brand Logo + ADMIZAN + Register */}
           <View style={styles.brandHeader}>
             <AdmizanBrandHeader
               layout="vertical"
@@ -442,7 +427,6 @@ export default function RegisterScreen({ navigation }) {
               </View>
             ) : null}
 
-            {/* STEP 1: STUDENT MOBILE */}
             {step === 1 && (
               <>
                 <Text style={styles.heading}>Verify Student Mobile</Text>
@@ -522,7 +506,6 @@ export default function RegisterScreen({ navigation }) {
               </>
             )}
 
-            {/* STEP 2: PARENT / GUARDIAN MOBILE */}
             {step === 2 && (
               <>
                 <Text style={styles.heading}>Parent / Guardian Mobile</Text>
@@ -559,6 +542,7 @@ export default function RegisterScreen({ navigation }) {
                       );
                       setParentOtpSent(false);
                       setParentOtp('');
+                      setGuardianVerificationToken('');
                     }}
                   />
                 </View>
@@ -611,7 +595,6 @@ export default function RegisterScreen({ navigation }) {
               </>
             )}
 
-            {/* STEP 3: STUDENT DETAILS */}
             {step === 3 && (
               <>
                 <Text style={styles.heading}>Student Details</Text>
@@ -793,12 +776,11 @@ export default function RegisterScreen({ navigation }) {
               </>
             )}
 
-            {/* STEP 4: ADDRESS DETAILS (SKIPPABLE) */}
             {step === 4 && (
               <>
                 <Text style={styles.heading}>Address Details</Text>
                 <Text style={styles.subtext}>
-                  Optional — you can skip and fill this later in your profile.
+                  Optional — you can skip and update address details in your profile after signup.
                 </Text>
 
                 <Text style={styles.label}>Address Line 1</Text>
@@ -936,12 +918,11 @@ export default function RegisterScreen({ navigation }) {
               </>
             )}
 
-            {/* STEP 5: CREATE PASSWORD */}
             {step === 5 && (
               <>
                 <Text style={styles.heading}>Create Password</Text>
                 <Text style={styles.subtext}>
-                  Set a password to complete your account registration.
+                  Use 8–128 characters with uppercase, lowercase, a number, and a special character (e.g., TestPass@123).
                 </Text>
 
                 <Text style={styles.label}>Password *</Text>
@@ -1020,7 +1001,6 @@ export default function RegisterScreen({ navigation }) {
         </ScrollView>
       </KeyboardAvoidingView>
 
-      {/* Country Picker Modal */}
       <Modal
         visible={Boolean(countryPickerTarget)}
         animationType="slide"
@@ -1078,7 +1058,6 @@ export default function RegisterScreen({ navigation }) {
         </View>
       </Modal>
 
-      {/* Dropdown Picker Modal */}
       <SelectPickerModal
         visible={Boolean(activeDropdown)}
         title={
@@ -1161,10 +1140,7 @@ const styles = StyleSheet.create({
     fontSize: 15,
     color: '#0F172A',
   },
-  curvedRow: {
-    flexDirection: 'row',
-    gap: 8,
-  },
+  curvedRow: { flexDirection: 'row', gap: 8 },
   curvedCalendarBox: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1177,10 +1153,7 @@ const styles = StyleSheet.create({
     borderColor: '#CBD5E1',
     backgroundColor: '#FFFFFF',
   },
-  curvedCalendarText: {
-    fontSize: 15,
-    color: '#0F172A',
-  },
+  curvedCalendarText: { fontSize: 15, color: '#0F172A' },
   curvedDropdownBox: {
     width: '100%',
     alignSelf: 'stretch',
@@ -1202,9 +1175,7 @@ const styles = StyleSheet.create({
     fontSize: 15,
     color: '#0F172A',
   },
-  curvedPlaceholderText: {
-    color: '#94A3B8',
-  },
+  curvedPlaceholderText: { color: '#94A3B8' },
   safeArea: { flex: 1, backgroundColor: '#F8FAFC' },
   flex: { flex: 1 },
   scrollContent: {
@@ -1214,10 +1185,7 @@ const styles = StyleSheet.create({
     paddingBottom: 140,
     justifyContent: 'center',
   },
-  brandHeader: {
-    alignItems: 'center',
-    marginBottom: 20,
-  },
+  brandHeader: { alignItems: 'center', marginBottom: 20 },
   pageTitle: {
     fontFamily: 'Prompt_700Bold',
     fontSize: 30,
@@ -1289,12 +1257,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
     minHeight: 48,
   },
-  passwordInput: {
-    flex: 1,
-    height: 48,
-    fontSize: 15,
-    color: '#0F172A',
-  },
+  passwordInput: { flex: 1, height: 48, fontSize: 15, color: '#0F172A' },
   toggleText: { fontSize: 13, fontWeight: '700', color: '#2563EB' },
   otpInput: {
     letterSpacing: 8,
@@ -1331,25 +1294,10 @@ const styles = StyleSheet.create({
     gap: 8,
     marginTop: 12,
   },
-  greenBadgeText: {
-    flex: 1,
-    fontSize: 12.5,
-    color: '#15803D',
-    fontWeight: '600',
-  },
-  checkboxRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    marginTop: 14,
-  },
+  greenBadgeText: { flex: 1, fontSize: 12.5, color: '#15803D', fontWeight: '600' },
+  checkboxRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 14 },
   checkboxLabel: { fontSize: 13, fontWeight: '600', color: '#1E293B', flex: 1 },
-  actionRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    marginTop: 18,
-  },
+  actionRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 18 },
   flexBtn: { flex: 1, marginTop: 0 },
   primaryBtn: {
     backgroundColor: '#2563EB',

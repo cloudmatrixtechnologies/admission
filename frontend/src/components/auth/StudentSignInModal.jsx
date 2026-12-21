@@ -10,6 +10,28 @@ import CountryPhoneInput from '../common/CountryPhoneInput';
 import { getCountryByDialCode, isValidPhoneForDialCode } from '../../services/countries';
 import './StudentSignInModal.css';
 
+function getPasswordPolicyError(password) {
+  if (!password || password.length < 8) {
+    return 'New password must contain at least 8 characters.';
+  }
+  if (password.length > 128) {
+    return 'New password is too long.';
+  }
+  if (!/[A-Z]/.test(password)) {
+    return 'New password must contain an uppercase letter.';
+  }
+  if (!/[a-z]/.test(password)) {
+    return 'New password must contain a lowercase letter.';
+  }
+  if (!/[0-9]/.test(password)) {
+    return 'New password must contain a number.';
+  }
+  if (!/[^A-Za-z0-9]/.test(password)) {
+    return 'New password must contain a special character.';
+  }
+  return '';
+}
+
 export default function StudentSignInModal({
   isOpen,
   onClose,
@@ -122,8 +144,9 @@ export default function StudentSignInModal({
         setErrorMessage('Please type the 6-digit OTP.');
         return;
       }
-      if (newPassword.length < 8) {
-        setErrorMessage('New password must be at least 8 characters.');
+      const passwordError = getPasswordPolicyError(newPassword);
+      if (passwordError) {
+        setErrorMessage(passwordError);
         return;
       }
       if (newPassword !== confirmNewPassword) {
@@ -214,15 +237,15 @@ export default function StudentSignInModal({
           ✕
         </button>
 
-      <div className="signin-modal-body">
-  <div className="signin-brand-logo-wrap">
-    <img
-      src="/brand_icon.png"
-      alt="ADMIZAN - Your Future Your Choice"
-      className="signin-brand-logo"
-    />
-    <h2 className="signin-signin-title">Sign In</h2>
-  </div>
+        <div className="signin-modal-body">
+          <div className="signin-brand-logo-wrap">
+            <img
+              src="/brand_icon.png"
+              alt="ADMIZAN - Your Future Your Choice"
+              className="signin-brand-logo"
+            />
+            <h2 className="signin-signin-title">Sign In</h2>
+          </div>
 
           {errorMessage && <div className="signin-alert-error">{errorMessage}</div>}
           {infoMessage && <div className="signin-alert-info">{infoMessage}</div>}
@@ -385,7 +408,8 @@ export default function StudentSignInModal({
                           type={showPassword ? 'text' : 'password'}
                           required
                           minLength={8}
-                          placeholder="Enter new password"
+                          maxLength={128}
+                          placeholder="8–128 chars, A-Z, a-z, 0-9, symbol"
                           value={newPassword}
                           onChange={(e) => setNewPassword(e.target.value)}
                         />
@@ -409,6 +433,7 @@ export default function StudentSignInModal({
                           type={showPassword ? 'text' : 'password'}
                           required
                           minLength={8}
+                          maxLength={128}
                           placeholder="Re-enter new password"
                           value={confirmNewPassword}
                           onChange={(e) => setConfirmNewPassword(e.target.value)}
