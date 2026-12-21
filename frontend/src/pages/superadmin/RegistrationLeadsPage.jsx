@@ -247,9 +247,9 @@ async function fetchStudentsFromBackend(isManualRetry = false) {
               if (famRes.status === 429) {
                 rateLimitUntil = Date.now() + getRateLimitCooldownMs(famRes);
                 rateLimited = true;
-              } else if (famRes.status === 401 || famRes.status === 403) {
+              } else if (famRes.status === 401) {
                 unauthorized = true;
-              } else if (famRes.status === 404) {
+              } else if (famRes.status === 403 || famRes.status === 404) {
                 familyCache.set(cacheKey, {
                   value: null,
                   expiresAt: Date.now() + FAMILY_MISS_TTL_MS,
@@ -330,7 +330,14 @@ export default function RegistrationLeadsPage({ currentUserRole = "Super Admin" 
       const merged = new Map();
       [...students, ...localLeads].forEach((item, idx) => {
         const key = item.studentId || item.id || item._id || `stu-${idx}`;
-        if (!merged.has(key)) merged.set(key, item);
+        if (!merged.has(key)) {
+          merged.set(key, item);
+        } else {
+          const existing = merged.get(key);
+          if (!existing.family && item.family) {
+            merged.set(key, { ...existing, family: item.family });
+          }
+        }
       });
 
       setRecords(Array.from(merged.values()));
@@ -352,9 +359,16 @@ export default function RegistrationLeadsPage({ currentUserRole = "Super Admin" 
       if (!activeRef.current) return;
       setRecords((prev) => {
         const merged = new Map();
-        [...updatedLocal, ...prev].forEach((item, idx) => {
+        [...prev, ...updatedLocal].forEach((item, idx) => {
           const key = item.studentId || item.id || item._id || `stu-${idx}`;
-          if (!merged.has(key)) merged.set(key, item);
+          if (!merged.has(key)) {
+            merged.set(key, item);
+          } else {
+            const existing = merged.get(key);
+            if (!existing.family && item.family) {
+              merged.set(key, { ...existing, family: item.family });
+            }
+          }
         });
         return Array.from(merged.values());
       });
