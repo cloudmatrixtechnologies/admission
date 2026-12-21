@@ -149,10 +149,14 @@ export async function requestStudentMobileOtp(req, res, next) {
     try {
       await sendOtpSms(mobile, otpData.otpForDelivery);
     } catch (smsError) {
-      await discardUndeliveredOtp({
-        otpRecordId: otpData.otpRecordId,
-        otpHash: otpData.otpHash,
-      });
+      try {
+        await discardUndeliveredOtp({
+          otpRecordId: otpData.otpRecordId,
+          otpHash: otpData.otpHash,
+        });
+      } catch {
+        // Do not expose internal errors or OTP details.
+      }
 
       throw smsError;
     }
@@ -171,7 +175,10 @@ export async function requestStudentMobileOtp(req, res, next) {
       );
     }
 
-    if (error.message === "SMS_PROVIDER_NOT_CONFIGURED") {
+    if (
+      typeof error.message === "string" &&
+      error.message.startsWith("SMS_PROVIDER_")
+    ) {
       return sendError(
         res,
         503,
@@ -401,7 +408,7 @@ export async function confirmStudentLoginSetup(req, res, next) {
           },
           {
             session,
-            returnDocument:"after",
+            returnDocument: "after",
             runValidators: true,
           }
         );
@@ -423,7 +430,7 @@ export async function confirmStudentLoginSetup(req, res, next) {
           },
           {
             session,
-            returnDocument:"after",
+            returnDocument: "after",
             runValidators: true,
           }
         );
@@ -476,7 +483,7 @@ export async function confirmStudentLoginSetup(req, res, next) {
         },
         {
           session,
-          returnDocument:"after",
+          returnDocument: "after",
           runValidators: true,
         }
       );

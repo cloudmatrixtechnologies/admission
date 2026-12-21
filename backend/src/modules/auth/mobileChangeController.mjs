@@ -78,10 +78,14 @@ export async function requestMobileChangeOtp(req, res) {
         try {
             await sendOtpSms(mobile, otpData.otpForDelivery);
         } catch (error) {
-            await discardUndeliveredOtp({
-                otpRecordId: otpData.otpRecordId,
-                otpHash: otpData.otpHash,
-            });
+            try {
+                await discardUndeliveredOtp({
+                    otpRecordId: otpData.otpRecordId,
+                    otpHash: otpData.otpHash,
+                });
+            } catch {
+                // Do not expose internal errors or OTP details.
+            }
 
             throw error;
         }
@@ -99,7 +103,10 @@ export async function requestMobileChangeOtp(req, res) {
             });
         }
 
-        if (error.message === "SMS_PROVIDER_NOT_CONFIGURED") {
+        if (
+            typeof error.message === "string" &&
+            error.message.startsWith("SMS_PROVIDER_")
+        ) {
             return res.status(503).json({
                 success: false,
                 message: "OTP delivery is currently unavailable.",
