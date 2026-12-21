@@ -12,37 +12,22 @@ import RegistrationLeadsPage, {
 import TelecallerActivityPage from './TelecallerActivityPage';
 import FollowUpResultsPage from './FollowUpResultsPage';
 import { superAdminApi } from '../../services/apiClient';
+import { reportApi } from '../../services/reportApi';
 
-const MOCK_METRICS = {
-  totalLeads: '1,248',
-  adminAccounts: '24',
-  pendingFollowups: '36',
-  callsCompleted: '892',
+const EMPTY_METRICS = {
+  totalLeads: '0',
+  adminAccounts: '0',
+  pendingFollowups: '0',
+  callsCompleted: '0',
 };
 
-const MOCK_RECENT_LEADS = [
-  { id: 'AP-1001', name: 'Arun Kumar', college: 'ABC Engineering College', course: 'B.E. CSE', tenth: 85, twelfth: 88, status: 'Pending' },
-  { id: 'AP-1002', name: 'Priya S', college: 'XYZ Arts & Science College', course: 'B.Sc. CS', tenth: 78, twelfth: 82, status: 'Accepted' },
-  { id: 'AP-1003', name: 'Vignesh R', college: 'LMN Engineering College', course: 'B.E. ECE', tenth: 92, twelfth: 90, status: 'Rejected' },
-  { id: 'AP-1004', name: 'Kavya M', college: 'ABC Engineering College', course: 'B.E. AI & DS', tenth: 88, twelfth: 91, status: 'Pending' },
-  { id: 'AP-1005', name: 'Dinesh K', college: 'PQR Polytechnic', course: 'Diploma (ME)', tenth: 80, twelfth: '-', status: 'Pending' },
-];
-
-const MOCK_TELECALLERS = [
-  { name: 'Keerthana', assigned: 48, completed: 36, pending: 12 },
-  { name: 'Manikandan', assigned: 52, completed: 40, pending: 12 },
-  { name: 'Divya', assigned: 46, completed: 34, pending: 12 },
-  { name: 'Suresh', assigned: 38, completed: 28, pending: 10 },
-  { name: 'Hari', assigned: 44, completed: 30, pending: 14 },
-];
-
-const MOCK_FOLLOWUP_SUMMARY = [
-  { label: 'Follow-up Today', count: 18, tone: 'blue' },
-  { label: 'Follow-up This Week', count: 64, tone: 'sky' },
-  { label: 'Converted', count: 27, tone: 'green' },
-  { label: 'Not Interested', count: 12, tone: 'red' },
-  { label: 'Call Later', count: 21, tone: 'amber' },
-  { label: 'Pending Verification', count: 9, tone: 'indigo' },
+const EMPTY_FOLLOWUP_SUMMARY = [
+  { label: 'Follow-up Today', count: 0, tone: 'blue' },
+  { label: 'Interested', count: 0, tone: 'sky' },
+  { label: 'Converted', count: 0, tone: 'green' },
+  { label: 'Not Interested', count: 0, tone: 'red' },
+  { label: 'Accepted', count: 0, tone: 'amber' },
+  { label: 'Rejected', count: 0, tone: 'indigo' },
 ];
 
 export default function SuperAdminDashboard({ onLogout }) {
@@ -55,27 +40,143 @@ export default function SuperAdminDashboard({ onLogout }) {
     getRegistrationLeads()
   );
 
+  const [recentLeads, setRecentLeads] = useState([]);
+  const [metrics, setMetrics] = useState(EMPTY_METRICS);
+  const [telecallerPreview, setTelecallerPreview] = useState([]);
+  const [followupSummary, setFollowupSummary] = useState(EMPTY_FOLLOWUP_SUMMARY);
+  const [authBlocked, setAuthBlocked] = useState(false);
+
+  // Sync registration leads list
   useEffect(() => {
     setRegistrationLeadsList(getRegistrationLeads());
     return subscribeRegistrationLeads(setRegistrationLeadsList);
   }, []);
 
+  // Load admin accounts safely
   useEffect(() => {
+    if (authBlocked) return;
     let active = true;
+
     superAdminApi
       .listAdmins()
       .then((list) => {
-        if (active && Array.isArray(list)) {
-          setAdminAccounts(list);
-        }
+        if (!active || !Array.isArray(list)) return;
+        setAdminAccounts(list);
+        setMetrics((prev) => ({
+          ...prev,
+          adminAccounts: String(list.length),
+        }));
       })
-      .catch(() => {
-        // Ignore auth/network errors here; AdminAccountsPage handles display
+      .catch((err) => {
+        if (err?.status === 401 && active) {
+          setAuthBlocked(true);
+        }
       });
+
     return () => {
       active = false;
     };
-  }, []);
+  }, [authBlocked]);
+
+  // Load reports safely (prevents duplicate 401 spam)
+  useEffect(() => {
+    if (authBlocked) return;
+    let active = true;
+
+    Promise.allSettled([
+      reportApi.getSummary(),
+      reportApi.getConversion(),
+      reportApi.getTelecallerPerformance(),
+      reportApi.getFollowUpResults(),
+    ]).then(([summaryRes, conversionRes, perfRes, followUpRes]) => {
+      if (!active) return;
+
+      const results = [summaryRes, conversionRes, perfRes, followUpRes];
+      const allUnauthorized = results.every(
+        (r) => r.status === 'rejected' && r.reason?.status === 401
+      );
+      if (allUnauthorized) {
+        setAuthBlocked(true);
+        return;
+      }
+
+      const statusRows =
+        summaryRes.status === 'fulfilled' && Array.isArray(summaryRes.value?.report)
+          ? summaryRes.value.report
+          : [];
+      const convRows =
+        conversionRes.status === 'fulfilled' && Array.isArray(conversionRes.value?.report)
+          ? conversionRes.value.report
+          : [];
+      const perfRows =
+        perfRes.status === 'fulfilled' && Array.isArray(perfRes.value?.report)
+          ? perfRes.value.report
+          : [];
+      const followUpRows =
+        followUpRes.status === 'fulfilled' && Array.isArray(followUpRes.value?.report)
+          ? followUpRes.value.report
+          : [];
+
+      const byStatus = Object.fromEntries(
+        statusRows.map((s) => [s._id, Number(s.total || 0)])
+      );
+      const totalLeadsNum =
+        convRows[0]?.totalLeads ??
+        statusRows.reduce((acc, s) => acc + Number(s.total || 0), 0);
+
+      let totalCompletedCalls = 0;
+      const mappedTelecallers = perfRows.map((r) => {
+        const assigned = Number(r.totalLeads || 0);
+        const completed =
+          Number(r.interestedLeads || 0) +
+          Number(r.acceptedLeads || 0) +
+          Number(r.rejectedLeads || 0) +
+          Number(r.convertedLeads || 0);
+        totalCompletedCalls += completed;
+        return {
+          name: r.telecallerName || 'Telecaller',
+          assigned,
+          completed,
+          pending: Math.max(assigned - completed, 0),
+        };
+      });
+
+      setTelecallerPreview(mappedTelecallers.slice(0, 5));
+
+      setMetrics((prev) => ({
+        ...prev,
+        totalLeads: totalLeadsNum.toLocaleString(),
+        pendingFollowups: String(byStatus.follow_up ?? 0),
+        callsCompleted: totalCompletedCalls.toLocaleString(),
+      }));
+
+      setFollowupSummary([
+        { label: 'Follow-up Today', count: byStatus.follow_up ?? 0, tone: 'blue' },
+        { label: 'Interested', count: byStatus.interested ?? 0, tone: 'sky' },
+        { label: 'Converted', count: byStatus.converted ?? 0, tone: 'green' },
+        { label: 'Not Interested', count: byStatus.not_interested ?? 0, tone: 'red' },
+        { label: 'Accepted', count: byStatus.accepted ?? 0, tone: 'amber' },
+        { label: 'Rejected', count: byStatus.rejected ?? 0, tone: 'indigo' },
+      ]);
+
+      const mappedRecent = followUpRows.slice(0, 5).map((item, idx) => {
+        const studentObj =
+          typeof item.student === 'object' && item.student !== null ? item.student : {};
+        return {
+          id: item.leadId || item._id || `LEAD-${idx + 1}`,
+          name: studentObj.name || item.student || '—',
+          college: item.collegeName || item.selectedCollege || '—',
+          course: item.course || item.stream || '—',
+          status: item.status || 'Pending',
+        };
+      });
+      setRecentLeads(mappedRecent);
+    });
+
+    return () => {
+      active = false;
+    };
+  }, [authBlocked]);
 
   const menuItems = [
     { id: 'dashboard', label: 'Dashboard' },
@@ -89,9 +190,13 @@ export default function SuperAdminDashboard({ onLogout }) {
   const getStatusClass = (status) => {
     switch (status) {
       case 'Accepted':
+      case 'accepted':
+      case 'converted':
       case 'Active':
         return 'accepted';
       case 'Rejected':
+      case 'rejected':
+      case 'not_interested':
       case 'Inactive':
         return 'rejected';
       default:
@@ -132,7 +237,6 @@ export default function SuperAdminDashboard({ onLogout }) {
                 <p className="sa-sidebar-sub">Super Admin</p>
               </div>
             </div>
-
             <button
               type="button"
               className="sa-drawer-close-btn"
@@ -148,9 +252,11 @@ export default function SuperAdminDashboard({ onLogout }) {
             {menuItems.map((item) => {
               const isSelected =
                 activeMenu === item.id ||
-                (item.id === 'all-leads' && activeMenu === 'student-lead-details') ||
+                (item.id === 'all-leads' &&
+                  activeMenu === 'student-lead-details') ||
                 (item.id === 'admin-accounts' &&
-                  (activeMenu === 'create-account' || activeMenu === 'account-details'));
+                  (activeMenu === 'create-account' ||
+                    activeMenu === 'account-details'));
               return (
                 <button
                   key={item.id}
@@ -170,13 +276,14 @@ export default function SuperAdminDashboard({ onLogout }) {
 
         <div className="sa-role-card">
           <p className="sa-role-title">Super Admin Access</p>
-          <p className="sa-role-desc">Full access to view all leads and manage accounts.</p>
+          <p className="sa-role-desc">
+            Full access to view all leads and manage accounts.
+          </p>
         </div>
       </aside>
 
       {/* ================= RIGHT MAIN WORKSPACE ================= */}
       <div className="sa-main">
-        {/* Top Header */}
         <header className="sa-header">
           <button
             type="button"
@@ -184,112 +291,85 @@ export default function SuperAdminDashboard({ onLogout }) {
             onClick={() => setSidebarOpen(!sidebarOpen)}
             aria-label="Toggle Menu"
           >
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-              <line x1="3" y1="12" x2="21" y2="12"></line>
-              <line x1="3" y1="6" x2="21" y2="6"></line>
-              <line x1="3" y1="18" x2="21" y2="18"></line>
+            <svg
+              width="22"
+              height="22"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.5"
+            >
+              <line x1="3" y1="12" x2="21" y2="12" />
+              <line x1="3" y1="6" x2="21" y2="6" />
+              <line x1="3" y1="18" x2="21" y2="18" />
             </svg>
           </button>
 
           <div className="sa-header-right">
             <div className="sa-profile-pill">
-              <div className="sa-profile-avatar">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2" />
-                  <circle cx="12" cy="7" r="4" />
-                </svg>
-              </div>
               <div className="sa-profile-text">
                 <p className="sa-profile-name">Super Admin</p>
                 <p className="sa-profile-role">Administrator</p>
               </div>
             </div>
-
-            <button
-              type="button"
-              onClick={onLogout}
-              className="sa-logout-btn"
-            >
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
-                <polyline points="16 17 21 12 16 7" />
-                <line x1="21" x2="9" y1="12" y2="12" />
-              </svg>
+            <button type="button" onClick={onLogout} className="sa-logout-btn">
               <span>Logout</span>
             </button>
           </div>
         </header>
 
-        {/* Dynamic Main Body Area */}
         <main className="sa-body">
           {activeMenu === 'dashboard' && (
             <>
               <div className="dashboard-header-box">
                 <h1 className="sa-page-title">Dashboard</h1>
-                <p className="sa-page-sub">Admizan Panel / Super Admin / Dashboard</p>
+                <p className="sa-page-sub">
+                  Admizan Panel / Super Admin / Dashboard
+                </p>
               </div>
 
-              {/* 4 Metric Summary Cards */}
+              {authBlocked && (
+                <div className="sa-card" style={{ marginBottom: '16px', padding: '12px 16px' }}>
+                  Session expired or unauthorized. Please log in again to load live reports.
+                </div>
+              )}
+
               <div className="sa-metrics-grid">
                 <div className="sa-metric-card">
                   <div>
                     <p className="sa-metric-name">Total Leads</p>
-                    <h3 className="sa-metric-count metric-blue">{MOCK_METRICS.totalLeads}</h3>
-                  </div>
-                  <div className="sa-metric-icon-box icon-blue">
-                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                      <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
-                      <circle cx="9" cy="7" r="4" />
-                      <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
-                      <path d="M16 3.13a4 4 0 0 1 0 7.75" />
-                    </svg>
+                    <h3 className="sa-metric-count metric-blue">
+                      {metrics.totalLeads}
+                    </h3>
                   </div>
                 </div>
-
                 <div className="sa-metric-card">
                   <div>
                     <p className="sa-metric-name">Admin Accounts</p>
-                    <h3 className="sa-metric-count metric-green">{MOCK_METRICS.adminAccounts}</h3>
-                  </div>
-                  <div className="sa-metric-icon-box icon-green">
-                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                      <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
-                      <circle cx="9" cy="7" r="4" />
-                      <polyline points="16 11 18 13 22 9" />
-                    </svg>
+                    <h3 className="sa-metric-count metric-green">
+                      {metrics.adminAccounts}
+                    </h3>
                   </div>
                 </div>
-
                 <div className="sa-metric-card">
                   <div>
                     <p className="sa-metric-name">Pending Follow-ups</p>
-                    <h3 className="sa-metric-count metric-amber">{MOCK_METRICS.pendingFollowups}</h3>
-                  </div>
-                  <div className="sa-metric-icon-box icon-amber">
-                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                      <circle cx="12" cy="12" r="10" />
-                      <polyline points="12 6 12 12 16 14" />
-                    </svg>
+                    <h3 className="sa-metric-count metric-amber">
+                      {metrics.pendingFollowups}
+                    </h3>
                   </div>
                 </div>
-
                 <div className="sa-metric-card">
                   <div>
                     <p className="sa-metric-name">Calls Completed</p>
-                    <h3 className="sa-metric-count metric-purple">{MOCK_METRICS.callsCompleted}</h3>
-                  </div>
-                  <div className="sa-metric-icon-box icon-purple">
-                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                      <polyline points="23 6 13.5 15.5 8.5 10.5 1 18" />
-                      <polyline points="17 6 23 6 23 12" />
-                    </svg>
+                    <h3 className="sa-metric-count metric-purple">
+                      {metrics.callsCompleted}
+                    </h3>
                   </div>
                 </div>
               </div>
 
-              {/* Vertical Stack Layout */}
               <div className="sa-dashboard-grid">
-                {/* 1. Recent Leads */}
                 <div className="sa-card sa-section-card">
                   <div className="sa-section-header">
                     <h2 className="sa-section-heading">Recent Leads</h2>
@@ -314,34 +394,45 @@ export default function SuperAdminDashboard({ onLogout }) {
                         </tr>
                       </thead>
                       <tbody>
-                        {MOCK_RECENT_LEADS.map((lead) => (
-                          <tr key={lead.id}>
-                            <td className="sa-td-bold">{lead.id}</td>
-                            <td className="sa-td-semi">{lead.name}</td>
-                            <td className="sa-td-sub">{lead.college}</td>
-                            <td>{lead.course}</td>
-                            <td>
-                              <span className={`sa-status-pill ${getStatusClass(lead.status)}`}>
-                                {lead.status}
-                              </span>
-                            </td>
-                            <td className="sa-td-right">
-                              <button
-                                type="button"
-                                onClick={() => setActiveMenu('all-leads')}
-                                className="sa-table-view-btn"
-                              >
-                                View
-                              </button>
+                        {recentLeads.length === 0 ? (
+                          <tr>
+                            <td colSpan="6" className="sa-td-sub">
+                              No recent leads available.
                             </td>
                           </tr>
-                        ))}
+                        ) : (
+                          recentLeads.map((lead) => (
+                            <tr key={lead.id}>
+                              <td className="sa-td-bold">{lead.id}</td>
+                              <td className="sa-td-semi">{lead.name}</td>
+                              <td className="sa-td-sub">{lead.college}</td>
+                              <td>{lead.course}</td>
+                              <td>
+                                <span
+                                  className={`sa-status-pill ${getStatusClass(
+                                    lead.status
+                                  )}`}
+                                >
+                                  {lead.status}
+                                </span>
+                              </td>
+                              <td className="sa-td-right">
+                                <button
+                                  type="button"
+                                  onClick={() => setActiveMenu('all-leads')}
+                                  className="sa-table-view-btn"
+                                >
+                                  View
+                                </button>
+                              </td>
+                            </tr>
+                          ))
+                        )}
                       </tbody>
                     </table>
                   </div>
                 </div>
 
-                {/* 2. Registration Leads (Student + Parent Details) */}
                 <div className="sa-card sa-section-card">
                   <div className="sa-section-header">
                     <h2 className="sa-section-heading">Registration Leads</h2>
@@ -366,36 +457,52 @@ export default function SuperAdminDashboard({ onLogout }) {
                         </tr>
                       </thead>
                       <tbody>
-                        {dashboardRegistrationLeads.map((item) => {
-                          const father = item.family?.father || {};
-                          const mother = item.family?.mother || {};
-                          return (
-                            <tr key={item.studentId || item.id}>
-                              <td className="sa-td-bold">{item.studentId || item.id}</td>
-                              <td className="sa-td-semi">{item.fullName || '—'}</td>
-                              <td className="sa-td-sub">{father.fullName || '—'}</td>
-                              <td>{mother.fullName || '—'}</td>
-                              <td className="sa-td-sub">
-                                {father.mobileNumber || mother.mobileNumber || item.mobileNumber || '—'}
-                              </td>
-                              <td className="sa-td-right">
-                                <button
-                                  type="button"
-                                  onClick={() => handleOpenStudentDetails(item)}
-                                  className="sa-table-view-btn"
-                                >
-                                  View
-                                </button>
-                              </td>
-                            </tr>
-                          );
-                        })}
+                        {dashboardRegistrationLeads.length === 0 ? (
+                          <tr>
+                            <td colSpan="6" className="sa-td-sub">
+                              No registration leads available.
+                            </td>
+                          </tr>
+                        ) : (
+                          dashboardRegistrationLeads.map((item) => {
+                            const father = item.family?.father || {};
+                            const mother = item.family?.mother || {};
+                            return (
+                              <tr key={item.studentId || item.id}>
+                                <td className="sa-td-bold">
+                                  {item.studentId || item.id}
+                                </td>
+                                <td className="sa-td-semi">
+                                  {item.fullName || '—'}
+                                </td>
+                                <td className="sa-td-sub">
+                                  {father.fullName || '—'}
+                                </td>
+                                <td>{mother.fullName || '—'}</td>
+                                <td className="sa-td-sub">
+                                  {father.mobileNumber ||
+                                    mother.mobileNumber ||
+                                    item.mobileNumber ||
+                                    '—'}
+                                </td>
+                                <td className="sa-td-right">
+                                  <button
+                                    type="button"
+                                    onClick={() => handleOpenStudentDetails(item)}
+                                    className="sa-table-view-btn"
+                                  >
+                                    View
+                                  </button>
+                                </td>
+                              </tr>
+                            );
+                          })
+                        )}
                       </tbody>
                     </table>
                   </div>
                 </div>
 
-                {/* 3. Telecaller Activity */}
                 <div className="sa-card sa-section-card">
                   <div className="sa-section-header">
                     <h2 className="sa-section-heading">Telecaller Activity</h2>
@@ -418,20 +525,31 @@ export default function SuperAdminDashboard({ onLogout }) {
                         </tr>
                       </thead>
                       <tbody>
-                        {MOCK_TELECALLERS.map((t) => (
-                          <tr key={t.name}>
-                            <td className="sa-td-bold">{t.name}</td>
-                            <td className="sa-td-center">{t.assigned}</td>
-                            <td className="sa-td-center sa-num-green">{t.completed}</td>
-                            <td className="sa-td-right sa-num-orange">{t.pending}</td>
+                        {telecallerPreview.length === 0 ? (
+                          <tr>
+                            <td colSpan="4" className="sa-td-sub">
+                              No telecaller activity available.
+                            </td>
                           </tr>
-                        ))}
+                        ) : (
+                          telecallerPreview.map((t) => (
+                            <tr key={t.name}>
+                              <td className="sa-td-bold">{t.name}</td>
+                              <td className="sa-td-center">{t.assigned}</td>
+                              <td className="sa-td-center sa-num-green">
+                                {t.completed}
+                              </td>
+                              <td className="sa-td-right sa-num-orange">
+                                {t.pending}
+                              </td>
+                            </tr>
+                          ))
+                        )}
                       </tbody>
                     </table>
                   </div>
                 </div>
 
-                {/* 4. Admin Accounts Preview */}
                 <div className="sa-card sa-section-card">
                   <div className="sa-section-header">
                     <h2 className="sa-section-heading">Admin Accounts</h2>
@@ -455,53 +573,68 @@ export default function SuperAdminDashboard({ onLogout }) {
                         </tr>
                       </thead>
                       <tbody>
-                        {adminAccounts.map((acc, idx) => (
-                          <tr key={acc.id || idx}>
-                            <td className="sa-td-bold">{acc.name}</td>
-                            <td>
-                              <span
-                                className={`sa-type-tag ${
-                                  acc.type === 'College Admin' ? 'college' : 'consultation'
-                                }`}
-                              >
-                                {acc.type}
-                              </span>
-                            </td>
-                            <td className="sa-td-sub">{acc.assigned}</td>
-                            <td>
-                              <span className={`sa-status-pill ${getStatusClass(acc.status)}`}>
-                                {acc.status}
-                              </span>
-                            </td>
-                            <td className="sa-td-right">
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setSelectedAccount(acc);
-                                  setActiveMenu('account-details');
-                                }}
-                                className="sa-table-view-btn"
-                              >
-                                View
-                              </button>
+                        {adminAccounts.length === 0 ? (
+                          <tr>
+                            <td colSpan="5" className="sa-td-sub">
+                              No admin accounts available.
                             </td>
                           </tr>
-                        ))}
+                        ) : (
+                          adminAccounts.map((acc, idx) => (
+                            <tr key={acc.id || idx}>
+                              <td className="sa-td-bold">{acc.name}</td>
+                              <td>
+                                <span
+                                  className={`sa-type-tag ${
+                                    acc.type === 'College Admin'
+                                      ? 'college'
+                                      : 'consultation'
+                                  }`}
+                                >
+                                  {acc.type}
+                                </span>
+                              </td>
+                              <td className="sa-td-sub">{acc.assigned}</td>
+                              <td>
+                                <span
+                                  className={`sa-status-pill ${getStatusClass(
+                                    acc.status
+                                  )}`}
+                                >
+                                  {acc.status}
+                                </span>
+                              </td>
+                              <td className="sa-td-right">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setSelectedAccount(acc);
+                                    setActiveMenu('account-details');
+                                  }}
+                                  className="sa-table-view-btn"
+                                >
+                                  View
+                                </button>
+                              </td>
+                            </tr>
+                          ))
+                        )}
                       </tbody>
                     </table>
                   </div>
                 </div>
 
-                {/* 5. Follow-up Summary */}
                 <div className="sa-card sa-section-card">
                   <div className="sa-section-header">
                     <h2 className="sa-section-heading">Follow-up Summary</h2>
                   </div>
                   <div className="sa-summary-list">
-                    {MOCK_FOLLOWUP_SUMMARY.map((item) => (
+                    {followupSummary.map((item) => (
                       <div key={item.label} className="sa-summary-item">
                         <span className="sa-summary-label">{item.label}</span>
-                        <span className={`sa-summary-badge tone-${item.tone}`}>
+                        <span
+                          className={`sa-summary-badge tone-${item.tone}`}
+                        >
                           {item.count}
                         </span>
                       </div>
@@ -518,11 +651,9 @@ export default function SuperAdminDashboard({ onLogout }) {
               currentUserRole="Super Admin"
             />
           )}
-
           {activeMenu === 'registration-leads' && (
             <RegistrationLeadsPage currentUserRole="Super Admin" />
           )}
-
           {activeMenu === 'student-lead-details' && (
             <StudentLeadDetailsPage
               student={selectedStudentLead}
@@ -530,7 +661,6 @@ export default function SuperAdminDashboard({ onLogout }) {
               onBack={() => setActiveMenu('registration-leads')}
             />
           )}
-
           {activeMenu === 'admin-accounts' && (
             <AdminAccountsPage
               accountsList={adminAccounts}
@@ -541,7 +671,6 @@ export default function SuperAdminDashboard({ onLogout }) {
               }}
             />
           )}
-
           {activeMenu === 'create-account' && (
             <CreateAdminAccountPage
               onBack={() => setActiveMenu('admin-accounts')}
@@ -552,7 +681,6 @@ export default function SuperAdminDashboard({ onLogout }) {
               }}
             />
           )}
-
           {activeMenu === 'account-details' && (
             <AdminAccountDetailsPage
               account={selectedAccount}
@@ -560,19 +688,8 @@ export default function SuperAdminDashboard({ onLogout }) {
               onEdit={() => setActiveMenu('create-account')}
             />
           )}
-
           {activeMenu === 'telecaller-activity' && <TelecallerActivityPage />}
-
           {activeMenu === 'follow-up-results' && <FollowUpResultsPage />}
-
-          {activeMenu === 'reports' && (
-            <div className="sa-card sa-reports-card">
-              <h2 className="sa-card-title">Reports &amp; Analytics</h2>
-              <p className="sa-reports-desc">
-                Consolidated admission reports and export features will load here.
-              </p>
-            </div>
-          )}
         </main>
       </div>
     </div>

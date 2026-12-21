@@ -77,6 +77,9 @@ export const telecallerLoginController =
 export const collegeAdminLoginController =
     createAdminLoginController("collegeAdmin");
 
+export const collegeStaffLoginController =
+    createAdminLoginController("collegeStaff");
+
 export const consultationAdminLoginController =
     createAdminLoginController("consultationAdmin");
 
