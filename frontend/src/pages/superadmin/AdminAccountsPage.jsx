@@ -3,86 +3,8 @@ import './AdminAccounts.css';
 import './CreateAdminAccountPage.css';
 import AdminAccountDetailsPage, { DUMMY_SELECTED_ADMIN } from './AdminAccountDetailsPage';
 
-// Toggle this to false when real backend API is ready
-const USE_DUMMY_API = true;
-
-export const DUMMY_ADMIN_ACCOUNTS = [
-  {
-    id: 'ADM-5102',
-    name: 'Gopal',
-    email: 'gopal.manager@admizan.com',
-    type: 'Manager Admin',
-    assigned: 'Telecaller Supervision (Head Office)',
-    status: 'Active',
-    created: '27 Nov 2026, 11:30 AM',
-    lastLogin: 'Never logged in',
-    permissions: {
-      viewLeads: true,
-      manageCollegeDetails: false,
-      manageApplications: true,
-      accessReports: true,
-      updateStatus: true,
-      manageOtherAdmins: true,
-    },
-  },
-  {
-    id: 'ADM-7457',
-    name: 'dhanush',
-    email: 'dhanush.kumar@abceng.edu.in',
-    type: 'College Admin',
-    assigned: 'ABC Engineering College',
-    status: 'Active',
-    created: '27 Nov 2026, 11:30 AM',
-    lastLogin: 'Never logged in',
-    permissions: {
-      viewLeads: true,
-      manageCollegeDetails: true,
-      manageApplications: true,
-      accessReports: true,
-      updateStatus: true,
-      manageOtherAdmins: false,
-    },
-  },
-  {
-    id: 'ADM-2890',
-    name: 'prabu',
-    email: 'vijay936311@gmail.com',
-    type: 'Consultation Admin',
-    assigned: 'XYZ Educational Consultancy',
-    status: 'Active',
-    created: '27 Nov 2026, 11:30 AM',
-    lastLogin: 'Never logged in',
-    permissions: {
-      viewLeads: true,
-      manageCollegeDetails: true,
-      manageApplications: true,
-      accessReports: true,
-      updateStatus: true,
-      manageOtherAdmins: false,
-    },
-  },
-  {
-    id: 'ADM-9189',
-    name: 'Ramesh Kumar',
-    email: 'ramesh@abcollege.edu.in',
-    type: 'College Admin',
-    assigned: 'ABC Engineering College',
-    status: 'Active',
-    created: '27 Nov 2026, 11:30 AM',
-    lastLogin: 'Never logged in',
-    permissions: {
-      viewLeads: true,
-      manageCollegeDetails: true,
-      manageApplications: true,
-      accessReports: true,
-      updateStatus: true,
-      manageOtherAdmins: false,
-    },
-  },
-];
-
 async function fetchAdminAccountsFromApi() {
-  const response = await fetch('/api/super-admin/admin-accounts');
+  const response = await fetch('/api/superadmin/adminaccounts');
   if (!response.ok) {
     throw new Error('Failed to fetch admin accounts');
   }
@@ -93,30 +15,22 @@ async function fetchAdminAccountsFromApi() {
 export default function AdminAccountsPage({
   accountsList,
   onUpdateAccount,
-  onDeleteAccount,
   setActivePage,
   onViewDetails,
 }) {
   const [localAccounts, setLocalAccounts] = useState(
-    USE_DUMMY_API ? DUMMY_ADMIN_ACCOUNTS : []
+    Array.isArray(accountsList) ? accountsList : []
   );
-  const [loading, setLoading] = useState(!USE_DUMMY_API && !Array.isArray(accountsList));
+  const [loading, setLoading] = useState(!Array.isArray(accountsList));
   const [search, setSearch] = useState('');
   const [typeFilter, setTypeFilter] = useState('All');
   const [statusFilter, setStatusFilter] = useState('All');
   const [viewingAccount, setViewingAccount] = useState(null);
   const [editingAccount, setEditingAccount] = useState(null);
-  const [deletingAccount, setDeletingAccount] = useState(null);
 
   useEffect(() => {
     if (Array.isArray(accountsList)) {
       setLocalAccounts(accountsList);
-      setLoading(false);
-      return;
-    }
-
-    if (USE_DUMMY_API) {
-      setLocalAccounts(DUMMY_ADMIN_ACCOUNTS);
       setLoading(false);
       return;
     }
@@ -178,28 +92,6 @@ export default function AdminAccountsPage({
     setEditingAccount(null);
   };
 
-  const handleConfirmDelete = () => {
-    if (!deletingAccount) return;
-    const targetKey = deletingAccount.id || deletingAccount.name;
-
-    setLocalAccounts((prev) =>
-      prev.filter((item) => (item.id || item.name) !== targetKey)
-    );
-
-    if (onDeleteAccount) {
-      onDeleteAccount(deletingAccount);
-    }
-
-    if (
-      viewingAccount &&
-      (viewingAccount.id || viewingAccount.name) === targetKey
-    ) {
-      setViewingAccount(null);
-    }
-
-    setDeletingAccount(null);
-  };
-
   if (viewingAccount) {
     return (
       <AdminAccountDetailsPage
@@ -229,7 +121,7 @@ export default function AdminAccountsPage({
     <div className="aa-container">
       {/* Header */}
       <div className="aa-header-row">
-        <div className='dashboard-header-box'>
+        <div className="dashboard-header-box">
           <h1 className="aa-title">Admin Accounts</h1>
           <p className="aa-breadcrumb">
             Admizan Panel / Super Admin / Admin Accounts
@@ -244,7 +136,6 @@ export default function AdminAccountsPage({
           <span>+ Create Admin Account</span>
         </button>
       </div>
-    
 
       {/* Filters */}
       <div className="aa-filter-card">
@@ -353,13 +244,6 @@ export default function AdminAccountsPage({
                         >
                           Edit
                         </button>
-                        <button
-                          type="button"
-                          onClick={() => setDeletingAccount(acc)}
-                          className="aa-row-delete-btn"
-                        >
-                          Delete
-                        </button>
                       </div>
                     </td>
                   </tr>
@@ -388,9 +272,7 @@ export default function AdminAccountsPage({
         </div>
 
         <div className="aa-pagination">
-          <span>
-            {USE_DUMMY_API ? 'Source: Dummy Database (API Pending)' : 'Source: Backend API'}
-          </span>
+          <span>Source: Backend API</span>
           <span>Showing {filteredAccounts.length} accounts</span>
         </div>
       </div>
@@ -486,50 +368,6 @@ export default function AdminAccountsPage({
                 </button>
               </div>
             </form>
-          </div>
-        </div>
-      )}
-
-      {/* Delete Confirmation Modal */}
-      {deletingAccount && (
-        <div className="aa-modal-backdrop" onClick={() => setDeletingAccount(null)}>
-          <div
-            className="aa-modal-card aa-delete-modal-card"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="aa-modal-header">
-              <div>
-                <h3 className="aa-modal-title">Delete Admin Account</h3>
-                <p className="aa-modal-sub">
-                  Are you sure you want to delete{' '}
-                  <strong>{deletingAccount.name}</strong> ({deletingAccount.id})?
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setDeletingAccount(null)}
-                className="aa-modal-close"
-              >
-                ✕
-              </button>
-            </div>
-
-            <div className="aa-modal-footer">
-              <button
-                type="button"
-                onClick={() => setDeletingAccount(null)}
-                className="aa-reset-btn"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={handleConfirmDelete}
-                className="aa-confirm-delete-btn"
-              >
-                Delete
-              </button>
-            </div>
           </div>
         </div>
       )}

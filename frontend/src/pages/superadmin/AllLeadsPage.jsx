@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect, useMemo } from "react";
 import "./AllLeads.css";
 import StudentLeadDetailsPage from "./StudentLeadDetailsPage";
+import { apiClient } from "../../services/apiClient";
 
 // Backend API connect aanadhum indha toggle-ai false-aaga maathavum
 const USE_DUMMY_API = false;
@@ -280,12 +281,8 @@ const IN_PROGRESS_STATUSES = new Set([
 const CONVERTED_STATUSES = new Set(["accepted", "converted"]);
 
 async function fetchLeadsFromApi() {
-  const response = await fetch("/api/super-admin/leads");
-  if (!response.ok) {
-    throw new Error("Failed to fetch leads");
-  }
-  const result = await response.json();
-  const list = Array.isArray(result) ? result : result.data || result.students || [];
+  const result = await apiClient.get("/super-admin/leads");
+  const list = Array.isArray(result) ? result : result?.data || result?.students || [];
   return list.map(normalizeLead);
 }
 

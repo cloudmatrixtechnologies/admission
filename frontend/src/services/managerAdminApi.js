@@ -76,3 +76,15 @@ export const managerAdminApi = {
     });
   },
 };
+
+export const {
+  createTelecaller,
+  getTelecallers,
+  getDashboard,
+  getUnassignedLeads,
+  getAssignedLeads,
+  assignLeads,
+  getCallActivity,
+  getFollowUps,
+  updateFollowUpActivity,
+} = managerAdminApi;
