@@ -38,7 +38,12 @@ function sanitizeSubjectMarks(items) {
       const subjectName = cleanText(item?.subjectName);
       const marksObtained = toNumberOrUndefined(item?.marksObtained);
       const maximumMarks = toNumberOrUndefined(item?.maximumMarks);
-      if (!subjectName || marksObtained === undefined || maximumMarks === undefined) {
+      if (
+        !subjectName ||
+        marksObtained === undefined ||
+        maximumMarks === undefined ||
+        marksObtained > maximumMarks
+      ) {
         return null;
       }
       return { subjectName, marksObtained, maximumMarks };
@@ -52,7 +57,7 @@ function sanitizePeriodResults(items, periodKey, includePhaseName = false) {
   const cleaned = items
     .map((item) => {
       const periodNumber = toNumberOrUndefined(item?.[periodKey], { integer: true });
-      if (periodNumber === undefined) return null;
+      if (periodNumber === undefined || periodNumber < 1) return null;
 
       const sgpa = toNumberOrUndefined(item?.sgpa);
       const cgpa = toNumberOrUndefined(item?.cgpa);
@@ -117,21 +122,26 @@ export function buildEducationPayload(form = {}) {
   const percentage = toNumberOrUndefined(form.percentage);
   const cgpa = toNumberOrUndefined(form.cgpa);
   const gradingScale = toNumberOrUndefined(form.gradingScale);
-  const currentArrearCount = toNumberOrUndefined(form.currentArrearCount, {
+
+  const hasCurrentArrear =
+    typeof form.hasCurrentArrear === "boolean" ? form.hasCurrentArrear : undefined;
+  const rawArrearCount = toNumberOrUndefined(form.currentArrearCount, {
     integer: true,
   });
+  const currentArrearCount =
+    hasCurrentArrear === false ? 0 : rawArrearCount;
 
   const subjectMarks = sanitizeSubjectMarks(form.subjectMarks);
   const semesterResults =
-    !isSchool && (!resultStructure || resultStructure === "semester")
+    !isSchool && resultStructure === "semester"
       ? sanitizePeriodResults(form.semesterResults, "semesterNumber", false)
       : undefined;
   const yearResults =
-    !isSchool && (!resultStructure || resultStructure === "year")
+    !isSchool && resultStructure === "year"
       ? sanitizePeriodResults(form.yearResults, "yearNumber", false)
       : undefined;
   const professionalPhaseResults =
-    !isSchool && (!resultStructure || resultStructure === "professionalPhase")
+    !isSchool && resultStructure === "professionalPhase"
       ? sanitizePeriodResults(form.professionalPhaseResults, "phaseNumber", true)
       : undefined;
 
@@ -152,9 +162,7 @@ export function buildEducationPayload(form = {}) {
     ...(cgpa !== undefined ? { cgpa } : {}),
     ...(gradingScale !== undefined ? { gradingScale } : {}),
     ...(subjectMarks !== undefined ? { subjectMarks } : {}),
-    ...(typeof form.hasCurrentArrear === "boolean"
-      ? { hasCurrentArrear: form.hasCurrentArrear }
-      : {}),
+    ...(hasCurrentArrear !== undefined ? { hasCurrentArrear } : {}),
     ...(currentArrearCount !== undefined ? { currentArrearCount } : {}),
     ...(!isSchool && resultStructure ? { resultStructure } : {}),
     ...(semesterResults !== undefined ? { semesterResults } : {}),
@@ -164,6 +172,9 @@ export function buildEducationPayload(form = {}) {
 }
 
 export function createStudentEducation(studentId, form) {
+  if (!studentId) {
+    return Promise.reject(new Error("Missing studentId for education record."));
+  }
   return request(`/students/${studentId}/education`, {
     method: "POST",
     body: buildEducationPayload(form),
@@ -171,6 +182,11 @@ export function createStudentEducation(studentId, form) {
 }
 
 export function updateStudentEducation(studentId, educationId, form) {
+  if (!studentId || !educationId) {
+    return Promise.reject(
+      new Error("Missing studentId or educationId for education update.")
+    );
+  }
   return request(`/students/${studentId}/education/${educationId}`, {
     method: "PATCH",
     body: buildEducationPayload(form),
@@ -178,6 +194,11 @@ export function updateStudentEducation(studentId, educationId, form) {
 }
 
 export function deleteStudentEducation(studentId, educationId) {
+  if (!studentId || !educationId) {
+    return Promise.reject(
+      new Error("Missing studentId or educationId for education deletion.")
+    );
+  }
   return request(`/students/${studentId}/education/${educationId}`, {
     method: "DELETE",
   });

@@ -126,19 +126,16 @@ export default function ProfileCompletionCard({ navigation, overrideStudent }) {
     const educationStored = await readFirstValidJson(EDUCATION_HISTORY_KEYS);
     const documentsStored = await readFirstValidJson(DOCUMENTS_STORAGE_KEYS);
 
-    // 1. Personal Profile (matches updateStudentSchema & studentModel personal fields)
+    // 1. Personal Profile (matches the 6 required * fields)
     const personalDone =
       isFilled(student?.fullName) &&
       isFilled(student?.email) &&
+      isFilled(student?.mobileNumber) &&
+      isFilled(student?.parentRelationship) &&
       isFilled(student?.dateOfBirth || student?.dob) &&
-      isFilled(student?.gender) &&
-      isFilled(student?.religion) &&
-      isFilled(student?.caste) &&
-      isFilled(student?.community) &&
-      isFilled(student?.motherTongue) &&
-      isFilled(student?.bloodGroup);
+      isFilled(student?.gender);
 
-    // 2. Education History (matches educationRecordSchema)
+    // 2. Education History (every record must have its required fields filled)
     const educationList = Array.isArray(student?.educationHistory)
       ? student.educationHistory
       : Array.isArray(educationStored)
@@ -149,10 +146,10 @@ export default function ProfileCompletionCard({ navigation, overrideStudent }) {
       educationList.length > 0 &&
       educationList.every((rec) => isEducationRecordComplete(rec));
 
-    // 3. Academic Results (matches higher-ed period results, school marks, or legacy academic)
+    // 3. Academic Results
     const academicDone = hasAcademicResults(educationList, student?.academic);
 
-    // 4. Documents (matches all 5 required documents in local storage or backend /documents)
+    // 4. Documents (all 5 required documents uploaded)
     const docsObj =
       (documentsStored && typeof documentsStored === 'object'
         ? documentsStored

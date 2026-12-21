@@ -41,8 +41,22 @@ const GENDER_OPTIONS = [
   { label: 'Other', value: 'other' },
 ];
 
-const COMMUNITY_OPTIONS =['OC', 'BC', 'BCM', 'MBC', 'SC', 'SCA', 'ST'];
-const BLOOD_GROUP_OPTIONS = ["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-", "A1+", "A1-", "A2+", "A2-", "A1B+", "A1B-", "A2B+", "A2B-", "Bombay Oh"];
+const COMMUNITY_OPTIONS = ['OC', 'BC', 'BCM', 'MBC', 'SC', 'SCA', 'ST'];
+const BLOOD_GROUP_OPTIONS = [
+  'A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-',
+  'A1+', 'A1-', 'A2+', 'A2-', 'A1B+', 'A1B-', 'A2B+', 'A2B-', 'Bombay Oh',
+];
+
+const TAMIL_NADU_DISTRICTS = [
+  'Ariyalur', 'Chengalpattu', 'Chennai', 'Coimbatore', 'Cuddalore',
+  'Dharmapuri', 'Dindigul', 'Erode', 'Kallakurichi', 'Kancheepuram',
+  'Kanniyakumari', 'Karur', 'Krishnagiri', 'Madurai', 'Mayiladuthurai',
+  'Nagapattinam', 'Namakkal', 'Nilgiris', 'Perambalur', 'Pudukkottai',
+  'Ramanathapuram', 'Ranipet', 'Salem', 'Sivaganga', 'Tenkasi',
+  'Thanjavur', 'Theni', 'Thoothukudi', 'Tiruchirappalli', 'Tirunelveli',
+  'Tirupattur', 'Tiruppur', 'Tiruvallur', 'Tiruvannamalai', 'Tiruvarur',
+  'Vellore', 'Viluppuram', 'Virudhunagar',
+];
 
 function normalizeDateOfBirth(raw) {
   const trimmed = raw.trim();
@@ -66,10 +80,6 @@ export default function RegisterScreen({ navigation }) {
   const [error, setError] = useState('');
   const [info, setInfo] = useState('');
 
-  // Country picker modal ('student' | 'guardian' | null)
-  const [activeCountryTarget, setActiveCountryTarget] = useState(null);
-  const [searchQuery, setSearchQuery] = useState('');
-
   // Step 1: Student Mobile & OTP
   const [mobileCountry, setMobileCountry] = useState('IN');
   const [mobileNumber, setMobileNumber] = useState('');
@@ -84,7 +94,7 @@ export default function RegisterScreen({ navigation }) {
   const [parentOtp, setParentOtp] = useState('');
   const [guardianVerificationToken, setGuardianVerificationToken] = useState('');
 
-  // Step 3: Student Details (exact order from video)
+  // Step 3: Student Details
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [parentRelationship, setParentRelationship] = useState('father');
@@ -118,47 +128,27 @@ export default function RegisterScreen({ navigation }) {
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
 
   const [showDobPicker, setShowDobPicker] = useState(false);
+  const [activeDropdown, setActiveDropdown] = useState(null);
+  const [countryPickerTarget, setCountryPickerTarget] = useState(null); // 'student' | 'guardian' | null
+  const [countrySearch, setCountrySearch] = useState('');
 
-  const TAMIL_NADU_DISTRICTS = [
-    'Ariyalur',
-    'Chengalpattu',
-    'Chennai',
-    'Coimbatore',
-    'Cuddalore',
-    'Dharmapuri',
-    'Dindigul',
-    'Erode',
-    'Kallakurichi',
-    'Kancheepuram',
-    'Kanniyakumari',
-    'Karur',
-    'Krishnagiri',
-    'Madurai',
-    'Mayiladuthurai',
-    'Nagapattinam',
-    'Namakkal',
-    'Nilgiris',
-    'Perambalur',
-    'Pudukkottai',
-    'Ramanathapuram',
-    'Ranipet',
-    'Salem',
-    'Sivaganga',
-    'Tenkasi',
-    'Thanjavur',
-    'Theni',
-    'Thoothukudi',
-    'Tiruchirappalli',
-    'Tirunelveli',
-    'Tirupattur',
-    'Tiruppur',
-    'Tiruvallur',
-    'Tiruvannamalai',
-    'Tiruvarur',
-    'Vellore',
-    'Viluppuram',
-    'Virudhunagar',
-  ];
+  const studentCountryObj = getCountryByIso(mobileCountry);
+  const guardianCountryObj = getCountryByIso(guardianCountry);
+
+  const isSameNumber =
+    mobileCountry === guardianCountry &&
+    mobileNumber.length > 0 &&
+    mobileNumber === guardianMobile;
+
+  const filteredRegCountries = useMemo(() => {
+    const q = countrySearch.trim().toLowerCase();
+    if (!q) return COUNTRIES;
+    return COUNTRIES.filter(
+      (c) =>
+        c.name.toLowerCase().includes(q) ||
+        String(c.dialCode || '').toLowerCase().includes(q)
+    );
+  }, [countrySearch]);
 
   const formatDisplayDob = (isoStr) => {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(isoStr)) return '';
@@ -176,38 +166,6 @@ export default function RegisterScreen({ navigation }) {
     const dd = String(selectedDate.getDate()).padStart(2, '0');
     setDateOfBirthInput(`${yyyy}-${mm}-${dd}`);
   };
-
-  const studentCountryObj = getCountryByIso(mobileCountry);
-  const guardianCountryObj = getCountryByIso(guardianCountry);
-
-  const isSameNumber =
-    mobileCountry === guardianCountry &&
-    mobileNumber.length > 0 &&
-    mobileNumber === guardianMobile;
-
-  const filteredCountries = COUNTRIES.filter((item) => {
-    const q = searchQuery.trim().toLowerCase();
-    if (!q) return true;
-    return (
-      item.name.toLowerCase().includes(q) ||
-      item.dialCode.toLowerCase().includes(q)
-    );
-  });
-
-  const [activeDropdown, setActiveDropdown] = useState(null);
-
-  const [countryPickerTarget, setCountryPickerTarget] = useState(null); // 'student' | 'guardian' | null
-  const [countrySearch, setCountrySearch] = useState('');
-
-  const filteredRegCountries = useMemo(() => {
-    const q = countrySearch.trim().toLowerCase();
-    if (!q) return COUNTRIES;
-    return COUNTRIES.filter(
-      (c) =>
-        c.name.toLowerCase().includes(q) ||
-        String(c.dialCode || '').toLowerCase().includes(q)
-    );
-  }, [countrySearch]);
 
   const handlePickRegistrationCountry = (item) => {
     if (countryPickerTarget === 'student') {
@@ -238,29 +196,6 @@ export default function RegisterScreen({ navigation }) {
     }, 120);
   };
 
-  const handleSelectCountry = (item) => {
-    if (activeCountryTarget === 'student') {
-      setMobileCountry(item.iso);
-      setStudentOtpSent(false);
-      setStudentOtp('');
-      setMobileVerificationToken('');
-      if (mobileNumber.length > item.maxLen) {
-        setMobileNumber(mobileNumber.slice(0, item.maxLen));
-      }
-    } else if (activeCountryTarget === 'guardian') {
-      setGuardianCountry(item.iso);
-      setParentOtpSent(false);
-      setParentOtp('');
-      setGuardianVerificationToken('');
-      if (guardianMobile.length > item.maxLen) {
-        setGuardianMobile(guardianMobile.slice(0, item.maxLen));
-      }
-    }
-    setError('');
-    setActiveCountryTarget(null);
-    setSearchQuery('');
-  };
-
   const handleSendStudentOtp = async () => {
     setError('');
     setInfo('');
@@ -277,7 +212,7 @@ export default function RegisterScreen({ navigation }) {
       setStudentOtpSent(true);
       setInfo(
         res?.message ||
-        `6-digit OTP sent to ${studentCountryObj.dialCode} ${cleanMobile}.`
+          `6-digit OTP sent to ${studentCountryObj.dialCode} ${cleanMobile}.`
       );
     } catch (err) {
       setError(err?.message || 'Could not send OTP.');
@@ -333,7 +268,7 @@ export default function RegisterScreen({ navigation }) {
         setParentOtpSent(true);
         setInfo(
           res?.message ||
-          `6-digit OTP sent to ${guardianCountryObj.dialCode} ${cleanGuardian}.`
+            `6-digit OTP sent to ${guardianCountryObj.dialCode} ${cleanGuardian}.`
         );
       } catch (err) {
         setError(err?.message || 'Could not send parent OTP.');
@@ -366,9 +301,7 @@ export default function RegisterScreen({ navigation }) {
     setError('');
     const formattedDob = normalizeDateOfBirth(dateOfBirthInput);
     if (!fullName.trim() || !email.trim() || !formattedDob.trim()) {
-      setError(
-        'Please fill in Full Name, Email Address, and Date of Birth.'
-      );
+      setError('Please fill in Full Name, Email Address, and Date of Birth.');
       return;
     }
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
@@ -383,95 +316,95 @@ export default function RegisterScreen({ navigation }) {
   };
 
   const handleFinalSubmit = async () => {
-  setError('');
-  if (password.length < 6) {
-    setError('Password must be at least 6 characters.');
-    return;
-  }
-  if (password !== confirmPassword) {
-    setError('Passwords do not match.');
-    return;
-  }
+    setError('');
+    if (password.length < 8) {
+      setError('Password must be at least 8 characters.');
+      return;
+    }
+    if (password !== confirmPassword) {
+      setError('Passwords do not match.');
+      return;
+    }
 
-  try {
-    setLoading(true);
+    try {
+      setLoading(true);
 
-    const formattedDob = normalizeDateOfBirth(dateOfBirthInput);
-    const currentAddressObj = addressLine1.trim()
-      ? {
-          addressLine1: addressLine1.trim(),
-          ...(addressLine2.trim() ? { addressLine2: addressLine2.trim() } : {}),
-          ...(stateName.trim() ? { state: stateName.trim() } : {}),
-          ...(district.trim() ? { district: district.trim() } : {}),
-          ...(city.trim() ? { city: city.trim() } : {}),
-          ...(pincode.trim() ? { pincode: pincode.trim() } : {}),
-        }
-      : undefined;
-
-    const permanentAddressObj = currentAddressObj
-      ? isSameAsPermanent
-        ? currentAddressObj
-        : {
-            addressLine1: permAddressLine1.trim(),
-            ...(permAddressLine2.trim()
-              ? { addressLine2: permAddressLine2.trim() }
-              : {}),
-            ...(permState.trim() ? { state: permState.trim() } : {}),
-            ...(permDistrict.trim() ? { district: permDistrict.trim() } : {}),
-            ...(permCity.trim() ? { city: permCity.trim() } : {}),
-            ...(permPincode.trim() ? { pincode: permPincode.trim() } : {}),
-          }
-      : undefined;
-
-    const payload = {
-      mobileNumber,
-      mobileCountry,
-      guardianMobile,
-      guardianCountry,
-      parentRelationship,
-      fullName: fullName.trim(),
-      email: email.trim(),
-      dateOfBirth: formattedDob,
-      gender,
-      password,
-      confirmPassword,
-      mobileVerificationToken,
-      ...(!isSameNumber && guardianVerificationToken
-        ? { guardianVerificationToken }
-        : {}),
-      ...(religion.trim() ? { religion: religion.trim() } : {}),
-      ...(caste.trim() ? { caste: caste.trim() } : {}),
-      ...(community ? { community } : {}),
-      ...(motherTongue.trim() ? { motherTongue: motherTongue.trim() } : {}),
-      ...(bloodGroup ? { bloodGroup } : {}),
-      ...(currentAddressObj
+      const formattedDob = normalizeDateOfBirth(dateOfBirthInput);
+      const currentAddressObj = addressLine1.trim()
         ? {
-            currentAddress: currentAddressObj,
-            isSameAsPermanent: Boolean(isSameAsPermanent),
-            permanentAddress: permanentAddressObj,
+            addressLine1: addressLine1.trim(),
+            ...(addressLine2.trim() ? { addressLine2: addressLine2.trim() } : {}),
+            ...(stateName.trim() ? { state: stateName.trim() } : {}),
+            ...(district.trim() ? { district: district.trim() } : {}),
+            ...(city.trim() ? { city: city.trim() } : {}),
+            ...(pincode.trim() ? { pincode: pincode.trim() } : {}),
           }
-        : {}),
-    };
+        : undefined;
 
-    const result = await completeRegistration(payload);
-    const registeredUser =
-      result?.user || result?.data?.user || result?.student || payload;
+      const permanentAddressObj = currentAddressObj
+        ? isSameAsPermanent
+          ? currentAddressObj
+          : {
+              addressLine1: permAddressLine1.trim(),
+              ...(permAddressLine2.trim()
+                ? { addressLine2: permAddressLine2.trim() }
+                : {}),
+              ...(permState.trim() ? { state: permState.trim() } : {}),
+              ...(permDistrict.trim() ? { district: permDistrict.trim() } : {}),
+              ...(permCity.trim() ? { city: permCity.trim() } : {}),
+              ...(permPincode.trim() ? { pincode: permPincode.trim() } : {}),
+            }
+        : undefined;
 
-    navigation.reset({
-      index: 0,
-      routes: [
-        {
-          name: 'DashboardOverviewScreen',
-          params: { registeredProfile: registeredUser },
-        },
-      ],
-    });
-  } catch (err) {
-    setError(err?.message || 'Registration failed. Please try again.');
-  } finally {
-    setLoading(false);
-  }
-};
+      const payload = {
+        mobileNumber,
+        mobileCountry,
+        guardianMobile,
+        guardianCountry,
+        parentRelationship,
+        fullName: fullName.trim(),
+        email: email.trim(),
+        dateOfBirth: formattedDob,
+        gender,
+        password,
+        confirmPassword,
+        mobileVerificationToken,
+        ...(!isSameNumber && guardianVerificationToken
+          ? { guardianVerificationToken }
+          : {}),
+        ...(religion.trim() ? { religion: religion.trim() } : {}),
+        ...(caste.trim() ? { caste: caste.trim() } : {}),
+        ...(community ? { community } : {}),
+        ...(motherTongue.trim() ? { motherTongue: motherTongue.trim() } : {}),
+        ...(bloodGroup ? { bloodGroup } : {}),
+        ...(currentAddressObj
+          ? {
+              currentAddress: currentAddressObj,
+              isSameAsPermanent: Boolean(isSameAsPermanent),
+              permanentAddress: permanentAddressObj,
+            }
+          : {}),
+      };
+
+      const result = await completeRegistration(payload);
+      const registeredUser =
+        result?.user || result?.data?.user || result?.student || payload;
+
+      navigation.reset({
+        index: 0,
+        routes: [
+          {
+            name: 'DashboardOverviewScreen',
+            params: { registeredProfile: registeredUser },
+          },
+        ],
+      });
+    } catch (err) {
+      setError(err?.message || 'Registration failed. Please try again.');
+    } finally {
+      setLoading(false);
+    }
+  };
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
@@ -678,7 +611,7 @@ export default function RegisterScreen({ navigation }) {
               </>
             )}
 
-            {/* STEP 3: STUDENT DETAILS (EXACT ORDER FROM VIDEO) */}
+            {/* STEP 3: STUDENT DETAILS */}
             {step === 3 && (
               <>
                 <Text style={styles.heading}>Student Details</Text>
@@ -714,10 +647,7 @@ export default function RegisterScreen({ navigation }) {
                     style={styles.curvedDropdownBox}
                     onPress={() => setActiveDropdown('relationship')}
                   >
-                    <Text
-                      style={styles.curvedDropdownText}
-                      numberOfLines={1}
-                    >
+                    <Text style={styles.curvedDropdownText} numberOfLines={1}>
                       {RELATIONSHIP_OPTIONS.find((r) => r.value === parentRelationship)?.label ||
                         'Select relationship'}
                     </Text>
@@ -728,7 +658,7 @@ export default function RegisterScreen({ navigation }) {
                 <Text style={styles.label}>Date of Birth *</Text>
                 {Platform.OS === 'web' ? (
                   <TextInput
-                    style={styles.curvedCalendarInput}
+                    style={styles.input}
                     placeholder="dd - mm - yyyy"
                     placeholderTextColor="#94A3B8"
                     value={dateOfBirthInput}
@@ -768,6 +698,19 @@ export default function RegisterScreen({ navigation }) {
                   </>
                 )}
 
+                <Text style={styles.label}>Gender *</Text>
+                <TouchableOpacity
+                  activeOpacity={0.8}
+                  style={styles.curvedDropdownBox}
+                  onPress={() => setActiveDropdown('gender')}
+                >
+                  <Text style={styles.curvedDropdownText} numberOfLines={1}>
+                    {GENDER_OPTIONS.find((g) => g.value === gender)?.label ||
+                      'Select gender'}
+                  </Text>
+                  <Ionicons name="chevron-down" size={18} color="#475569" />
+                </TouchableOpacity>
+
                 <Text style={styles.label}>Community</Text>
                 <TouchableOpacity
                   activeOpacity={0.8}
@@ -786,7 +729,6 @@ export default function RegisterScreen({ navigation }) {
                   <Ionicons name="chevron-down" size={18} color="#475569" />
                 </TouchableOpacity>
 
-                {/* Blood Group */}
                 <Text style={styles.label}>Blood Group</Text>
                 <TouchableOpacity
                   activeOpacity={0.8}
@@ -804,6 +746,7 @@ export default function RegisterScreen({ navigation }) {
                   </Text>
                   <Ionicons name="chevron-down" size={18} color="#475569" />
                 </TouchableOpacity>
+
                 <Text style={styles.label}>Mother Tongue</Text>
                 <TextInput
                   style={styles.input}
@@ -876,8 +819,6 @@ export default function RegisterScreen({ navigation }) {
                   onChangeText={setAddressLine2}
                 />
 
-
-
                 <Text style={styles.label}>District</Text>
                 <TouchableOpacity
                   activeOpacity={0.8}
@@ -894,10 +835,6 @@ export default function RegisterScreen({ navigation }) {
                   </Text>
                   <Ionicons name="chevron-down" size={18} color="#475569" />
                 </TouchableOpacity>
-
-
-
-
 
                 <Text style={styles.label}>Pincode</Text>
                 <TextInput
@@ -944,25 +881,22 @@ export default function RegisterScreen({ navigation }) {
                       onChangeText={setPermAddressLine2}
                     />
 
-
-
                     <Text style={styles.label}>Permanent District</Text>
                     <TouchableOpacity
                       activeOpacity={0.8}
                       style={styles.curvedDropdownToggle}
-                      onPress={() => setActiveDropdown('district')}
+                      onPress={() => setActiveDropdown('permDistrict')}
                     >
                       <Text
                         style={[
                           styles.curvedDropdownValue,
-                          !district && styles.curvedPlaceholderText,
+                          !permDistrict && styles.curvedPlaceholderText,
                         ]}
                       >
-                        {district || 'Select district'}
+                        {permDistrict || 'Select district'}
                       </Text>
                       <Ionicons name="chevron-down" size={18} color="#475569" />
                     </TouchableOpacity>
-
 
                     <Text style={styles.label}>Permanent Pincode</Text>
                     <TextInput
@@ -1086,117 +1020,130 @@ export default function RegisterScreen({ navigation }) {
         </ScrollView>
       </KeyboardAvoidingView>
 
-      {/* Dropdown Picker Modal */}
-<Modal
-  visible={Boolean(countryPickerTarget)}
-  animationType="slide"
-  transparent
-  onRequestClose={() => {
-    setCountryPickerTarget(null);
-    setCountrySearch('');
-  }}
->
-  <View style={styles.modalOverlay}>
-    <View style={styles.modalCard}>
-      <View style={styles.modalHeader}>
-        <Text style={styles.modalTitle}>Select Country</Text>
-        <TouchableOpacity
-          onPress={() => {
-            setCountryPickerTarget(null);
-            setCountrySearch('');
-          }}
-        >
-          <Ionicons name="close" size={22} color="#0F172A" />
-        </TouchableOpacity>
-      </View>
-
-      <TextInput
-        style={styles.searchInput}
-        placeholder="Search country name or +code..."
-        placeholderTextColor="#94A3B8"
-        value={countrySearch}
-        onChangeText={setCountrySearch}
-      />
-
-      <FlatList
-        data={filteredRegCountries}
-        keyExtractor={(item, idx) => `${item.iso}-${item.dialCode}-${idx}`}
-        keyboardShouldPersistTaps="handled"
-        renderItem={({ item }) => {
-          const selectedIso =
-            countryPickerTarget === 'guardian' ? guardianCountry : mobileCountry;
-          const isSelected = item.iso === selectedIso;
-          return (
-            <TouchableOpacity
-              style={[
-                styles.countryRow,
-                isSelected && styles.countryRowSelected,
-              ]}
-              onPress={() => handlePickRegistrationCountry(item)}
-            >
-              <Text style={styles.countryName}>{item.name}</Text>
-              <Text style={styles.countryDial}>{item.dialCode}</Text>
-            </TouchableOpacity>
-          );
+      {/* Country Picker Modal */}
+      <Modal
+        visible={Boolean(countryPickerTarget)}
+        animationType="slide"
+        transparent
+        onRequestClose={() => {
+          setCountryPickerTarget(null);
+          setCountrySearch('');
         }}
-      />
-    </View>
-  </View>
-</Modal>
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalCard}>
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>Select Country</Text>
+              <TouchableOpacity
+                onPress={() => {
+                  setCountryPickerTarget(null);
+                  setCountrySearch('');
+                }}
+              >
+                <Ionicons name="close" size={22} color="#0F172A" />
+              </TouchableOpacity>
+            </View>
 
-<SelectPickerModal
+            <TextInput
+              style={styles.searchInput}
+              placeholder="Search country name or +code..."
+              placeholderTextColor="#94A3B8"
+              value={countrySearch}
+              onChangeText={setCountrySearch}
+            />
+
+            <FlatList
+              data={filteredRegCountries}
+              keyExtractor={(item, idx) => `${item.iso}-${item.dialCode}-${idx}`}
+              keyboardShouldPersistTaps="handled"
+              renderItem={({ item }) => {
+                const selectedIso =
+                  countryPickerTarget === 'guardian' ? guardianCountry : mobileCountry;
+                const isSelected = item.iso === selectedIso;
+                return (
+                  <TouchableOpacity
+                    style={[
+                      styles.countryRow,
+                      isSelected && styles.countryRowSelected,
+                    ]}
+                    onPress={() => handlePickRegistrationCountry(item)}
+                  >
+                    <Text style={styles.countryName}>{item.name}</Text>
+                    <Text style={styles.countryDial}>{item.dialCode}</Text>
+                  </TouchableOpacity>
+                );
+              }}
+            />
+          </View>
+        </View>
+      </Modal>
+
+      {/* Dropdown Picker Modal */}
+      <SelectPickerModal
         visible={Boolean(activeDropdown)}
         title={
           activeDropdown === 'relationship'
             ? 'Select Parent / Guardian Relationship'
+            : activeDropdown === 'gender'
+            ? 'Select Gender'
             : activeDropdown === 'community'
             ? 'Select Community'
             : activeDropdown === 'bloodGroup'
             ? 'Select Blood Group'
             : activeDropdown === 'district'
             ? 'Select District'
+            : activeDropdown === 'permDistrict'
+            ? 'Select Permanent District'
             : 'Select Option'
         }
         options={
           activeDropdown === 'relationship'
             ? RELATIONSHIP_OPTIONS
+            : activeDropdown === 'gender'
+            ? GENDER_OPTIONS
             : activeDropdown === 'community'
             ? COMMUNITY_OPTIONS.map((item) => ({ label: item, value: item }))
             : activeDropdown === 'bloodGroup'
             ? BLOOD_GROUP_OPTIONS.map((item) => ({ label: item, value: item }))
-            : activeDropdown === 'district'
+            : activeDropdown === 'district' || activeDropdown === 'permDistrict'
             ? TAMIL_NADU_DISTRICTS.map((item) => ({ label: item, value: item }))
             : []
         }
         selectedValue={
           activeDropdown === 'relationship'
             ? parentRelationship
+            : activeDropdown === 'gender'
+            ? gender
             : activeDropdown === 'community'
             ? community
             : activeDropdown === 'bloodGroup'
             ? bloodGroup
+            : activeDropdown === 'permDistrict'
+            ? permDistrict
             : district
         }
         onSelect={(val) => {
           if (activeDropdown === 'relationship') {
             setParentRelationship(val);
+          } else if (activeDropdown === 'gender') {
+            setGender(val);
           } else if (activeDropdown === 'community') {
             setCommunity((prev) => (prev === val ? '' : val));
           } else if (activeDropdown === 'bloodGroup') {
             setBloodGroup((prev) => (prev === val ? '' : val));
           } else if (activeDropdown === 'district') {
             setDistrict((prev) => (prev === val ? '' : val));
+          } else if (activeDropdown === 'permDistrict') {
+            setPermDistrict((prev) => (prev === val ? '' : val));
           }
         }}
         onClose={() => setActiveDropdown(null)}
       />
-
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-
   curvedDropdownToggle: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1214,51 +1161,9 @@ const styles = StyleSheet.create({
     fontSize: 15,
     color: '#0F172A',
   },
-
   curvedRow: {
     flexDirection: 'row',
     gap: 8,
-  },
-  curvedWrapRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-  },
-  curvedOptionBox: {
-    flex: 1,
-    minHeight: 44,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    borderRadius: 14,
-    borderWidth: 1.5,
-    borderColor: '#CBD5E1',
-    backgroundColor: '#FFFFFF',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  curvedChipBox: {
-    minHeight: 40,
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: 14,
-    borderWidth: 1.5,
-    borderColor: '#CBD5E1',
-    backgroundColor: '#FFFFFF',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  curvedOptionBoxActive: {
-    borderColor: '#2563EB',
-    backgroundColor: '#EFF6FF',
-  },
-  curvedOptionText: {
-    fontSize: 13.5,
-    fontWeight: '600',
-    color: '#475569',
-  },
-  curvedOptionTextActive: {
-    color: '#2563EB',
-    fontWeight: '700',
   },
   curvedCalendarBox: {
     flexDirection: 'row',
@@ -1276,10 +1181,30 @@ const styles = StyleSheet.create({
     fontSize: 15,
     color: '#0F172A',
   },
+  curvedDropdownBox: {
+    width: '100%',
+    alignSelf: 'stretch',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    minHeight: 48,
+    paddingHorizontal: 14,
+    paddingVertical: 11,
+    borderRadius: 14,
+    borderWidth: 1.5,
+    borderColor: '#CBD5E1',
+    backgroundColor: '#FFFFFF',
+  },
+  curvedDropdownText: {
+    flex: 1,
+    marginRight: 8,
+    fontFamily: 'Prompt_500Medium',
+    fontSize: 15,
+    color: '#0F172A',
+  },
   curvedPlaceholderText: {
     color: '#94A3B8',
   },
-
   safeArea: { flex: 1, backgroundColor: '#F8FAFC' },
   flex: { flex: 1 },
   scrollContent: {
@@ -1296,7 +1221,7 @@ const styles = StyleSheet.create({
   pageTitle: {
     fontFamily: 'Prompt_700Bold',
     fontSize: 30,
-    fontWeight: '750',
+    fontWeight: '700',
     color: '#0F172A',
     marginTop: 10,
   },
@@ -1307,7 +1232,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#E2E8F0',
   },
-  heading: { fontSize: 19, fontWeight: '750', color: '#0F172A' },
+  heading: { fontSize: 19, fontWeight: '700', color: '#0F172A' },
   subtext: { fontSize: 13, color: '#64748B', marginTop: 4, marginBottom: 14 },
   label: {
     fontSize: 13,
@@ -1412,27 +1337,6 @@ const styles = StyleSheet.create({
     color: '#15803D',
     fontWeight: '600',
   },
-  genderRow: { flexDirection: 'row', gap: 8 },
-  wrapRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  genderChip: {
-    flex: 1,
-    paddingVertical: 10,
-    borderRadius: 10,
-    borderWidth: 1.5,
-    borderColor: '#CBD5E1',
-    alignItems: 'center',
-  },
-  smallChip: {
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 10,
-    borderWidth: 1.5,
-    borderColor: '#CBD5E1',
-    alignItems: 'center',
-  },
-  genderChipActive: { borderColor: '#2563EB', backgroundColor: '#EFF6FF' },
-  genderText: { fontSize: 13.5, fontWeight: '600', color: '#475569' },
-  genderTextActive: { color: '#2563EB', fontWeight: '700' },
   checkboxRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1515,29 +1419,4 @@ const styles = StyleSheet.create({
   countryRowSelected: { backgroundColor: '#EFF6FF', borderRadius: 8 },
   countryName: { fontSize: 14, fontWeight: '600', color: '#0F172A' },
   countryDial: { fontSize: 14, fontWeight: '700', color: '#1D4ED8' },
-
-  curvedDropdownBox: {
-    width: '100%',
-    alignSelf: 'stretch',
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    minHeight: 48,
-    paddingHorizontal: 14,
-    paddingVertical: 11,
-    borderRadius: 14,
-    borderWidth: 1.5,
-    borderColor: '#CBD5E1',
-    backgroundColor: '#FFFFFF',
-  },
-  curvedDropdownText: {
-    flex: 1,
-    marginRight: 8,
-    fontFamily: 'Prompt_500Medium',
-    fontSize: 15,
-    color: '#0F172A',
-  },
-  curvedPlaceholderText: {
-    color: '#94A3B8',
-  },
 });

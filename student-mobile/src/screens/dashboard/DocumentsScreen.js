@@ -5,6 +5,7 @@ import {
   Image,
   Linking,
   Modal,
+  Platform,
   ScrollView,
   StyleSheet,
   Text,
@@ -22,7 +23,12 @@ import { Ionicons } from '@expo/vector-icons';
 import DashboardSidebarDrawer from '../../components/dashboard/DashboardSidebarDrawer';
 import ProfileCompletionCard from '../../components/dashboard/ProfileCompletionCard';
 import { useMobileAuth } from '../../context/MobileAuthContext';
-import { apiRequest, USE_MOCK_AUTH } from '../../services/mobileApiClient';
+import {
+  apiRequest,
+  API_BASE_URL,
+  getAuthToken,
+  USE_MOCK_AUTH,
+} from '../../services/mobileApiClient';
 import { scanDocumentWithCamera } from '../../services/documentScannerService';
 
 const DOCUMENTS_STORAGE_KEY = 'admizan_mobile_documents';
@@ -371,40 +377,85 @@ export default function DocumentsScreen({ navigation }) {
     }
   };
 
-  const uploadDocumentToBackend = async ({
+  
+
+  const uploadWithXHR = (url, token, formData) =>
+  new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', url);
+    if (token) {
+      xhr.setRequestHeader('Authorization', `Bearer ${token}`);
+    }
+    xhr.onload = () => {
+      try {
+        const data = JSON.parse(xhr.responseText || '{}');
+        if (xhr.status >= 200 && xhr.status < 300) {
+          resolve(data);
+        } else {
+          reject(new Error(data?.message || `Upload failed (${xhr.status})`));
+        }
+      } catch {
+        reject(new Error(`Upload failed (${xhr.status})`));
+      }
+    };
+    xhr.onerror = () =>
+      reject(new Error('Network error during document upload.'));
+    xhr.send(formData);
+  });
+
+const uploadDocumentToBackend = async ({
+  fileUri,
+  fileName,
+  mimeType,
+  documentType,
+  educationRecordId,
+}) => {
+  const studentId = resolvedStudentId || (await resolveStudentProfileId());
+  if (USE_MOCK_AUTH || !studentId) {
+    return null;
+  }
+
+  console.log('UPLOAD DEBUG:', {
     fileUri,
+    typeofUri: typeof fileUri,
     fileName,
     mimeType,
     documentType,
     educationRecordId,
-  }) => {
-    const studentId = resolvedStudentId || (await resolveStudentProfileId());
-    if (USE_MOCK_AUTH || !studentId) {
-      return null;
-    }
+  });
 
-    const formData = new FormData();
+  if (typeof fileUri !== 'string' || !fileUri.trim()) {
+    throw new Error(`Invalid fileUri: ${JSON.stringify(fileUri)}`);
+  }
 
-    // Backend multer & controller fields:
-    // file: "document", text fields: "documentType" and optional "educationRecordId"
-    formData.append('document', {
-      uri: fileUri,
-      name: fileName,
-      type: mimeType,
-    });
-    formData.append('documentType', String(documentType).trim().slice(0, 100));
+  const normalizedUri =
+    Platform.OS === 'android' &&
+    !fileUri.startsWith('file://') &&
+    !fileUri.startsWith('content://')
+      ? `file://${fileUri}`
+      : fileUri;
 
-    if (educationRecordId && String(educationRecordId).trim()) {
-      formData.append('educationRecordId', String(educationRecordId).trim());
-    }
+  const formData = new FormData();
 
-    const res = await apiRequest(`/students/${studentId}/documents`, {
-      method: 'POST',
-      body: formData,
-    });
+  formData.append('document', {
+    uri: String(normalizedUri),
+    name: String(fileName || `scan-${Date.now()}.jpg`),
+    type: String(mimeType || 'image/jpeg'),
+  });
 
-    return res?.document || null;
-  };
+  if (documentType) {
+    formData.append('documentType', String(documentType));
+  }
+  if (educationRecordId) {
+    formData.append('educationRecordId', String(educationRecordId));
+  }
+
+  const token = (await getAuthToken()) || '';
+  const url = `${API_BASE_URL}/students/${studentId}/documents`;
+  const res = await uploadWithXHR(url, token, formData);
+
+  return res?.document || null;
+};
 
   const commitDocumentToStorageAndBackend = async (slot, fileMeta) => {
     const ext = getExtensionFromName(fileMeta.fileName, fileMeta.mimeType);
@@ -506,33 +557,33 @@ export default function DocumentsScreen({ navigation }) {
   };
 
   const handleCameraScannerOption = async () => {
-    if (!activeSlot) return;
-    setProcessingMode('camera');
-    try {
-      const scannedFile = await scanDocumentWithCamera({
-        slotKey: activeSlot.key,
-        slotTitle: activeSlot.title,
-      });
+  if (!activeSlot) return;
+  setProcessingMode('camera');
+  try {
+    const scannedFile = await scanDocumentWithCamera({
+      slotKey: activeSlot.key,
+      slotTitle: activeSlot.title,
+    });
 
-      if (!scannedFile || !scannedFile.isDocumentDetected) {
-        Alert.alert(
-          'Document Not Detected',
-          'Please place only the certificate or marksheet clearly inside the frame and try again.'
-        );
-        return;
-      }
-
-      await commitDocumentToStorageAndBackend(activeSlot, scannedFile);
-      setActiveSlot(null);
-    } catch (err) {
+    if (!scannedFile || !scannedFile.isDocumentDetected) {
       Alert.alert(
-        'Scanner Error',
-        err?.message || 'Unable to scan document with camera.'
+        'Document Not Detected',
+        'Please place only the certificate or marksheet clearly inside the frame and try again.'
       );
-    } finally {
-      setProcessingMode(null);
+      return;
     }
-  };
+
+    await commitDocumentToStorageAndBackend(activeSlot, scannedFile);
+    setActiveSlot(null);
+  } catch (err) {
+    Alert.alert(
+      'Scanner Error',
+      err?.message || 'Unable to scan document with camera.'
+    );
+  } finally {
+    setProcessingMode(null);
+  }
+};
 
   const handleDeviceUploadOption = async () => {
     if (!activeSlot) return;

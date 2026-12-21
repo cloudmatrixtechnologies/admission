@@ -6,6 +6,13 @@ export default function AcademicResultsSection({
   isResultsComplete,
   onOpenEdit,
 }) {
+  const handleHeaderKeyDown = (e) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      onOpenEdit('results');
+    }
+  };
+
   return (
     <section className="sp-detail-card sp-results-section">
       <div
@@ -13,7 +20,7 @@ export default function AcademicResultsSection({
         onClick={() => onOpenEdit('results')}
         role="button"
         tabIndex={0}
-        onKeyDown={(e) => e.key === 'Enter' && onOpenEdit('results')}
+        onKeyDown={handleHeaderKeyDown}
       >
         <div className="sp-card-title-group">
           <div>

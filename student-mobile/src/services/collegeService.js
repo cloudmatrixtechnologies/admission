@@ -1,130 +1,102 @@
-import { apiRequest, USE_MOCK_AUTH } from './mobileApiClient';
+import { apiRequest } from './mobileApiClient';
 
 export const STREAM_CATEGORIES = [
-  { id: 'Engineering', label: 'Engineering', count: '86 Colleges', icon: 'settings-outline', color: '#0D9488' },
-  { id: 'Arts & Science', label: 'Arts & Science', count: '74 Colleges', icon: 'school-outline', color: '#DC2626' },
-  { id: 'Diploma', label: 'Diploma', count: '48 Colleges', icon: 'document-text-outline', color: '#059669' },
-  { id: 'ITI', label: 'ITI', count: '36 Colleges', icon: 'construct-outline', color: '#D97706' },
-  { id: 'Medical', label: 'Medical', count: '22 Colleges', icon: 'medkit-outline', color: '#E11D48' },
+  { id: 'Engineering', label: 'Engineering', icon: 'cog-outline', color: '#1D4ED8' },
+  { id: 'Arts & Science', label: 'Arts & Science', icon: 'flask-outline', color: '#7C3AED' },
+  { id: 'Diploma', label: 'Diploma', icon: 'construct-outline', color: '#0F766E' },
+  { id: 'ITI', label: 'ITI', icon: 'build-outline', color: '#D97706' },
+  { id: 'Paramedical', label: 'Paramedical', icon: 'medkit-outline', color: '#DC2626' },
+  { id: 'Polytechnic', label: 'Polytechnic', icon: 'school-outline', color: '#0369A1' },
 ];
 
-// Temporary offline seed data — automatically cleared once live API returns records
-export const SAMPLE_COLLEGES = [
-  {
-    collegeId: 'col_001',
-    collegeName: 'Government College of Engineering, Salem',
-    thumbnailImage:'https://images.unsplash.com/photo-1562774053-701939374585?auto=format&fit=crop&w=500&q=75',
-    collegeType: 'Engineering',
-    institutionType: 'Government',
-    accreditations: ['Autonomous', 'AICTE Approved', 'NAAC A+'],
-    courseLevels: ['UG', 'PG'],
-    establishedYear: 1966,
-    rating: 4.6,
-    reviewCount: 1240,
-    featuredBadge: 'Top Rated',
-    totalSeats: 1200,
-    city: 'Salem',
-    state: 'Tamil Nadu',
-    feeRange: { minFee: 45000, maxFee: 85000 },
-  },
-  {
-    collegeId: 'col_002',
-    collegeName: 'Sona College of Technology',
-    thumbnailImage:'https://images.unsplash.com/photo-1562774053-701939374585?auto=format&fit=crop&w=500&q=75',
+export function normalizeCollege(raw = {}) {
+  const collegeId = raw._id || raw.collegeId || raw.id;
+  const fees = Array.isArray(raw.coursesOffered)
+    ? raw.coursesOffered
+        .map((c) => Number(c?.courseFees || 0))
+        .filter((n) => n > 0)
+    : [];
 
-    collegeType: 'Engineering',
-    institutionType: 'Private',
-    accreditations: ['Autonomous', 'NBA Accredited', 'NAAC A'],
-    courseLevels: ['UG', 'PG'],
-    establishedYear: 1997,
-    rating: 4.4,
-    reviewCount: 892,
-    featuredBadge: 'Popular',
-    totalSeats: 1800,
-    city: 'Salem',
-    state: 'Tamil Nadu',
-    feeRange: { minFee: 65000, maxFee: 125000 },
-  },
-  {
-    collegeId: 'col_003',
-    collegeName: 'Sri Sarada College for Women',
-    thumbnailImage:'https://images.unsplash.com/photo-1541339907198-e08756dedf3f?auto=format&fit=crop&w=500&q=75',
-    collegeType: 'Arts & Science',
-    institutionType: 'Autonomous',
-    accreditations: ['Autonomous', 'UGC Recognized', 'NAAC A++'],
-    courseLevels: ['UG', 'PG'],
-    establishedYear: 1961,
-    rating: 4.5,
-    reviewCount: 650,
-    featuredBadge: 'Trending',
-    totalSeats: 1100,
-    city: 'Salem',
-    state: 'Tamil Nadu',
-    feeRange: { minFee: 20000, maxFee: 50000 },
-  },
-  {
-    collegeId: 'col_004',
-    collegeName: 'Government Polytechnic College, Salem',
-    thumbnailImage: 'https://images.unsplash.com/photo-1592280771190-3e2e4d571952?auto=format&fit=crop&w=500&q=75',
-    collegeType: 'Diploma',
-    institutionType: 'Government',
-    accreditations: ['Government', 'AICTE Approved', 'DOTE'],
-    courseLevels: ['Diploma'],
-    establishedYear: 1962,
-    rating: 4.2,
-    reviewCount: 420,
-    featuredBadge: null,
-    totalSeats: 750,
-    city: 'Salem',
-    state: 'Tamil Nadu',
-    feeRange: { minFee: 10000, maxFee: 30000 },
-  },
-  {
-    collegeId: 'col_005',
-    collegeName: 'Government ITI Salem',
-    thumbnailImage:'https://images.unsplash.com/photo-1581092160607-ee22621dd758?auto=format&fit=crop&w=500&q=75',
-    collegeType: 'ITI',
-    institutionType: 'Government',
-    accreditations: ['NCVT Approved', 'Government Certified'],
-    courseLevels: ['ITI'],
-    establishedYear: 1978,
-    rating: 4.2,
-    reviewCount: 320,
-    featuredBadge: null,
-    totalSeats: 500,
-    city: 'Salem',
-    state: 'Tamil Nadu',
-    feeRange: { minFee: 8000, maxFee: 18000 },
-  },
-  {
-    collegeId: 'col_006',
-    collegeName: "Vinayaka Mission's Medical College",
-    thumbnailImage:'https://images.unsplash.com/photo-1519494026892-80bbd2d6fd0d?auto=format&fit=crop&w=500&q=75',
-    collegeType: 'Medical',
-    institutionType: 'Private',
-    accreditations: ['NMC Approved', 'NABH Accredited'],
-    courseLevels: ['UG', 'PG'],
-    establishedYear: 1995,
-    rating: 4.7,
-    reviewCount: 980,
-    featuredBadge: 'Top Rated',
-    totalSeats: 250,
-    city: 'Salem',
-    state: 'Tamil Nadu',
-    feeRange: { minFee: 150000, maxFee: 450000 },
-  },
-];
+  return {
+    ...raw,
+    _id: collegeId,
+    collegeId,
+    collegeName: raw.collegeName || '',
+    collegeType: raw.category || raw.collegeType || '',
+    category: raw.category || '',
+    city: raw.district || raw.city || '',
+    district: raw.district || '',
+    state: raw.state || 'Tamil Nadu',
+    thumbnailImage: raw.thumbnailImageUrl || raw.coverImageUrl || null,
+    coverImage: raw.coverImageUrl || raw.thumbnailImageUrl || null,
+    feeRange:
+      fees.length > 0
+        ? { minFee: Math.min(...fees), maxFee: Math.max(...fees) }
+        : null,
+  };
+}
 
-export async function getHomeFeedColleges(params = {}) {
-  // 1. Always attempt live backend first when mock mode is off
-  if (!USE_MOCK_AUTH) {
-    const qs = new URLSearchParams(params).toString();
-    const res = await apiRequest(`/colleges${qs ? `?${qs}` : ''}`);
-    const liveList = res?.data?.topColleges || res?.data || [];
-    // Live backend active: return ONLY real records (dummy data is cleared)
-    return Array.isArray(liveList) ? liveList : [];
+export async function getHomeFeedColleges({ category, district } = {}) {
+  const params = new URLSearchParams();
+  if (category) params.append('category', category);
+  if (district) params.append('district', district);
+  const qs = params.toString();
+
+  const res = await apiRequest(`/colleges${qs ? `?${qs}` : ''}`);
+  const list = Array.isArray(res?.data) ? res.data : [];
+  return list.map(normalizeCollege);
+}
+
+export async function getCollegeDetails(collegeId) {
+  if (!collegeId) return null;
+  const res = await apiRequest(`/colleges/${collegeId}`);
+  return res?.data ? normalizeCollege(res.data) : null;
+}
+
+export async function getCoursesList(collegeId = null, category = '') {
+  if (collegeId) {
+    const college = await getCollegeDetails(collegeId);
+    const offered = Array.isArray(college?.coursesOffered)
+      ? college.coursesOffered
+      : [];
+    return offered
+      .filter((entry) => entry?.course && entry.status !== 'inactive')
+      .map((entry) => ({
+        courseId: entry.course._id || entry.course.id,
+        collegeId: college.collegeId,
+        collegeName: college.collegeName,
+        courseName: entry.course.courseName || '',
+        courseCode: entry.course.courseCode || '',
+        stream: entry.course.category || college.category || '',
+        courseLevel: entry.course.category || '',
+        duration: entry.course.duration ? `${entry.course.duration} Years` : '—',
+        annualFee: entry.courseFees || 0,
+        seatsAvailable: entry.availableSeats || 0,
+        eligibility: entry.eligibility || entry.course.description || 'Check college details',
+      }));
   }
 
-  // 2. Mock mode active: return temporary dummy colleges with empty image slots
-  return SAMPLE_COLLEGES;
+  const qs = category ? `?category=${encodeURIComponent(category)}` : '';
+  const res = await apiRequest(`/courses${qs}`);
+  const courses = Array.isArray(res?.courses) ? res.courses : [];
+  return courses.map((crs) => ({
+    courseId: crs._id || crs.id,
+    collegeId: null,
+    collegeName: crs.category || '',
+    courseName: crs.courseName || '',
+    courseCode: crs.courseCode || '',
+    stream: crs.category || '',
+    courseLevel: crs.category || '',
+    duration: crs.duration ? `${crs.duration} Years` : '—',
+    annualFee: null,
+    seatsAvailable: null,
+    eligibility: crs.description || 'Available across affiliated colleges',
+  }));
+}
+
+export async function submitContactInquiry(payload) {
+  return apiRequest('/contact', {
+    method: 'POST',
+    body: payload,
+  });
 }

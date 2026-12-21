@@ -8,6 +8,13 @@ export default function DocumentsSection({
   getEducationLabelById,
   onOpenEdit,
 }) {
+  const handleHeaderKeyDown = (e) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      onOpenEdit('documents');
+    }
+  };
+
   return (
     <section className="sp-detail-card sp-documents-section">
       <div
@@ -15,7 +22,7 @@ export default function DocumentsSection({
         onClick={() => onOpenEdit('documents')}
         role="button"
         tabIndex={0}
-        onKeyDown={(e) => e.key === 'Enter' && onOpenEdit('documents')}
+        onKeyDown={handleHeaderKeyDown}
       >
         <div className="sp-card-title-group">
           <div>
@@ -36,7 +43,7 @@ export default function DocumentsSection({
       <div className="sp-docs-grid-4">
         {documents.map((doc) => {
           const isUploaded = doc.status === 'Uploaded';
-          const linkedLabel = getEducationLabelById(doc.linkedEducationId);
+          const linkedLabel = getEducationLabelById?.(doc.linkedEducationId);
           return (
             <div
               key={doc.id}

@@ -30,6 +30,13 @@ export default function EducationHistorySection({
 }) {
   const educationHistory = profile?.educationHistory || [];
 
+  const handleHeaderKeyDown = (e) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      onOpenEdit('education');
+    }
+  };
+
   return (
     <section className="sp-detail-card sp-education-section">
       <div
@@ -37,7 +44,7 @@ export default function EducationHistorySection({
         onClick={() => onOpenEdit('education')}
         role="button"
         tabIndex={0}
-        onKeyDown={(e) => e.key === 'Enter' && onOpenEdit('education')}
+        onKeyDown={handleHeaderKeyDown}
       >
         <div className="sp-card-title-group">
           <div>

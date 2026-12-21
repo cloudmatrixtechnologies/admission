@@ -1,5 +1,5 @@
 /* ==========================================================================
-   Portal Footer - Matches platform image1.jpeg
+   Portal Footer - 50/50 White Left to Black Right Shade
    ========================================================================== */
 
 .portal-footer {
@@ -8,11 +8,17 @@
   overflow: hidden;
   box-sizing: border-box;
   color: #ffffff;
-  /* Deep royal navy gradient with radiant corner glows */
-  background: 
-    radial-gradient(circle at -5% 100%, rgba(67, 90, 136, 0.958)0%, transparent 45%),
-    radial-gradient(circle at 105% 30%, rgba(0, 0, 0, 0.804) 0%, transparent 45%),
-    linear-gradient(135deg, #021338 0%, #172a56 55%, #132141 100%);
+  border-top: 1px solid rgba(15, 23, 42, 0.08);
+  background: linear-gradient(
+    96deg,
+    #ffffff 0%,
+    #f8fafc 16%,
+    #cbd5e1 33%,
+    #475569 50%,
+    #111827 67%,
+    #030407 82%,
+    #000000 100%
+  );
   padding: 56px 24px 28px 24px;
 }
 
@@ -22,19 +28,21 @@
   margin: 0 auto;
 }
 
-/* Main Top Row */
+/* Main Top Row - 50% Left / 50% Right Split */
 .footer-main-row {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 48px;
+  gap: 0;
   padding-bottom: 40px;
 }
 
-/* Brand Column (Left) */
+/* Brand Column (Left 50% - White Background / Dark Text) */
 .footer-brand-column {
-  flex: 0 0 340px;
-  max-width: 360px;
+  flex: 0 0 50%;
+  max-width: 50%;
+  box-sizing: border-box;
+  padding-right: 48px;
 }
 
 .footer-logo {
@@ -51,13 +59,6 @@
   object-fit: contain;
   display: block;
   flex-shrink: 0;
-}
-
-.footer-brand-name {
-  font-size: 22px;
-  font-weight: 800;
-  letter-spacing: -0.02em;
-  color: #ffffff;
 }
 
 .brand-icon-tile {
@@ -79,13 +80,15 @@
   font-size: 22px;
   font-weight: 800;
   letter-spacing: -0.02em;
-  color: #ffffff;
+  color: #0f172a;
 }
 
 .footer-tagline {
   font-size: 13.5px;
   line-height: 1.6;
-  color: rgba(255, 255, 255, 0.8);
+  color: #1e293b;
+  font-weight: 500;
+  max-width: 380px;
   margin: 0 0 18px 0;
 }
 
@@ -94,23 +97,25 @@
   align-items: center;
   gap: 8px;
   font-size: 13px;
-  font-weight: 500;
-  color: #bfdbfe;
+  font-weight: 600;
+  color: #1e3a8a;
 }
 
 .location-pin {
   font-size: 14px;
 }
 
-/* Link Columns Grid */
+/* Link Columns Grid (Right 50% - Black Background / White Text) */
 .footer-nav-grid {
-  flex: 1;
+  flex: 0 0 50%;
+  max-width: 50%;
   min-width: 0;
+  box-sizing: border-box;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 32px;
-  border-left: 1px solid rgba(255, 255, 255, 0.15);
-  padding-left: 40px;
+  gap: 24px;
+  border-left: 1px solid rgba(148, 163, 184, 0.35);
+  padding-left: 48px;
 }
 
 .footer-nav-column {
@@ -131,6 +136,7 @@
   letter-spacing: -0.01em;
   line-height: 1.25;
   flex-shrink: 0;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.55);
 }
 
 /* Smooth S-Curve SVG Connector */
@@ -160,7 +166,7 @@
 }
 
 .footer-links-list li a {
-  color: rgba(255, 255, 255, 0.8);
+  color: rgba(255, 255, 255, 0.9);
   font-size: 13.5px;
   text-decoration: none;
   transition: color 0.18s ease, transform 0.18s ease;
@@ -174,16 +180,21 @@
   text-decoration: underline;
   text-underline-offset: 3px;
 }
+
 /* Bottom Divider & Copyright */
 .footer-bottom-bar {
-  border-top: 1px solid rgba(255, 255, 255, 0.15);
+  border-top: 1px solid rgba(148, 163, 184, 0.28);
   padding-top: 24px;
   text-align: center;
 }
 
 .footer-copyright-text {
+  display: inline-block;
   font-size: 13px;
-  color: rgba(255, 255, 255, 0.65);
+  color: #ffffff;
+  background: rgba(11, 13, 18, 0.68);
+  padding: 4px 14px;
+  border-radius: 999px;
   margin: 0;
 }
 
@@ -192,6 +203,16 @@
    ========================================================================== */
 
 @media (max-width: 1024px) {
+  .portal-footer {
+    background: linear-gradient(
+      180deg,
+      #ffffff 0%,
+      #f8fafc 30%,
+      #0b0d12 44%,
+      #000000 100%
+    );
+  }
+
   .footer-main-row {
     flex-direction: column;
     gap: 36px;
@@ -200,9 +221,12 @@
   .footer-brand-column {
     flex: 1 1 100%;
     max-width: 100%;
+    padding-right: 0;
   }
 
   .footer-nav-grid {
+    flex: 1 1 100%;
+    max-width: 100%;
     width: 100%;
     border-left: none;
     padding-left: 0;
@@ -214,6 +238,13 @@
 @media (max-width: 560px) {
   .portal-footer {
     padding: 44px 18px 22px 18px;
+    background: linear-gradient(
+      180deg,
+      #ffffff 0%,
+      #f8fafc 24%,
+      #0b0d12 36%,
+      #000000 100%
+    );
   }
 
   .footer-nav-grid {

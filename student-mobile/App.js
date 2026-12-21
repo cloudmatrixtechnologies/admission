@@ -27,6 +27,26 @@ import {
 import { MobileWishlistProvider } from './src/context/MobileWishlistContext';
 import AppNavigator from './src/navigation/AppNavigator';
 
+
+
+function ActivityTracker({ children }) {
+  const { recordMeaningfulActivity, showSessionWarning } = useMobileAuth();
+
+  return (
+    <View
+      style={{ flex: 1 }}
+      onStartShouldSetResponderCapture={() => {
+        if (!showSessionWarning) {
+          recordMeaningfulActivity();
+        }
+        return false; // never block child buttons, scrolls, or inputs
+      }}
+    >
+      {children}
+    </View>
+  );
+}
+
 function SessionWarningOverlay() {
   const {
     showSessionWarning,
@@ -101,10 +121,12 @@ export default function App() {
       style={{ flex: 1, backgroundColor: '#FFFFFF' }}
     >
       <MobileAuthProvider>
-        <MobileWishlistProvider>
-          <AppNavigator />
-          <SessionWarningOverlay />
-        </MobileWishlistProvider>
+        <ActivityTracker>
+          <MobileWishlistProvider>
+            <AppNavigator />
+            <SessionWarningOverlay />
+          </MobileWishlistProvider>
+        </ActivityTracker>
       </MobileAuthProvider>
     </SafeAreaProvider>
   );
