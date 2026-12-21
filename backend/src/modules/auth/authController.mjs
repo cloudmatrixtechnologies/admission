@@ -99,27 +99,30 @@ export async function requestOtp(req, res, next) {
       }
     }
 
-// Allow password recovery only for active accounts.
-if (purpose === "passwordReset") {
-  const activeUser = await User.exists({
-    mobileNumber: mobile,
-    status: "active",
-  });
+    // Allow password recovery only for active accounts.
+    if (purpose === "passwordReset") {
+      const activeUser = await User.exists({
+        mobileNumber: mobile,
+        status: "active",
+      });
 
-  if (!activeUser) {
-    return res.status(200).json({
-      success: true,
-      message: "If eligible, a verification code will be sent.",
-    });
-  }
-}
+      if (!activeUser) {
+        return res.status(200).json({
+          success: true,
+          message: "If eligible, a verification code will be sent.",
+        });
+      }
+    }
 
-const result = await createOtp(mobile, purpose);
+    const result = await createOtp(mobile, purpose);
 
     try {
       await sendOtpSms(mobile, result.otpForDelivery);
-    } catch {
-      // Delete only this request's undelivered OTP.
+    } catch (smsError) {
+      console.error(
+        "[OTP SMS] Delivery failed:",
+        smsError?.message || "UNKNOWN_SMS_ERROR"
+      );
       try {
         await discardUndeliveredOtp({
           otpRecordId: result.otpRecordId,
