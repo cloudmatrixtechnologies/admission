@@ -167,6 +167,20 @@ export default function DashboardSidebarDrawer({
 }) {
   const navigation = useNavigation();
   const { user, setUser } = useMobileAuth();
+
+  const navItems = useMemo(() => {
+    if (user?.role !== 'parent') return PRIMARY_NAV;
+    return [
+      {
+        key: 'ParentDashboardScreen',
+        label: 'Parent Dashboard',
+        icon: 'people-outline',
+        activeIcon: 'people',
+      },
+      ...PRIMARY_NAV,
+    ];
+  }, [user?.role]);
+
   const [authToken, setAuthToken] = useState('');
   const [backendStudentId, setBackendStudentId] = useState('');
   const [internalUploading, setInternalUploading] = useState(false);
@@ -176,7 +190,6 @@ export default function DashboardSidebarDrawer({
   const [backendPhotoFailed, setBackendPhotoFailed] = useState(false);
   const [photoMenuVisible, setPhotoMenuVisible] = useState(false);
   const [photoViewerVisible, setPhotoViewerVisible] = useState(false);
-
 
   const isUploading = Boolean(uploadingPhotoProp || internalUploading);
 
@@ -230,7 +243,6 @@ export default function DashboardSidebarDrawer({
     return '';
   }, [backendStudentId, user, setUser]);
 
-  // Preload auth token & real Student Profile ID immediately (even before drawer opens)
   useEffect(() => {
     let active = true;
 
@@ -247,24 +259,23 @@ export default function DashboardSidebarDrawer({
     };
   }, [user, visible, ensureStudentId]);
 
-  // Reset localPhotoFailed whenever a new local photo URI is selected
   useEffect(() => {
     setLocalPhotoFailed(false);
   }, [user?.localPhotoUri, user?.student?.localPhotoUri, avatarUri]);
 
-
-/// Fetch backend profile photo as soon as Student ID is ready
   useEffect(() => {
     if (USE_MOCK_AUTH || !resolvedMongoId) return;
 
     let active = true;
+    setBackendPhotoFailed(false);
+
     const url = `${API_BASE_URL}/students/${resolvedMongoId}/photo${
       photoCacheBuster ? `?t=${photoCacheBuster}` : ''
     }`;
 
     (async () => {
       try {
-        const latestToken = authToken || (await getAuthToken().catch(() => ''));
+        const latestToken = (await getAuthToken().catch(() => '')) || authToken;
         const headers = {};
         if (latestToken) {
           headers.Authorization = `Bearer ${latestToken}`;
@@ -285,14 +296,12 @@ export default function DashboardSidebarDrawer({
           return;
         }
 
-        // Case 1: Backend redirected (302) to a signed S3 / CDN URL
         if (res.url && res.url !== url) {
           setBackendPhotoUri(res.url);
           setBackendPhotoFailed(false);
           return;
         }
 
-        // Case 2: Backend returned JSON containing a URL field
         if (ct.includes('application/json')) {
           const json = await res.json().catch(() => ({}));
           const remoteUrl =
@@ -306,7 +315,6 @@ export default function DashboardSidebarDrawer({
           return;
         }
 
-        // Case 3: Backend streamed raw image bytes -> convert to a valid image data URI
         const blob = await res.blob();
         const reader = new FileReader();
         reader.onloadend = () => {
@@ -336,9 +344,8 @@ export default function DashboardSidebarDrawer({
     return () => {
       active = false;
     };
-  }, [resolvedMongoId, authToken, photoCacheBuster]);
+  }, [resolvedMongoId, photoCacheBuster]);
 
-  // Priority: 1. Valid fresh local URI -> 2. Passed avatarSource -> 3. Backend photo URI
   const activeLocalUri =
     user?.localPhotoUri || user?.student?.localPhotoUri || avatarUri || '';
 
@@ -545,18 +552,18 @@ export default function DashboardSidebarDrawer({
             </View>
 
             <View style={styles.navGroup}>
-              {PRIMARY_NAV.map((item) => {
-                const isActive = activeKey === item.key;
-                return (
-                  <TouchableOpacity
-                    key={item.key}
-                    activeOpacity={0.8}
-                    style={[styles.navRow, isActive && styles.navRowActive]}
-                    onPress={() => {
-                      onClose?.();
-                      onSelectRoute?.(item.key);
-                    }}
-                  >
+              {navItems.map((item) => {
+  const isActive = activeKey === item.key;
+  return (
+    <TouchableOpacity
+      key={item.key}
+      activeOpacity={0.8}
+      style={[styles.navRow, isActive && styles.navRowActive]}
+      onPress={() => {
+        onClose?.();
+        onSelectRoute?.(item.key);
+      }}
+    >
                     <Ionicons
                       name={isActive ? item.activeIcon : item.icon}
                       size={20}

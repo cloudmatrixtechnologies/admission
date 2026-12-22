@@ -1,3 +1,4 @@
+
 import express from "express";
 import dotenv from "dotenv";
 import cors from "cors";
@@ -16,9 +17,6 @@ import telecallerRoutes from "./modules/telecaller/telecallerRoutes.mjs";
 import collegeRoutes from "./modules/colleges/collegeRoutes.mjs";
 import courseRoutes from "./modules/courses/courseRoutes.mjs";
 import leadRoutes from "./modules/leads/leadRoutes.mjs";
-import { listAdminsController } from "./modules/users/listAdminsController.mjs";
-import { requireAuth } from "./modules/auth/authMiddleware.mjs";
-import { allowRoles } from "./modules/auth/roleMiddleware.mjs";
 import applicationRoutes from "./modules/applications/applicationRoutes.mjs";
 import accountDeletionRoutes from "./modules/accountDeletion/accountDeletionRoutes.mjs";
 
@@ -38,17 +36,17 @@ import {
 import { requireTrustedOrigin } from "./middleware/requireTrustedOrigin.mjs";
 import connectDB from "./config/db.js";
 
-import {
-  runStudentDocumentRecovery,
-} from "./modules/studentDocuments/studentDocumentRecoveryService.mjs";
-
 dotenv.config();
 
 const app = express();
 
 app.set("trust proxy", 1);
 app.disable("x-powered-by");
-app.use(helmet());
+app.use(
+  helmet({
+    crossOriginResourcePolicy: { policy: "cross-origin" },
+  })
+);
 
 // CORS: allow only configured frontend origins.
 const allowedOrigins = (
@@ -122,20 +120,20 @@ app.get("/api/health", (req, res) => {
 });
 
 app.use("/api/auth", authRoutes);
-
-app.use("/api/superadmin", superAdminRoutes);
-app.use("/api/superAdmin/leads", leadRoutes);
-app.get(
-  "/api/superAdmin/listAdmins",
-  requireAuth,
-  allowRoles("superAdmin"),
-  listAdminsController
-);
 app.use("/api/superAdmin", superAdminRoutes);
+app.use("/api/super-admin/leads", leadRoutes);
 app.use("/api/managerAdmin", managerAdminRoutes);
 app.use("/api/students", studentRoutes);
 app.use("/api/reports", reportRoutes);
 app.use("/api/telecaller", telecallerRoutes);
+
+app.use("/api/colleges", collegeRoutes);
+app.use("/api/courses", courseRoutes);
+app.use("/api/applications", applicationRoutes);
+
+
+app.use("/api/accountDeletion", accountDeletionRoutes);
+
 
 // Handle unknown routes.
 app.use((req, res) => {
@@ -194,11 +192,14 @@ app.use((err, req, res, next) => {
 
 const PORT = Number(process.env.PORT) || 8000;
 
-const recoveryIntervalMs = 60 * 1000;
-
 async function startServer() {
   try {
     await connectDB();
+
+    // Ensure the unique account-deletion lock index exists.
+    await AccountDeletionLock.init();
+
+    console.log("Account deletion lock indexes initialized.");
 
     const server = app.listen(PORT, () => {
       console.log(`Server running on port ${PORT}`);
@@ -207,65 +208,73 @@ async function startServer() {
     // Start telecaller daily schedulers.
     startTelecallerSchedulers();
 
-    // Run student document recovery safely.
-    const runRecoverySafely = async () => {
-      try {
-        const summary =
-          await runStudentDocumentRecovery();
+    // Start account deletion expiry and cleanup schedulers.
+    startAccountDeletionScheduler();
 
-        if (!summary.skipped) {
-          console.log(
-            "Student document recovery:",
-            summary
-          );
-        }
+    let isShuttingDown = false;
+
+    // Graceful shutdown.
+    const shutdown = async (signal) => {
+      if (isShuttingDown) {
+        return;
+      }
+
+      isShuttingDown = true;
+
+      console.log(`${signal} received. Shutting down...`);
+
+      try {
+        // Stop telecaller scheduled jobs.
+        stopTelecallerSchedulers();
+
+        // Immediately stop account deletion timers and wait
+        // for any already-running expiry or cleanup work.
+        const accountDeletionStopped =
+          stopAccountDeletionScheduler();
+
+        // Stop accepting new HTTP connections.
+        const serverClosed = new Promise((resolve, reject) => {
+          server.close((error) => {
+            if (error) {
+              reject(error);
+              return;
+            }
+
+            resolve();
+          });
+        });
+
+        // Wait for both scheduler work and HTTP connections.
+        await Promise.all([
+          accountDeletionStopped,
+          serverClosed,
+        ]);
+
+        // Disconnect MongoDB only after both have stopped.
+        await mongoose.disconnect();
+
+        console.log(
+          "Database disconnected. Shutdown complete."
+        );
+
+        process.exit(0);
       } catch (error) {
         console.error(
-          "Student document recovery failed:",
-          error
+          "Shutdown failed:",
+          error.message
         );
+
+        process.exit(1);
       }
     };
 
-    // Run once after startup.
-    void runRecoverySafely();
+    process.once("SIGINT", () => {
+      void shutdown("SIGINT");
+    });
 
-    // Repeat recovery every 60 seconds.
-    const recoveryInterval = setInterval(() => {
-      void runRecoverySafely();
-    }, recoveryIntervalMs);
-
-    recoveryInterval.unref();
-
-    // Graceful shutdown.
-    const shutdown = (signal) => {
-      console.log(`${signal} received. Shutting down...`);
-
-      clearInterval(recoveryInterval);
-      stopTelecallerSchedulers();
-
-      server.close(async () => {
-        try {
-          await mongoose.disconnect();
-
-          console.log(
-            "Database disconnected. Shutdown complete."
-          );
-
-          process.exit(0);
-        } catch (error) {
-          console.error(
-            "Shutdown failed:",
-            error.message
-          );
-
-          process.exit(1);
-        }
-      });
-    };
-
-    process.once("SIGINT", () => shutdown("SIGINT"));
-    process.once("SIGTERM", () => shutdown("SIGTERM"));
+    process.once("SIGTERM", () => {
+      void shutdown("SIGTERM");
+    });
   } catch (error) {
     console.error(
       "Backend startup failed:",

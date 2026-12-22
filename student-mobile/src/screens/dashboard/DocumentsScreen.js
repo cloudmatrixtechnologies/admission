@@ -415,15 +415,6 @@ const uploadDocumentToBackend = async ({
     return null;
   }
 
-  console.log('UPLOAD DEBUG:', {
-    fileUri,
-    typeofUri: typeof fileUri,
-    fileName,
-    mimeType,
-    documentType,
-    educationRecordId,
-  });
-
   if (typeof fileUri !== 'string' || !fileUri.trim()) {
     throw new Error(`Invalid fileUri: ${JSON.stringify(fileUri)}`);
   }
