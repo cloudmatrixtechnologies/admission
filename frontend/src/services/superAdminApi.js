@@ -1,17 +1,25 @@
 import apiClient from "./apiClient";
 
+const TOKEN_KEYS = [
+  "auth_token",
+  "token",
+  "accessToken",
+  "admizan_token",
+  "authToken",
+  "admin_token",
+];
+
 function getStoredToken() {
-  try {
-    return (
-      localStorage.getItem("token") ||
-      localStorage.getItem("accessToken") ||
-      localStorage.getItem("admizan_token") ||
-      localStorage.getItem("authToken") ||
-      ""
-    );
-  } catch {
-    return "";
+  for (const key of TOKEN_KEYS) {
+    try {
+      const val =
+        localStorage.getItem(key) || sessionStorage.getItem(key) || "";
+      if (val) return val;
+    } catch {
+      // Ignore storage access errors
+    }
   }
+  return "";
 }
 
 function getAuthHeaders(extraHeaders = {}) {
@@ -22,16 +30,32 @@ function getAuthHeaders(extraHeaders = {}) {
   };
 }
 
+function withQuery(endpoint, params = {}) {
+  const search = new URLSearchParams();
+  for (const [key, value] of Object.entries(params || {})) {
+    if (value !== undefined && value !== null && value !== "") {
+      search.set(key, String(value));
+    }
+  }
+  const qs = search.toString();
+  return qs ? `${endpoint}?${qs}` : endpoint;
+}
+
 export const superAdminApi = {
   listAdmins: async (params = {}) => {
-    const headers = getAuthHeaders();
-    const response = await apiClient.get("/superAdmin/admins", {
-      params,
-      headers,
-    });
-    const payload = response?.data ?? response;
-    if (Array.isArray(payload)) return payload;
-    return payload?.admins ?? payload?.data ?? [];
+    try {
+      const headers = getAuthHeaders();
+      const response = await apiClient.get(
+        withQuery("/superAdmin/admins", params),
+        { headers }
+      );
+      const payload = response?.data ?? response;
+      if (Array.isArray(payload)) return payload;
+      return payload?.admins ?? payload?.data ?? [];
+    } catch (err) {
+      if (err?.status === 404 || err?.status === 401) return [];
+      throw err;
+    }
   },
 
   getAdmins: async (params = {}) => superAdminApi.listAdmins(params),
@@ -45,6 +69,7 @@ export const superAdminApi = {
   },
 
   updateAdmin: async (adminId, adminData) => {
+    if (!adminId) throw new Error("Admin ID is required.");
     const headers = getAuthHeaders();
     const response = await apiClient.patch(
       `/superAdmin/admins/${adminId}`,

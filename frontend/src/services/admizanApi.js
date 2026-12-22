@@ -1,74 +1,89 @@
-import { request } from "./apiClient";
+import apiClient, {
+  request,
+  loginAdmin,
+  logoutAdmin,
+  clearStoredAuthToken,
+  leadApi,
+  superAdminApi,
+} from "./apiClient";
+
+const LEADS_BASE = "/leads";
 
 // Auth -> /api/auth/...
-export const loginWithMobile = ({ mobileNumber, mobileCountry = "IN", password }) =>
-  request("/auth/login", {
-    method: "POST",
-    body: { mobileNumber, mobileCountry, password },
+export const loginWithMobile = ({
+  mobileNumber,
+  mobileCountry = "IN",
+  password,
+}) =>
+  loginAdmin({
+    mobileNumber,
+    mobileCountry,
+    password,
+    role: "student",
   });
 
-export const loginSuperAdminWithMobile = ({ mobileNumber, mobileCountry = "IN", password }) =>
-  request("/auth/superAdmin/login", {
-    method: "POST",
-    body: { mobileNumber, mobileCountry, password },
+export const loginSuperAdminWithMobile = ({
+  mobileNumber,
+  mobileCountry = "IN",
+  password,
+}) =>
+  loginAdmin({
+    mobileNumber,
+    mobileCountry,
+    password,
+    role: "superAdmin",
+    isSuperAdmin: true,
   });
 
 export const fetchCurrentUser = () => request("/auth/me");
 
-export const logoutSession = () =>
-  request("/auth/logout", {
-    method: "POST",
-  });
+export const logoutSession = async () => {
+  try {
+    return await logoutAdmin();
+  } catch {
+    clearStoredAuthToken();
+    return { success: true };
+  }
+};
 
 // Super Admin -> /api/superAdmin/admins
 export const createAdminAccountApi = (payload) =>
-  request("/superAdmin/admins", {
-    method: "POST",
-    body: payload,
-  });
+  superAdminApi.createAdmin(payload);
 
-// Leads -> adjust base prefix if mounted inside /students or /api/leads in your router
-const LEADS_BASE = "/students/leads";
+export const listAdminAccountsApi = (params = {}) =>
+  superAdminApi.listAdmins(params);
 
-export const fetchLeadsApi = (filters = {}) => {
-  const params = new URLSearchParams();
-  Object.entries(filters).forEach(([key, val]) => {
-    if (val !== undefined && val !== null && val !== "") {
-      params.set(key, String(val));
-    }
-  });
-  const qs = params.toString();
-  return request(qs ? `${LEADS_BASE}?${qs}` : LEADS_BASE);
-};
+// Leads -> /api/leads/...
+export const createLeadApi = (payload) => leadApi.createLead(payload);
 
-export const fetchLeadByIdApi = (leadId) => request(`${LEADS_BASE}/${leadId}`);
+export const fetchLeadsApi = (filters = {}) => leadApi.getLeads(filters);
+
+export const fetchLeadByIdApi = (leadId) => leadApi.getLeadById(leadId);
+
+export const fetchLeadCallHistoryApi = (filters = {}) =>
+  leadApi.getCallHistory(filters);
 
 export const assignLeadTelecallerApi = (leadId, telecallerId) =>
-  request(`${LEADS_BASE}/${leadId}/assign-telecaller`, {
-    method: "PATCH",
-    body: { telecallerId },
-  });
+  leadApi.assignTelecaller(leadId, { telecallerId });
 
 export const shareLeadWithAdminApi = (leadId, { adminId, adminRole }) =>
-  request(`${LEADS_BASE}/${leadId}/share`, {
-    method: "PATCH",
-    body: { adminId, adminRole },
-  });
+  leadApi.shareLead(leadId, { adminId, adminRole });
 
-export const updateLeadCallStatusApi = (leadId, { callStatus, remarks }) =>
-  request(`${LEADS_BASE}/${leadId}/call-status`, {
-    method: "PATCH",
-    body: { callStatus, remarks },
-  });
+export const updateLeadCallStatusApi = (leadId, { callStatus, remarks = "" }) =>
+  leadApi.updateCallStatus(leadId, { callStatus, remarks });
 
-export const addLeadFollowUpApi = (leadId, { followUpDate, notes }) =>
-  request(`${LEADS_BASE}/${leadId}/follow-ups`, {
-    method: "POST",
-    body: { followUpDate, notes },
-  });
+export const addLeadCallLogApi = (leadId, { outcome, remarks = "" }) =>
+  leadApi.addCallLog(leadId, { outcome, remarks });
 
-export const reviewLeadApi = (leadId, { decision, remarks }) =>
-  request(`${LEADS_BASE}/${leadId}/review`, {
-    method: "PATCH",
-    body: { decision, remarks },
-  });
+export const addLeadFollowUpApi = (
+  leadId,
+  { followUpDate, timeSlot, notes = "" }
+) => leadApi.addFollowUp(leadId, { followUpDate, timeSlot, notes });
+
+export const updateLeadFollowUpStatusApi = (leadId, followUpId, status) =>
+  leadApi.updateFollowUpStatus(leadId, followUpId, { status });
+
+export const reviewLeadApi = (leadId, { decision, remarks = "" }) =>
+  leadApi.reviewLead(leadId, { decision, remarks });
+
+export { LEADS_BASE, apiClient };
