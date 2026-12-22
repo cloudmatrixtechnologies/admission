@@ -25,6 +25,9 @@ async function connectDB() {
 mongoose.connection.on("disconnected", () => {
   console.warn("MongoDB disconnected");
 });
+mongoose.connection.on("reconnected", () => {
+  console.log("MongoDB reconnected successfully.");
+});
 
 mongoose.connection.on("error", (error) => {
   console.error("MongoDB connection error:", error.message);
