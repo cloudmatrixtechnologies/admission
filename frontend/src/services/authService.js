@@ -26,6 +26,8 @@ const LOGIN_PATHS = {
   consultationStaff: "/auth/consultationStaff/login",
 };
 
+const ALL_LOGIN_PATHS = Object.values(LOGIN_PATHS);
+
 let refreshPromise = null;
 let onSessionExpiredCallback = null;
 
@@ -112,7 +114,10 @@ async function requestWithAuth(endpoint, options = {}, _isRetry = false) {
   const isFormData =
     typeof FormData !== "undefined" && rawBody instanceof FormData;
   const body =
-    rawBody !== undefined && rawBody !== null && !isFormData && typeof rawBody !== "string"
+    rawBody !== undefined &&
+    rawBody !== null &&
+    !isFormData &&
+    typeof rawBody !== "string"
       ? JSON.stringify(rawBody)
       : rawBody;
 
@@ -129,8 +134,12 @@ async function requestWithAuth(endpoint, options = {}, _isRetry = false) {
     ...(body !== undefined ? { body } : {}),
   });
 
+  const isLoginRoute = ALL_LOGIN_PATHS.some((path) =>
+    cleanEndpoint.startsWith(path)
+  );
+
   const isAuthBypassRoute =
-    cleanEndpoint.startsWith("/auth/login") ||
+    isLoginRoute ||
     cleanEndpoint.startsWith("/auth/refresh") ||
     cleanEndpoint.startsWith("/auth/logout") ||
     cleanEndpoint.startsWith("/auth/otp/") ||
@@ -138,10 +147,7 @@ async function requestWithAuth(endpoint, options = {}, _isRetry = false) {
     cleanEndpoint.startsWith("/auth/reset-password");
 
   const canRefresh =
-    response.status === 401 &&
-    !_isRetry &&
-    !isAuthBypassRoute &&
-    (!cleanEndpoint.startsWith("/auth/me") || hasSessionMarker());
+    response.status === 401 && !_isRetry && !isAuthBypassRoute;
 
   if (canRefresh) {
     try {
@@ -406,9 +412,19 @@ export async function confirmMobileChange(payload) {
 }
 
 export const authApi = {
-  login(role, { mobileNumber, mobileCountry = "IN", password }) {
+  async login(role, { mobileNumber, mobileCountry = "IN", password }) {
     const endpoint = LOGIN_PATHS[role] || "/auth/login";
-    return postJson(endpoint, { mobileNumber, mobileCountry, password });
+    const result = await postJson(endpoint, {
+      mobileNumber: String(mobileNumber || "").trim(),
+      mobileCountry: mobileCountry || "IN",
+      password,
+    });
+
+    if (result?.success !== false) {
+      markSessionActive(true);
+    }
+
+    return result;
   },
   requestOtp: (payload) => postJson("/auth/otp/request", payload),
   verifyOtp: (payload) => postJson("/auth/otp/verify", payload),

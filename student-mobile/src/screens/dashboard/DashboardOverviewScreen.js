@@ -1,4 +1,5 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { useFocusEffect } from '@react-navigation/native';
 import {
   ActivityIndicator,
   Alert,
@@ -15,11 +16,12 @@ import {
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import * as DocumentPicker from 'expo-document-picker';
 import { Ionicons } from '@expo/vector-icons';
 import DashboardSidebarDrawer from '../../components/dashboard/DashboardSidebarDrawer';
+import AccountDeletionModal from '../../components/dashboard/AccountDeletionModal';
 import ProfileCompletionCard from '../../components/dashboard/ProfileCompletionCard';
 import { useMobileAuth } from '../../context/MobileAuthContext';
+
 import {
   apiRequest,
   USE_MOCK_AUTH,
@@ -135,10 +137,12 @@ export default function DashboardOverviewScreen({ navigation, route }) {
   const insets = useSafeAreaInsets();
   const { user, logout, signOut, setUser } = useMobileAuth();
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [deleteModalVisible, setDeleteModalVisible] = useState(false);
   const [editModalVisible, setEditModalVisible] = useState(false);
   const [localOverride, setLocalOverride] = useState({});
   const [saving, setSaving] = useState(false);
   const [showProfilePassword, setShowProfilePassword] = useState(false);
+  
 
   // Mobile number change modal state (wired to mobileChangeController.mjs)
   const [mobileModalVisible, setMobileModalVisible] = useState(false);
@@ -226,16 +230,17 @@ export default function DashboardOverviewScreen({ navigation, route }) {
   }, [student, user]);
 
   // Fetch latest student profile from backend (`GET /students`)
-  useEffect(() => {
-    let isMounted = true;
+  const authUserId =
+  user?.id || user?._id || user?.studentProfileId || user?.student?.id || '';
+
+useFocusEffect(
+  useCallback(() => {
+    if (USE_MOCK_AUTH || !user) return;
+    let isActive = true;
 
     async function syncProfileFromBackend() {
-      if (USE_MOCK_AUTH || !user) return;
-
       try {
         let serverStudent = null;
-
-        // Only try GET /students/:studentId if we already have an explicit Student Profile ID
         const explicitStudentId =
           user?.studentProfileId ||
           user?.student?.id ||
@@ -258,7 +263,7 @@ export default function DashboardOverviewScreen({ navigation, route }) {
           }
         }
 
-        if (!isMounted || !serverStudent) return;
+        if (!isActive || !serverStudent) return;
 
         const studentMongoId = String(
           serverStudent.id || serverStudent._id || ''
@@ -266,12 +271,8 @@ export default function DashboardOverviewScreen({ navigation, route }) {
 
         const normalizedServer = {
           ...serverStudent,
-          id: studentMongoId,
           studentProfileId: studentMongoId,
-          studentIdDisplay:
-            serverStudent.studentId ||
-            student?.studentIdDisplay ||
-            studentMongoId,
+          studentIdDisplay: serverStudent.studentId || studentMongoId,
           dateOfBirth: formatDateOnly(serverStudent.dateOfBirth),
         };
 
@@ -284,7 +285,10 @@ export default function DashboardOverviewScreen({ navigation, route }) {
           ...(user || {}),
           ...pickNonEmpty(normalizedServer),
           studentProfileId: studentMongoId,
-          ...(user?.role ? { role: user.role } : {}),
+          student: {
+            ...(user?.student || {}),
+            ...pickNonEmpty(normalizedServer),
+          },
         };
 
         setUser?.(mergedAuthUser);
@@ -301,9 +305,10 @@ export default function DashboardOverviewScreen({ navigation, route }) {
 
     syncProfileFromBackend();
     return () => {
-      isMounted = false;
+      isActive = false;
     };
-  }, [user?.id, user?._id]);
+  }, [authUserId, user?.role, setUser])
+);
 
   // Open Mobile Number Change Modal
   const openMobileChangeModal = (target) => {
@@ -876,30 +881,7 @@ export default function DashboardOverviewScreen({ navigation, route }) {
     }
   };
 
-  const handleDeleteAccount = () => {
-    Alert.alert(
-      'Delete Account',
-      'Are you sure you want to permanently delete your student account?',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Delete',
-          style: 'destructive',
-          onPress: async () => {
-            try {
-              const signOutFn = logout || signOut;
-              await signOutFn?.();
-            } finally {
-              navigation.reset({
-                index: 0,
-                routes: [{ name: 'MainTabs' }],
-              });
-            }
-          },
-        },
-      ]
-    );
-  };
+  const handleDeleteAccount = () => setDeleteModalVisible(true);
 
   const currentRegisteredNumberText =
     mobileChangeTarget === 'guardian'
@@ -1098,12 +1080,15 @@ export default function DashboardOverviewScreen({ navigation, route }) {
               />
 
               <Text style={styles.inputLabel}>Parent / Guardian Mobile</Text>
-              <TextInput
-                style={styles.input}
-                value={guardianMobile}
-                onChangeText={setGuardianMobile}
-                keyboardType="phone-pad"
-              />
+<TextInput
+  style={[styles.input, styles.disabledInput]}
+  value={guardianMobile}
+  editable={false}
+  selectTextOnFocus={false}
+/>
+<Text style={styles.helperNote}>
+  Managed via 3-step OTP verification (not updated by Save Personal Details).
+</Text>
 
               {isParentRole ? (
                 <>
@@ -1661,6 +1646,13 @@ export default function DashboardOverviewScreen({ navigation, route }) {
         onLogout={handleLogout}
         onDeleteAccount={handleDeleteAccount}
       />
+
+      <AccountDeletionModal
+        visible={deleteModalVisible}
+        role={user?.role === 'parent' ? 'parent' : 'student'}
+        onClose={() => setDeleteModalVisible(false)}
+        onConfirmed={handleLogout}
+      />
     </SafeAreaView>
   );
 }
@@ -2101,4 +2093,6 @@ changePasswordBtnText: {
   fontSize: 12.5,
   color: '#2563EB',
 },
+
+disabledInput: { backgroundColor: '#F1F5F9', color: '#64748B' }
 });
