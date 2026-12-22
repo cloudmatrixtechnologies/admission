@@ -67,10 +67,17 @@ export async function updateAdminPermissions(adminId, permissions) {
     throw error;
   }
 
- admin.permissions = {
-  ...(admin.permissions || {}),
-  ...permissions,
-};
+  const currentPermissions =
+    typeof admin.permissions?.toObject === "function"
+      ? admin.permissions.toObject()
+      : { ...(admin.permissions || {}) };
+
+  admin.permissions = {
+    ...currentPermissions,
+    ...permissions,
+  };
+  admin.markModified("permissions");
+
   await admin.save();
 
   return {

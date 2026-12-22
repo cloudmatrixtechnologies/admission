@@ -281,7 +281,7 @@ const IN_PROGRESS_STATUSES = new Set([
 const CONVERTED_STATUSES = new Set(["accepted", "converted"]);
 
 async function fetchLeadsFromApi() {
-  const result = await apiClient.get("/super-admin/leads");
+  const result = await apiClient.get("/superadmin/leads");
   const list = Array.isArray(result) ? result : result?.data || result?.students || [];
   return list.map(normalizeLead);
 }
