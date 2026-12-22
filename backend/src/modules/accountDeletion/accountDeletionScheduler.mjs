@@ -1,4 +1,6 @@
 
+import mongoose from "mongoose";
+
 import {
   expirePendingDeletionRequests,
 } from "./accountDeletionService.mjs";
@@ -16,9 +18,17 @@ let cleanupInterval = null;
 let expiryTask = null;
 let cleanupTask = null;
 
+function isDatabaseConnected() {
+  return mongoose.connection.readyState === 1;
+}
+
 async function runExpirySafely() {
   if (expiryTask) {
     return expiryTask;
+  }
+
+  if (!isDatabaseConnected()) {
+    return;
   }
 
   expiryTask = (async () => {
@@ -35,7 +45,7 @@ async function runExpirySafely() {
     } catch (error) {
       console.error(
         "Account deletion expiry failed:",
-        error
+        error.message
       );
     }
   })();
@@ -52,6 +62,10 @@ async function runCleanupSafely() {
     return cleanupTask;
   }
 
+  if (!isDatabaseConnected()) {
+    return;
+  }
+
   cleanupTask = (async () => {
     try {
       const summary =
@@ -66,7 +80,7 @@ async function runCleanupSafely() {
     } catch (error) {
       console.error(
         "Account deletion cleanup failed:",
-        error
+        error.message
       );
     }
   })();
@@ -83,15 +97,12 @@ export function startAccountDeletionScheduler() {
     return;
   }
 
-  // Run expiry immediately after startup.
   void runExpirySafely();
 
-  // Repeat expiry every 60 seconds.
   expiryInterval = setInterval(() => {
     void runExpirySafely();
   }, EXPIRY_INTERVAL_MS);
 
-  // Cleanup starts only after the first 60-second interval.
   cleanupInterval = setInterval(() => {
     void runCleanupSafely();
   }, CLEANUP_INTERVAL_MS);
@@ -111,7 +122,6 @@ export async function stopAccountDeletionScheduler() {
     cleanupInterval = null;
   }
 
-  // Wait for any already-running tasks before database shutdown.
   await Promise.all(
     [expiryTask, cleanupTask].filter(Boolean)
   );
