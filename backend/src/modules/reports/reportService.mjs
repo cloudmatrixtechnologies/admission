@@ -209,3 +209,49 @@ export const getLeadConversionReport = async (filters = {}) => {
     },
   ]);
 };
+export const getFollowUpResultsReport = async (filters = {}) => {
+  const match = buildMatchFilter(filters);
+
+  const pipeline = [
+    { $match: match },
+    { $unwind: "$followUps" },
+  ];
+
+  if (filters.status) {
+    pipeline.push({
+      $match: {
+        "followUps.status": filters.status,
+      },
+    });
+  }
+
+  if (filters.search) {
+    pipeline.push({
+      $match: {
+        "followUps.notes": {
+          $regex: filters.search,
+          $options: "i",
+        },
+      },
+    });
+  }
+
+  pipeline.push(
+    {
+      $group: {
+        _id: "$followUps.status",
+        totalFollowUps: { $sum: 1 },
+      },
+    },
+    {
+      $project: {
+        _id: 0,
+        status: "$_id",
+        totalFollowUps: 1,
+      },
+    },
+    { $sort: { status: 1 } }
+  );
+
+  return Lead.aggregate(pipeline);
+};

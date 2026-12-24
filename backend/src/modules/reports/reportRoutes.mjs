@@ -10,6 +10,7 @@ import {
   getCollegeLeadReportController,
   getConsultationLeadReportController,
   getLeadConversionReportController,
+  getFollowUpResultsReportController,
 } from "./reportController.mjs";
 
 const router = Router();
@@ -57,6 +58,12 @@ router.get(
   "/conversion",
   allowRoles(...reportRoles),
   getLeadConversionReportController
+);
+// Follow-up results report
+router.get(
+  "/followUpResults",
+  allowRoles("superAdmin", "managerAdmin", "telecaller"),
+  getFollowUpResultsReportController
 );
 
 export default router;

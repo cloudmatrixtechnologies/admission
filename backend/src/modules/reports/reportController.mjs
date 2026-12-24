@@ -7,6 +7,7 @@ import {
   getCollegeLeadReport,
   getConsultationLeadReport,
   getLeadConversionReport,
+  getFollowUpResultsReport,
 } from "./reportService.mjs";
 
 const createError = (message, statusCode = 400) =>
@@ -173,5 +174,22 @@ export const getLeadConversionReportController = async (
     res,
     next,
     getLeadConversionReport
+  );
+};
+export const getFollowUpResultsReportController = async (
+  req,
+  res,
+  next
+) => {
+  return handleReportRequest(
+    req,
+    res,
+    next,
+    (filters) =>
+      getFollowUpResultsReport({
+        ...filters,
+        status: req.query.status,
+        search: req.query.search,
+      })
   );
 };
