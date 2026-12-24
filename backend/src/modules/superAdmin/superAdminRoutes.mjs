@@ -8,7 +8,7 @@ import { createAdminController } from "./createAdminController.mjs";
 import { updateAdminController } from "./updateAdminController.mjs";
 import { updateAdminStatusController } from "./updateAdminStatusController.mjs";
 import { updateAdminPermissionsController } from "./updateAdminPermissionsController.mjs";
-
+import { listAdminsController } from "./listAdminsController.mjs";
 const router = Router();
 
 // Only Super Admin can create College Admin
@@ -36,6 +36,12 @@ router.patch(
   requireAuth,
   allowRoles("superAdmin"),
   updateAdminPermissionsController
+);
+router.get(
+  "/admins",
+  requireAuth,
+  allowRoles("superAdmin"),
+  listAdminsController
 );
 
 export default router;
