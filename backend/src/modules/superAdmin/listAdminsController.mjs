@@ -1,5 +1,5 @@
 
-import User from "./userModel.mjs";
+import User from "../users/userModel.mjs";
 
 export async function listAdminsController(req, res, next) {
   try {

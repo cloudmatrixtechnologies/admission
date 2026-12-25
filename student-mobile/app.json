@@ -2,13 +2,26 @@
   "expo": {
     "name": "Admizan",
     "slug": "admizan-student",
+    "version": "1.0.0",
+    "orientation": "portrait",
     "icon": "./assets/brand-logo.png",
+    "ios": {
+      "bundleIdentifier": "com.admizan.student",
+      "supportsTablet": false,
+      "infoPlist": {
+        "NSCameraUsageDescription": "Admizan needs camera access to scan marksheets, certificates, and capture your profile photo.",
+        "NSPhotoLibraryUsageDescription": "Admizan needs photo library access so you can upload marksheets, certificates, and your profile photo."
+      }
+    },
     "android": {
       "adaptiveIcon": {
         "backgroundColor": "#FFFFFF",
         "foregroundImage": "./assets/brand-logo.png"
       },
-      "package": "com.admizan.student"
+      "package": "com.admizan.student",
+      "permissions": [
+        "android.permission.CAMERA"
+      ]
     },
     "web": {
       "favicon": "./assets/brand-logo.png"
