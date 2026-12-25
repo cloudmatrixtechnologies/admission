@@ -41,8 +41,11 @@ const app = express();
 
 app.set("trust proxy", 1);
 app.disable("x-powered-by");
-app.use(helmet());
-
+app.use(
+  helmet({
+    crossOriginResourcePolicy: { policy: "cross-origin" },
+  })
+);
 // CORS: allow only configured frontend origins.
 const allowedOrigins = (
   process.env.FRONTEND_URLS || "http://localhost:5173"
