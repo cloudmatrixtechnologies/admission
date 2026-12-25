@@ -16,22 +16,21 @@ export default function CollegeDetailScreen({ route, navigation }) {
   const { isWishlisted, handleHeartPress } = useMobileWishlist();
 
   if (!college) return null;
-  const saved = isWishlisted(college.collegeId, 'college');
+
+  const collegeId = college.collegeId || college.id || college._id;
+  const saved = isWishlisted(collegeId || college);
+  const heroUri =
+    college.thumbnailImage ||
+    college.thumbnailImageUrl ||
+    college.coverImageUrl ||
+    null;
 
   const onDetailHeartPress = async () => {
-    const pendingPayload = { itemType: 'college', item: college };
-    const res = await handleHeartPress(college, 'college');
-    if (res?.requiresAuth) {
-      navigation.navigate('Login', {
-        pendingWishlist: pendingPayload,
-        redirectTo: 'Register',
-      });
-    }
+    await handleHeartPress(college);
   };
 
   return (
     <SafeAreaView style={styles.safeArea}>
-      {/* Top Bar */}
       <View style={styles.topBar}>
         <TouchableOpacity
           style={styles.backBtn}
@@ -55,38 +54,58 @@ export default function CollegeDetailScreen({ route, navigation }) {
       </View>
 
       <ScrollView showsVerticalScrollIndicator={false}>
-        <Image
-          source={{ uri: college.thumbnailImage }}
-          style={styles.heroImg}
-          resizeMode="cover"
-        />
+        {heroUri ? (
+          <Image
+            source={{ uri: heroUri }}
+            style={styles.heroImg}
+            resizeMode="cover"
+          />
+        ) : (
+          <View style={styles.heroPlaceholder}>
+            <Ionicons name="business-outline" size={44} color="#64748B" />
+            <Text style={styles.heroPlaceholderText}>No campus image available</Text>
+          </View>
+        )}
 
         <View style={styles.content}>
-          <Text style={styles.collegeName}>{college.collegeName}</Text>
+          <Text style={styles.collegeName}>
+            {college.collegeName || 'Unnamed College'}
+          </Text>
           <View style={styles.row}>
             <Ionicons name="location" size={15} color="#1D4ED8" />
             <Text style={styles.locationText}>
-              {college.city}, {college.state} • Est. {college.establishedYear}
+              {[college.city || college.district, college.state]
+                .filter(Boolean)
+                .join(', ') || 'Location TBA'}
+              {college.establishedYear ? ` • Est. ${college.establishedYear}` : ''}
             </Text>
           </View>
 
           <View style={styles.statsGrid}>
             <View style={styles.statBox}>
               <Text style={styles.statLabel}>Rating</Text>
-              <Text style={styles.statVal}>★ {college.rating} / 5</Text>
+              <Text style={styles.statVal}>
+                {college.rating != null ? `★ ${college.rating} / 5` : 'N/A'}
+              </Text>
             </View>
             <View style={styles.statBox}>
               <Text style={styles.statLabel}>Institution</Text>
-              <Text style={styles.statVal}>{college.institutionType}</Text>
+              <Text style={styles.statVal}>
+                {college.institutionType || college.category || 'N/A'}
+              </Text>
             </View>
             <View style={styles.statBox}>
               <Text style={styles.statLabel}>Total Seats</Text>
-              <Text style={styles.statVal}>{college.totalSeats}+</Text>
+              <Text style={styles.statVal}>
+                {college.totalSeats != null ? `${college.totalSeats}+` : 'N/A'}
+              </Text>
             </View>
             <View style={styles.statBox}>
               <Text style={styles.statLabel}>Annual Fee</Text>
               <Text style={styles.statVal}>
-                ₹{college.feeRange?.minFee?.toLocaleString('en-IN')}
+                {college.feeRange?.minFee != null
+                  ? `₹${Number(college.feeRange.minFee).toLocaleString('en-IN')}`
+                  : 'N/A'}
               </Text>
             </View>
           </View>
@@ -107,7 +126,7 @@ export default function CollegeDetailScreen({ route, navigation }) {
               navigation.navigate('MainTabs', {
                 screen: 'Courses',
                 params: {
-                  collegeId: college.collegeId,
+                  collegeId,
                   collegeName: college.collegeName,
                 },
               })
@@ -143,6 +162,15 @@ const styles = StyleSheet.create({
   },
   topTitle: { fontSize: 16, fontWeight: '800', color: '#0F172A' },
   heroImg: { width: '100%', height: 200, backgroundColor: '#CBD5E1' },
+  heroPlaceholder: {
+    width: '100%',
+    height: 180,
+    backgroundColor: '#E2E8F0',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+  },
+  heroPlaceholderText: { fontSize: 12.5, fontWeight: '600', color: '#475569' },
   content: { padding: 16 },
   collegeName: { fontSize: 20, fontWeight: '800', color: '#0F172A' },
   row: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 6 },
@@ -192,4 +220,3 @@ const styles = StyleSheet.create({
   },
   ctaBtnText: { color: '#FFFFFF', fontSize: 15, fontWeight: '800' },
 });
-

@@ -118,13 +118,21 @@ export default function LoginScreen({ navigation, route }) {
 
     setLoading(true);
     try {
-      await signInWithMobile({
+      const result = await signInWithMobile({
         mobileNumber: cleanMobile,
         mobileCountry,
         password,
       });
       await commitPendingWishlistItem?.();
-      navigation.navigate('DashboardOverviewScreen');
+
+      const loggedInUser =
+        result?.user || result?.data?.user || result?.data?.student || {};
+      const nextRoute =
+        loggedInUser?.role === 'parent'
+          ? 'ParentDashboardScreen'
+          : 'DashboardOverviewScreen';
+
+      navigation.navigate(nextRoute);
     } catch (err) {
       setErrorMsg(err?.message || 'Sign in failed. Please check your details.');
     } finally {

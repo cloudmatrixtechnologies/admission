@@ -12,7 +12,7 @@ function getDefaultApiBaseUrl() {
 }
 
 export const API_BASE_URL =
-  process.env.EXPO_PUBLIC_API_URL || 'http://192.168.1.10:8000/api';
+  process.env.EXPO_PUBLIC_API_URL || getDefaultApiBaseUrl();
 
 export const USE_MOCK_AUTH =
   process.env.EXPO_PUBLIC_MOCK_AUTH === 'true';
@@ -62,6 +62,8 @@ export async function saveAuthTokens({ accessToken, refreshToken }) {
     refreshToken ? setStorageItem(REFRESH_TOKEN_KEY, refreshToken) : Promise.resolve(),
   ]);
 }
+
+export const setAuthTokens = saveAuthTokens;
 
 export async function getAuthToken() {
   return getStorageItem(ACCESS_TOKEN_KEY);
@@ -124,26 +126,34 @@ async function refreshSessionTokens() {
   return refreshInFlight;
 }
 
-export async function apiRequest(endpoint, options = {}) {
+export async function apiRequest(endpoint, options = {}, _retried = false) {
   const token = await getAuthToken();
   const isFormData = options.body instanceof FormData;
+  const { skipAuthRefresh = false, headers: customHeaders, ...fetchOptions } = options;
 
   const requestHeaders = {
     ...(token ? { Authorization: `Bearer ${token}` } : {}),
     ...(!isFormData ? { 'Content-Type': 'application/json' } : {}),
-    ...(options.headers || {}),
+    ...(customHeaders || {}),
   };
 
   const response = await fetch(`${API_BASE_URL}${endpoint}`, {
-    ...options,
+    ...fetchOptions,
     headers: requestHeaders,
     body:
-      options.body && !isFormData && typeof options.body !== 'string'
-        ? JSON.stringify(options.body)
-        : options.body,
+      fetchOptions.body && !isFormData && typeof fetchOptions.body !== 'string'
+        ? JSON.stringify(fetchOptions.body)
+        : fetchOptions.body,
   });
 
- const data = await response.json().catch(() => ({}));
+  if (response.status === 401 && !skipAuthRefresh && !_retried) {
+    const newAccessToken = await refreshSessionTokens();
+    if (newAccessToken) {
+      return apiRequest(endpoint, options, true);
+    }
+  }
+
+  const data = await response.json().catch(() => ({}));
 
   if (!response.ok) {
     const error = new Error(

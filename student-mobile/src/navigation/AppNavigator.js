@@ -16,6 +16,7 @@ import MyApplicationsScreen from '../screens/dashboard/MyApplicationsScreen';
 import LoginScreen from '../screens/auth/LoginScreen';
 import RegisterScreen from '../screens/auth/RegisterScreen';
 import ForgotPasswordScreen from '../screens/auth/ForgotPasswordScreen';
+import ParentDashboardScreen from '../screens/dashboard/ParentDashboardScreen';
 
 const RootStack = createNativeStackNavigator();
 export const navigationRef = createNavigationContainerRef();
@@ -50,6 +51,10 @@ export default function AppNavigator() {
         <RootStack.Screen name="MainTabs" component={StudentTabNavigator} />
         <RootStack.Screen name="CollegeDetail" component={CollegeDetailScreen} />
         <RootStack.Screen name="Wishlist" component={WishlistScreen} />
+        <RootStack.Screen
+          name="ParentDashboardScreen"
+          component={ParentDashboardScreen}
+        />
         <RootStack.Screen
           name="DashboardOverviewScreen"
           component={DashboardOverviewScreen}
