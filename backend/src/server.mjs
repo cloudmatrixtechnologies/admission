@@ -1,4 +1,3 @@
-
 import express from "express";
 import dotenv from "dotenv";
 import cors from "cors";
@@ -17,10 +16,6 @@ import telecallerRoutes from "./modules/telecaller/telecallerRoutes.mjs";
 import collegeRoutes from "./modules/colleges/collegeRoutes.mjs";
 import courseRoutes from "./modules/courses/courseRoutes.mjs";
 import leadRoutes from "./modules/leads/leadRoutes.mjs";
-
-import { requireAuth } from "./modules/auth/authMiddleware.mjs";
-import { allowRoles } from "./modules/auth/roleMiddleware.mjs";
-
 import applicationRoutes from "./modules/applications/applicationRoutes.mjs";
 import accountDeletionRoutes from "./modules/accountDeletion/accountDeletionRoutes.mjs";
 
@@ -30,6 +25,7 @@ import {
   startAccountDeletionScheduler,
   stopAccountDeletionScheduler,
 } from "./modules/accountDeletion/accountDeletionScheduler.mjs";
+
 
 import {
   startTelecallerSchedulers,
@@ -45,12 +41,7 @@ const app = express();
 
 app.set("trust proxy", 1);
 app.disable("x-powered-by");
-
-app.use(
-  helmet({
-    crossOriginResourcePolicy: { policy: "cross-origin" },
-  })
-);
+app.use(helmet());
 
 // CORS: allow only configured frontend origins.
 const allowedOrigins = (
@@ -124,14 +115,8 @@ app.get("/api/health", (req, res) => {
 });
 
 app.use("/api/auth", authRoutes);
-
-// Super Admin routes.
 app.use("/api/superAdmin", superAdminRoutes);
-
-// Lead routes: retain both existing URL formats.
-app.use("/api/super-admin/leads", leadRoutes);
-app.use("/api/superAdmin/leads", leadRoutes);
-
+app.use("/api/superadmin/leads", leadRoutes);
 app.use("/api/managerAdmin", managerAdminRoutes);
 app.use("/api/students", studentRoutes);
 app.use("/api/reports", reportRoutes);
@@ -141,7 +126,9 @@ app.use("/api/colleges", collegeRoutes);
 app.use("/api/courses", courseRoutes);
 app.use("/api/applications", applicationRoutes);
 
+
 app.use("/api/accountDeletion", accountDeletionRoutes);
+
 
 // Handle unknown routes.
 app.use((req, res) => {
@@ -235,7 +222,8 @@ async function startServer() {
         // Stop telecaller scheduled jobs.
         stopTelecallerSchedulers();
 
-        // Stop account deletion timers and wait for running work.
+        // Immediately stop account deletion timers and wait
+        // for any already-running expiry or cleanup work.
         const accountDeletionStopped =
           stopAccountDeletionScheduler();
 
@@ -251,7 +239,7 @@ async function startServer() {
           });
         });
 
-        // Wait for scheduler work and HTTP connections.
+        // Wait for both scheduler work and HTTP connections.
         await Promise.all([
           accountDeletionStopped,
           serverClosed,

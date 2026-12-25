@@ -1,82 +1,186 @@
-import apiClient from "./apiClient";
+// frontend/src/services/superAdminApi.js
+const API_ROOT = (
+  import.meta.env.VITE_API_BASE_URL ||
+  (import.meta.env.VITE_API_URL
+    ? `${import.meta.env.VITE_API_URL.replace(/\/+$/, "")}/api`
+    : "http://localhost:8000/api")
+).replace(/\/+$/, "");
 
-const TOKEN_KEYS = [
-  "auth_token",
-  "token",
-  "accessToken",
-  "admizan_token",
-  "authToken",
-  "admin_token",
-];
+const SUPER_ADMIN_BASE = `${API_ROOT}/superAdmin`;
 
-function getStoredToken() {
-  for (const key of TOKEN_KEYS) {
-    try {
-      const val =
-        localStorage.getItem(key) || sessionStorage.getItem(key) || "";
-      if (val) return val;
-    } catch {
-      // Ignore storage access errors
-    }
-  }
-  return "";
-}
+const ALLOWED_ADMIN_ROLES = new Set([
+  "managerAdmin",
+  "collegeAdmin",
+  "consultationAdmin",
+  "telecaller",
+]);
 
-function getAuthHeaders(extraHeaders = {}) {
-  const token = getStoredToken();
+const ALLOWED_ADMIN_STATUSES = new Set(["active", "blocked"]);
+
+let onUnauthorizedHandler = null;
+export const setSuperAdminUnauthorizedHandler = (fn) => {
+  onUnauthorizedHandler = typeof fn === "function" ? fn : null;
+};
+
+function normalizeAdminRecord(doc) {
+  if (!doc || typeof doc !== "object") return null;
+
+  const id = String(doc.id || doc._id || "");
+  const role = doc.role || "";
+  const fullName = doc.fullName || doc.name || "";
+
+  const roleLabelMap = {
+    managerAdmin: "Manager Admin",
+    collegeAdmin: "College Admin",
+    consultationAdmin: "Consultation Admin",
+    telecaller: "Telecaller",
+  };
+
   return {
-    ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    ...extraHeaders,
+    ...doc,
+    id,
+    fullName,
+    name: fullName,
+    role,
+    type: doc.type || roleLabelMap[role] || role,
+    status: doc.status || "active",
+    permissions:
+      doc.permissions && typeof doc.permissions === "object"
+        ? doc.permissions
+        : {},
+    mustChangePassword: Boolean(doc.mustChangePassword),
   };
 }
 
-function withQuery(endpoint, params = {}) {
-  const search = new URLSearchParams();
-  for (const [key, value] of Object.entries(params || {})) {
-    if (value !== undefined && value !== null && value !== "") {
-      search.set(key, String(value));
+async function requestSuperAdmin(path, options = {}) {
+  const res = await fetch(`${SUPER_ADMIN_BASE}${path}`, {
+    ...options,
+    credentials: "include",
+    headers: {
+      "Content-Type": "application/json",
+      "X-CSRF-Protection": "1",
+      ...(options.headers || {}),
+    },
+  });
+
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    if (res.status === 401 && onUnauthorizedHandler) {
+      onUnauthorizedHandler(data);
     }
+
+    const err = new Error(
+      data.message || `Super Admin request failed (${res.status})`
+    );
+    err.status = res.status;
+    err.errors = Array.isArray(data.errors) ? data.errors : [];
+    throw err;
   }
-  const qs = search.toString();
-  return qs ? `${endpoint}?${qs}` : endpoint;
+
+  return data;
 }
 
 export const superAdminApi = {
-  listAdmins: async (params = {}) => {
-    try {
-      const headers = getAuthHeaders();
-      const response = await apiClient.get(
-        withQuery("/superAdmin/admins", params),
-        { headers }
-      );
-      const payload = response?.data ?? response;
-      if (Array.isArray(payload)) return payload;
-      return payload?.admins ?? payload?.data ?? [];
-    } catch (err) {
-      if (err?.status === 404 || err?.status === 401) return [];
-      throw err;
-    }
-  },
-
-  getAdmins: async (params = {}) => superAdminApi.listAdmins(params),
-
-  createAdmin: async (adminData) => {
-    const headers = getAuthHeaders();
-    const response = await apiClient.post("/superAdmin/admins", adminData, {
-      headers,
+  async listAdmins(params = {}) {
+    const qs = new URLSearchParams();
+    Object.entries(params).forEach(([k, v]) => {
+      if (v === undefined || v === null || v === "" || v === "All") return;
+      if (k === "role" && !ALLOWED_ADMIN_ROLES.has(v)) return;
+      if (k === "status" && !ALLOWED_ADMIN_STATUSES.has(v)) return;
+      qs.set(k, String(v));
     });
-    return response?.data ?? response;
+
+    const suffix = qs.toString() ? `?${qs.toString()}` : "";
+    const data = await requestSuperAdmin(`/admins${suffix}`, { method: "GET" });
+    const list = Array.isArray(data.admins)
+      ? data.admins
+      : Array.isArray(data.data)
+      ? data.data
+      : [];
+
+    return list.map(normalizeAdminRecord).filter(Boolean);
   },
 
-  updateAdmin: async (adminId, adminData) => {
+  async createAdmin(payload = {}) {
+    const body = {
+      fullName: payload.fullName?.trim(),
+      mobileNumber: payload.mobileNumber?.trim(),
+      role: payload.role,
+      passwordMode: payload.passwordMode || "auto",
+      ...(payload.mobileCountry
+        ? { mobileCountry: String(payload.mobileCountry).trim().toUpperCase() }
+        : {}),
+      ...(payload.passwordMode === "manual" && payload.password
+        ? { password: payload.password }
+        : {}),
+    };
+
+    const data = await requestSuperAdmin("/admins", {
+      method: "POST",
+      body: JSON.stringify(body),
+    });
+
+    const admin = normalizeAdminRecord(data.admin || data.data || data);
+    if (admin && data.temporaryPassword && !admin.temporaryPassword) {
+      admin.temporaryPassword = data.temporaryPassword;
+    }
+    return admin;
+  },
+
+  async updateAdmin(adminId, payload = {}) {
     if (!adminId) throw new Error("Admin ID is required.");
-    const headers = getAuthHeaders();
-    const response = await apiClient.patch(
-      `/superAdmin/admins/${adminId}`,
-      adminData,
-      { headers }
+
+    const body = {};
+    if (payload.fullName !== undefined) body.fullName = String(payload.fullName).trim();
+    if (payload.mobileNumber !== undefined) {
+      body.mobileNumber = String(payload.mobileNumber).trim();
+    }
+    if (payload.mobileCountry !== undefined && payload.mobileCountry !== "") {
+      body.mobileCountry = String(payload.mobileCountry).trim().toUpperCase();
+    }
+    if (payload.status !== undefined) body.status = payload.status;
+
+    const data = await requestSuperAdmin(`/admins/${encodeURIComponent(adminId)}`, {
+      method: "PATCH",
+      body: JSON.stringify(body),
+    });
+
+    return normalizeAdminRecord(data.admin || data.data || data);
+  },
+
+  async updateAdminStatus(adminId, status) {
+    if (!adminId) throw new Error("Admin ID is required.");
+    if (!ALLOWED_ADMIN_STATUSES.has(status)) {
+      throw new Error('Status must be "active" or "blocked".');
+    }
+
+    const data = await requestSuperAdmin(
+      `/admins/${encodeURIComponent(adminId)}/status`,
+      {
+        method: "PATCH",
+        body: JSON.stringify({ status }),
+      }
     );
-    return response?.data ?? response;
+
+    return normalizeAdminRecord(data.admin || data.data || data);
+  },
+
+  async updateAdminPermissions(adminId, permissions = {}) {
+    if (!adminId) throw new Error("Admin ID is required.");
+
+    const cleanedPermissions = Object.fromEntries(
+      Object.entries(permissions).filter(([, value]) => typeof value === "boolean")
+    );
+
+    const data = await requestSuperAdmin(
+      `/admins/${encodeURIComponent(adminId)}/permissions`,
+      {
+        method: "PATCH",
+        body: JSON.stringify({ permissions: cleanedPermissions }),
+      }
+    );
+
+    return normalizeAdminRecord(data.admin || data.data || data);
   },
 };
 
