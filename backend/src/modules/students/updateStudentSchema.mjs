@@ -65,7 +65,7 @@ const academicUpdateSchema = z
             maximumMarks: z
               .number()
               .min(1, "Maximum marks must be at least 1."),
-            
+
             percentage: z
               .number()
               .min(0)
@@ -200,7 +200,9 @@ export const updateStudentSchema = z
       .optional(),
 
     bloodGroup: z
-      .enum(["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"])
+      .enum(["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-",
+        "A1+", "A1-", "A2+", "A2-", "A1B+", "A1B-",
+        "A2B+", "A2B-", "Bombay oh"])
       .optional(),
 
     academic: academicUpdateSchema.optional(),
