@@ -118,18 +118,30 @@ export async function requestOtp(req, res, next) {
 
     try {
       await sendOtpSms(mobile, result.otpForDelivery);
-    } catch (smsError) {
-      console.error(
-        "[OTP SMS] Delivery failed:",
-        smsError?.message || "UNKNOWN_SMS_ERROR"
-      );
-      try {
-        await discardUndeliveredOtp({
-          otpRecordId: result.otpRecordId,
-          otpHash: result.otpHash,
-        });
-      } catch {
-        // Do not expose internal errors or OTP details.
+       } catch (smsError) {
+      const errorCode =
+        typeof smsError?.message === "string"
+          ? smsError.message
+          : "UNKNOWN_SMS_ERROR";
+
+      console.error("[OTP SMS] Delivery failed:", errorCode);
+
+      const definiteFailureCodes = new Set([
+        "SMS_PROVIDER_NOT_CONFIGURED",
+        "INVALID_FAST2SMS_MESSAGE_ID",
+        "INVALID_MOBILE",
+        "SMS_PROVIDER_REJECTED",
+      ]);
+
+      if (definiteFailureCodes.has(errorCode)) {
+        try {
+          await discardUndeliveredOtp({
+            otpRecordId: result.otpRecordId,
+            otpHash: result.otpHash,
+          });
+        } catch {
+          console.error("[OTP SMS] OTP cleanup failed.");
+        }
       }
 
       return res.status(503).json({

@@ -1,10 +1,12 @@
+
+import "./config/env.mjs";
 import express from "express";
-import dotenv from "dotenv";
 import cors from "cors";
 import cookieParser from "cookie-parser";
 import helmet from "helmet";
 import rateLimit from "express-rate-limit";
 import mongoose from "mongoose";
+import { RedisStore } from "rate-limit-redis";
 
 import authRoutes from "./modules/auth/authRoutes.mjs";
 import superAdminRoutes from "./modules/superAdmin/superAdminRoutes.mjs";
@@ -16,6 +18,11 @@ import telecallerRoutes from "./modules/telecaller/telecallerRoutes.mjs";
 import collegeRoutes from "./modules/colleges/collegeRoutes.mjs";
 import courseRoutes from "./modules/courses/courseRoutes.mjs";
 import leadRoutes from "./modules/leads/leadRoutes.mjs";
+
+import { listAdminsController } from "./modules/superAdmin/listAdminsController.mjs";
+import { requireAuth } from "./modules/auth/authMiddleware.mjs";
+import { allowRoles } from "./modules/auth/roleMiddleware.mjs";
+
 import applicationRoutes from "./modules/applications/applicationRoutes.mjs";
 import accountDeletionRoutes from "./modules/accountDeletion/accountDeletionRoutes.mjs";
 
@@ -26,7 +33,6 @@ import {
   stopAccountDeletionScheduler,
 } from "./modules/accountDeletion/accountDeletionScheduler.mjs";
 
-
 import {
   startTelecallerSchedulers,
   stopTelecallerSchedulers,
@@ -35,17 +41,25 @@ import {
 import { requireTrustedOrigin } from "./middleware/requireTrustedOrigin.mjs";
 import connectDB from "./config/db.js";
 
-dotenv.config();
+import {
+  connectValkey,
+  getValkeyClient,
+  closeValkey,
+} from "./config/valkey.mjs";
+
+
 
 const app = express();
 
 app.set("trust proxy", 1);
 app.disable("x-powered-by");
+
 app.use(
   helmet({
     crossOriginResourcePolicy: { policy: "cross-origin" },
   })
 );
+
 // CORS: allow only configured frontend origins.
 const allowedOrigins = (
   process.env.FRONTEND_URLS || "http://localhost:5173"
@@ -82,15 +96,33 @@ app.use(
 
 app.use(cookieParser());
 
+// Shared Valkey store in production.
+// Local development retains the default in-memory store.
+const generalRateLimitStore =
+  process.env.NODE_ENV === "production"
+    ? new RedisStore({
+      prefix: "admizan:ratelimit:",
+      sendCommandCluster: ({ key, isReadOnly, command }) =>
+        getValkeyClient().sendCommand(
+          key,
+          isReadOnly,
+          command
+        ),
+    })
+    : undefined;
+
 // General API rate limit.
 app.use(
   "/api",
   rateLimit({
     windowMs: 15 * 60 * 1000,
     limit: 500,
-    skip: (req) => req.path.startsWith("/auth"),
+    skip: (req) =>
+      req.path.startsWith("/auth") || req.path === "/health",
     standardHeaders: true,
     legacyHeaders: false,
+    store: generalRateLimitStore,
+    passOnStoreError: false,
     message: {
       success: false,
       message: "Too many requests. Please try again later.",
@@ -110,16 +142,40 @@ app.get("/", (req, res) => {
 app.get("/api/health", (req, res) => {
   const databaseConnected = mongoose.connection.readyState === 1;
 
-  return res.status(databaseConnected ? 200 : 503).json({
-    success: databaseConnected,
+  let valkeyConnected = true;
+
+  if (process.env.NODE_ENV === "production") {
+    try {
+      valkeyConnected = getValkeyClient().isReady;
+    } catch {
+      valkeyConnected = false;
+    }
+  }
+
+  const servicesConnected = databaseConnected && valkeyConnected;
+
+  return res.status(servicesConnected ? 200 : 503).json({
+    success: servicesConnected,
     message: "Admission Panel API health check",
     database: databaseConnected ? "connected" : "disconnected",
+    valkey: valkeyConnected ? "connected" : "disconnected",
   });
 });
 
 app.use("/api/auth", authRoutes);
+
 app.use("/api/superAdmin", superAdminRoutes);
 app.use("/api/superadmin/leads", leadRoutes);
+
+
+
+app.get(
+  "/api/superAdmin/listAdmins",
+  requireAuth,
+  allowRoles("superAdmin"),
+  listAdminsController
+);
+
 app.use("/api/managerAdmin", managerAdminRoutes);
 app.use("/api/students", studentRoutes);
 app.use("/api/reports", reportRoutes);
@@ -129,9 +185,7 @@ app.use("/api/colleges", collegeRoutes);
 app.use("/api/courses", courseRoutes);
 app.use("/api/applications", applicationRoutes);
 
-
 app.use("/api/accountDeletion", accountDeletionRoutes);
-
 
 // Handle unknown routes.
 app.use((req, res) => {
@@ -170,8 +224,8 @@ app.use((err, req, res, next) => {
 
   const statusCode =
     Number.isInteger(err.statusCode) &&
-    err.statusCode >= 400 &&
-    err.statusCode < 500
+      err.statusCode >= 400 &&
+      err.statusCode < 500
       ? err.statusCode
       : 500;
 
@@ -193,6 +247,11 @@ const PORT = Number(process.env.PORT) || 8000;
 async function startServer() {
   try {
     await connectDB();
+
+    // Connect shared Valkey store in production.
+    if (process.env.NODE_ENV === "production") {
+      await connectValkey();
+    }
 
     // Ensure the unique account-deletion lock index exists.
     await AccountDeletionLock.init();
@@ -225,8 +284,8 @@ async function startServer() {
         // Stop telecaller scheduled jobs.
         stopTelecallerSchedulers();
 
-        // Immediately stop account deletion timers and wait
-        // for any already-running expiry or cleanup work.
+        // Stop account deletion timers and wait
+        // for already-running expiry or cleanup work.
         const accountDeletionStopped =
           stopAccountDeletionScheduler();
 
@@ -242,13 +301,31 @@ async function startServer() {
           });
         });
 
-        // Wait for both scheduler work and HTTP connections.
-        await Promise.all([
-          accountDeletionStopped,
-          serverClosed,
-        ]);
+        // Force-close remaining HTTP connections after 30 seconds.
+        const httpShutdownTimer = setTimeout(() => {
+          console.warn(
+            "HTTP shutdown timeout reached. Closing remaining connections."
+          );
 
-        // Disconnect MongoDB only after both have stopped.
+          server.closeAllConnections();
+        }, 30_000);
+
+        // Wait for HTTP connections to close.
+        try {
+          await serverClosed;
+        } finally {
+          clearTimeout(httpShutdownTimer);
+        }
+
+        // Wait for Account Deletion scheduler work to finish.
+        await accountDeletionStopped;
+
+        // Close Valkey after application work has stopped.
+        if (process.env.NODE_ENV === "production") {
+          await closeValkey();
+        }
+
+        // Disconnect MongoDB.
         await mongoose.disconnect();
 
         console.log(
@@ -279,7 +356,29 @@ async function startServer() {
       error.message
     );
 
-    process.exit(1);
+    // Close Valkey if it was initialized.
+    if (process.env.NODE_ENV === "production") {
+      try {
+        await closeValkey();
+      } catch (cleanupError) {
+        console.error(
+          "Valkey startup cleanup failed:",
+          cleanupError.message
+        );
+      }
+    }
+
+    // Disconnect MongoDB if it was initialized.
+    try {
+      await mongoose.disconnect();
+    } catch (cleanupError) {
+      console.error(
+        "MongoDB startup cleanup failed:",
+        cleanupError.message
+      );
+    }
+
+    process.exitCode = 1;
   }
 }
 
