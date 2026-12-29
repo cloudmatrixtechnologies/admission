@@ -32,8 +32,6 @@ const ALL_STORAGE_KEYS = [USER_STORAGE_KEY, ...STUDENT_DATA_STORAGE_KEYS];
 
 const WARNING_AFTER_MS = 13 * 60 * 1000; // 13 minutes -> change to 15 * 1000 to test
 const AUTO_LOGOUT_AFTER_MS = 15 * 60 * 1000; // 15 minutes -> change to 25 * 1000 to test
-//const WARNING_AFTER_MS = 10 * 1000;
-//const AUTO_LOGOUT_AFTER_MS = 15 * 1000;
 const ACTIVITY_SYNC_INTERVAL_MS = 2 * 60 * 1000; // Sync to backend at most every 2 min
 
 const MobileAuthContext = createContext(null);
@@ -282,6 +280,25 @@ export function MobileAuthProvider({ children }) {
 
     const serverUser =
       result?.user || result?.data?.user || result?.data?.student || {};
+    const serverStudent = result?.student || result?.data?.student || {};
+
+    const resolvedStudentId =
+      serverUser?.studentIdDisplay ||
+      serverUser?.studentId ||
+      serverStudent?.studentIdDisplay ||
+      serverStudent?.studentId ||
+      result?.studentIdDisplay ||
+      result?.studentId ||
+      result?.data?.studentId ||
+      '';
+
+    const resolvedStudentProfileId =
+      result?.studentProfileId ||
+      serverStudent?.id ||
+      serverStudent?._id ||
+      serverUser?.studentProfileId ||
+      '';
+
     const cleanPassword = String(
       formData?.password ||
         serverUser?.password ||
@@ -292,6 +309,15 @@ export function MobileAuthProvider({ children }) {
     const profile = {
       ...formData,
       ...serverUser,
+      ...(resolvedStudentId
+        ? {
+            studentId: resolvedStudentId,
+            studentIdDisplay: resolvedStudentId,
+          }
+        : {}),
+      ...(resolvedStudentProfileId
+        ? { studentProfileId: String(resolvedStudentProfileId) }
+        : {}),
       fullName: serverUser?.fullName || formData.fullName,
       email: serverUser?.email || formData.email,
       dateOfBirth:
