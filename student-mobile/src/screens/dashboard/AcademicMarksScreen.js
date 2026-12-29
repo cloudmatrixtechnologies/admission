@@ -19,6 +19,7 @@ import DashboardSidebarDrawer from '../../components/dashboard/DashboardSidebarD
 import ProfileCompletionCard from '../../components/dashboard/ProfileCompletionCard';
 import { useMobileAuth } from '../../context/MobileAuthContext';
 import { apiRequest, USE_MOCK_AUTH } from '../../services/mobileApiClient';
+import AccountDeletionModal from '../../components/dashboard/AccountDeletionModal';
 
 const BRAND_LOGO = require('../../../assets/brand_icon.png');
 
@@ -59,6 +60,7 @@ function createEmptySubjectRow() {
 export default function AcademicMarksScreen({ navigation }) {
   const { user, logout, signOut } = useMobileAuth();
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [deleteModalVisible, setDeleteModalVisible] = useState(false);
   const [educationRecords, setEducationRecords] = useState([]);
   const [academic, setAcademic] = useState(null);
   const [selectedRecordId, setSelectedRecordId] = useState('');
@@ -540,20 +542,7 @@ export default function AcademicMarksScreen({ navigation }) {
     }
   };
 
-  const handleDeleteAccount = () => {
-    Alert.alert(
-      'Delete Account',
-      'Are you sure you want to permanently delete your student account?',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Delete',
-          style: 'destructive',
-          onPress: handleLogout,
-        },
-      ]
-    );
-  };
+  const handleDeleteAccount = () => setDeleteModalVisible(true);
 
   const activeStructure =
     activeRecord?.resultStructure &&
@@ -1284,6 +1273,13 @@ export default function AcademicMarksScreen({ navigation }) {
         }}
         onLogout={handleLogout}
         onDeleteAccount={handleDeleteAccount}
+      />
+
+      <AccountDeletionModal
+        visible={deleteModalVisible}
+        role={user?.role === 'parent' ? 'parent' : 'student'}
+        onClose={() => setDeleteModalVisible(false)}
+        onConfirmed={handleLogout}
       />
     </SafeAreaView>
   );

@@ -168,14 +168,19 @@ export default function DashboardOverviewScreen({ navigation, route }) {
   const [pwdLoading, setPwdLoading] = useState(false);
   const [pwdError, setPwdError] = useState('');
 
-  const isParentRole = user?.role === 'parent';
+const isParentRole = user?.role === 'parent';
+  const isParentChangingStudentMobile =
+    isParentRole && mobileChangeTarget === 'student';
 
   const student = useMemo(() => {
     const reg = route?.params?.registeredProfile || route?.params?.payload || {};
-    const authUser = user?.student || user || {};
+    const authUser = {
+      ...pickNonEmpty(user || {}),
+      ...pickNonEmpty(user?.student || {}),
+    };
 
     const merged = {
-      ...pickNonEmpty(authUser),
+      ...authUser,
       ...pickNonEmpty(reg),
       ...pickNonEmpty(localOverride),
     };
@@ -193,8 +198,20 @@ export default function DashboardOverviewScreen({ navigation, route }) {
       merged.studentPassword ||
       '';
 
+    const studentMob =
+      merged.studentMobile ||
+      merged.studentAccount?.mobileNumber ||
+      (!isParentRole ? merged.mobileNumber : '');
+
+    const guardianMob =
+      merged.guardianMobile ||
+      merged.parentAccount?.mobileNumber ||
+      (isParentRole ? merged.mobileNumber : '');
+
     return {
       ...merged,
+      mobileNumber: studentMob || '',
+      guardianMobile: guardianMob || '',
       studentIdDisplay: resolvedDisplayId,
       password: resolvedPassword,
       studentIdPassword: resolvedPassword,
@@ -211,7 +228,7 @@ export default function DashboardOverviewScreen({ navigation, route }) {
         authUser?.currentAddress ||
         undefined,
     };
-  }, [user, route?.params, localOverride]);
+  }, [user, route?.params, localOverride, isParentRole]);
 
   const resolvedMongoId = useMemo(() => {
     const candidates = [
@@ -281,15 +298,24 @@ useFocusEffect(
           ...pickNonEmpty(normalizedServer),
         }));
 
-        const mergedAuthUser = {
-          ...(user || {}),
-          ...pickNonEmpty(normalizedServer),
-          studentProfileId: studentMongoId,
-          student: {
-            ...(user?.student || {}),
-            ...pickNonEmpty(normalizedServer),
-          },
-        };
+        const mergedAuthUser = isParentRole
+          ? {
+              ...(user || {}),
+              studentProfileId: studentMongoId,
+              student: {
+                ...(user?.student || {}),
+                ...pickNonEmpty(normalizedServer),
+              },
+            }
+          : {
+              ...(user || {}),
+              ...pickNonEmpty(normalizedServer),
+              studentProfileId: studentMongoId,
+              student: {
+                ...(user?.student || {}),
+                ...pickNonEmpty(normalizedServer),
+              },
+            };
 
         setUser?.(mergedAuthUser);
         await AsyncStorage.setItem(
@@ -358,13 +384,26 @@ useFocusEffect(
     setMobileChangeError('');
     try {
       if (!USE_MOCK_AUTH) {
-        await apiRequest(MOBILE_CHANGE_REQUEST_ENDPOINT, {
-          method: 'POST',
-          body: {
-            mobileNumber: cleanNum,
-            mobileCountry: cleanCountry,
-          },
-        });
+        if (isParentChangingStudentMobile) {
+          if (!isMongoObjectId(resolvedMongoId)) {
+            throw new Error('Student profile ID not found.');
+          }
+          await apiRequest(`/students/${resolvedMongoId}/login-mobile/request`, {
+            method: 'POST',
+            body: {
+              mobileNumber: cleanNum,
+              mobileCountry: cleanCountry,
+            },
+          });
+        } else {
+          await apiRequest(MOBILE_CHANGE_REQUEST_ENDPOINT, {
+            method: 'POST',
+            body: {
+              mobileNumber: cleanNum,
+              mobileCountry: cleanCountry,
+            },
+          });
+        }
       }
       setMobileChangeStep(2);
     } catch (err) {
@@ -393,7 +432,11 @@ useFocusEffect(
       if (USE_MOCK_AUTH) {
         setVerificationToken('mock_verification_token_43_chars_long_12345');
       } else {
-        const res = await apiRequest(MOBILE_CHANGE_VERIFY_ENDPOINT, {
+        const endpoint = isParentChangingStudentMobile
+          ? `/students/${resolvedMongoId}/login-mobile/verify`
+          : MOBILE_CHANGE_VERIFY_ENDPOINT;
+
+        const res = await apiRequest(endpoint, {
           method: 'POST',
           body: {
             mobileNumber: cleanNum,
@@ -423,7 +466,11 @@ useFocusEffect(
     const cleanPass = String(currentAccountPassword || '');
 
     if (!cleanPass) {
-      setMobileChangeError('Current password is required.');
+      setMobileChangeError(
+        isParentChangingStudentMobile
+          ? 'Parent current password is required.'
+          : 'Current password is required.'
+      );
       return;
     }
 
@@ -431,7 +478,11 @@ useFocusEffect(
     setMobileChangeError('');
     try {
       if (!USE_MOCK_AUTH) {
-        await apiRequest(MOBILE_CHANGE_CONFIRM_ENDPOINT, {
+        const endpoint = isParentChangingStudentMobile
+          ? `/students/${resolvedMongoId}/login-mobile/confirm`
+          : MOBILE_CHANGE_CONFIRM_ENDPOINT;
+
+        await apiRequest(endpoint, {
           method: 'POST',
           body: {
             mobileNumber: cleanNum,
@@ -442,6 +493,21 @@ useFocusEffect(
         });
 
         setMobileModalVisible(false);
+
+        if (isParentChangingStudentMobile) {
+          setLocalOverride((prev) => ({
+            ...prev,
+            mobileCountry: cleanCountry,
+            mobileNumber: cleanNum,
+            studentMobile: cleanNum,
+          }));
+          Alert.alert(
+            'Student Mobile Updated',
+            'Student login mobile number has been updated successfully.'
+          );
+          return;
+        }
+
         Alert.alert(
           'Mobile Number Updated',
           'Mobile number changed successfully. Please log in again with your new mobile number.',
@@ -671,7 +737,7 @@ useFocusEffect(
       {
         label: 'Student Mobile',
         value: formatPhoneWithCountry(student?.mobileCountry, student?.mobileNumber),
-        canChangeMobile: USE_MOCK_AUTH || !isParentRole,
+        canChangeMobile: true,
         mobileTarget: 'student',
       },
       {
@@ -1548,10 +1614,17 @@ useFocusEffect(
                     <Text style={{ fontFamily: 'Prompt_700Bold', color: '#15803D' }}>
                       {formatPhoneWithCountry(newMobileCountry, newMobileNumber)}
                     </Text>{' '}
-                    verified. Enter your current account password to confirm the change.
+                    verified.{' '}
+                    {isParentChangingStudentMobile
+                      ? 'Use your parent account password to confirm the student mobile change.'
+                      : 'Enter your current account password to confirm the change.'}
                   </Text>
 
-                  <Text style={styles.inputLabel}>Current Account Password</Text>
+                  <Text style={styles.inputLabel}>
+                    {isParentChangingStudentMobile
+                      ? 'Parent Current Password'
+                      : 'Current Account Password'}
+                  </Text>
                   <View style={styles.passwordInputRow}>
                     <TextInput
                       style={styles.passwordFlexInput}
@@ -1560,7 +1633,11 @@ useFocusEffect(
                       secureTextEntry={!showConfirmCurrentPass}
                       autoCapitalize="none"
                       maxLength={128}
-                      placeholder="Enter your current password"
+                      placeholder={
+                        isParentChangingStudentMobile
+                          ? 'Enter parent current password'
+                          : 'Enter your current password'
+                      }
                     />
                     <TouchableOpacity
                       activeOpacity={0.75}

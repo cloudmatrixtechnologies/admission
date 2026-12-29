@@ -109,10 +109,16 @@
 }
 
 .cvd-sec-title {
-  margin: 0;
-  font-size: 16px;
-  font-weight: 800;
-  color: #0f172a;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.cvd-sec-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
 }
 
 .cvd-info-grid {
@@ -286,4 +292,11 @@
   font-size: 12px;
   font-weight: 700;
   color: #334155;
+}
+
+.stat-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
 }

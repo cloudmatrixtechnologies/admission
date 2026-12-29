@@ -2,14 +2,13 @@
 import { request } from "./apiClient";
 
 /**
- * Fetch colleges for home page feed
- * Aligned with GET /api/colleges/home-feed endpoint
+ * Fetch published colleges from GET /api/colleges
  */
-export async function getHomeFeedColleges(filters = {}) {
+export async function getPublishedColleges(filters = {}) {
   const params = new URLSearchParams();
 
   if (filters.searchQuery?.trim()) {
-    params.append("q", filters.searchQuery.trim());
+    params.append("search", filters.searchQuery.trim());
   }
 
   if (filters.selectedDistrict && filters.selectedDistrict !== "All") {
@@ -18,16 +17,27 @@ export async function getHomeFeedColleges(filters = {}) {
 
   if (filters.selectedStream) {
     params.append("collegeType", filters.selectedStream);
-    params.append("stream", filters.selectedStream);
   }
 
   const queryString = params.toString() ? `?${params.toString()}` : "";
-  return request(`/colleges/home-feed${queryString}`);
+  return request(`/colleges${queryString}`);
+}
+
+/**
+ * Kept as an alias so existing imports keep working
+ */
+export const getHomeFeedColleges = getPublishedColleges;
+
+/**
+ * Fetch a single published college from GET /api/colleges/:collegeId
+ */
+export async function getCollegeById(collegeId) {
+  if (!collegeId) throw new Error("College ID is required");
+  return request(`/colleges/${collegeId}`);
 }
 
 /**
  * Toggle college bookmark status
- * Aligned with POST /api/wishlist/toggle endpoint
  */
 export async function toggleWishlist(collegeId) {
   return request("/wishlist/toggle", {

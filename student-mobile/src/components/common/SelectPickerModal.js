@@ -8,6 +8,7 @@ import {
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 export default function SelectPickerModal({
   visible,
@@ -17,6 +18,8 @@ export default function SelectPickerModal({
   onSelect,
   onClose,
 }) {
+  const insets = useSafeAreaInsets();
+
   return (
     <Modal
       visible={Boolean(visible)}
@@ -25,7 +28,12 @@ export default function SelectPickerModal({
       onRequestClose={onClose}
     >
       <View style={styles.modalOverlay}>
-        <View style={styles.modalCard}>
+        <View
+          style={[
+            styles.modalCard,
+            { paddingBottom: Math.max(insets.bottom, 20) },
+          ]}
+        >
           <View style={styles.modalHeader}>
             <Text style={styles.modalTitle}>{title}</Text>
             <TouchableOpacity onPress={onClose}>
@@ -37,6 +45,7 @@ export default function SelectPickerModal({
             data={options}
             keyExtractor={(item, idx) => `${String(item.value)}-${idx}`}
             keyboardShouldPersistTaps="handled"
+            contentContainerStyle={styles.listContent}
             renderItem={({ item }) => {
               const isSelected = item.value === selectedValue;
               return (
@@ -75,7 +84,8 @@ const styles = StyleSheet.create({
     borderTopLeftRadius: 18,
     borderTopRightRadius: 18,
     maxHeight: '72%',
-    padding: 16,
+    paddingTop: 16,
+    paddingHorizontal: 16,
   },
   modalHeader: {
     flexDirection: 'row',
@@ -87,6 +97,9 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: '800',
     color: '#0F172A',
+  },
+  listContent: {
+    paddingBottom: 8,
   },
   optionRow: {
     flexDirection: 'row',

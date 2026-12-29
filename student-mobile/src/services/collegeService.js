@@ -10,12 +10,15 @@ export const STREAM_CATEGORIES = [
 ];
 
 export function normalizeCollege(raw = {}) {
-  const collegeId = raw._id || raw.collegeId || raw.id;
+  const collegeId = raw._id || raw.collegeId || raw.id || null;
   const fees = Array.isArray(raw.coursesOffered)
     ? raw.coursesOffered
         .map((c) => Number(c?.courseFees || 0))
-        .filter((n) => n > 0)
+        .filter((n) => Number.isFinite(n) && n > 0)
     : [];
+
+  const thumbnailImageUrl = raw.thumbnailImageUrl || null;
+  const coverImageUrl = raw.coverImageUrl || null;
 
   return {
     ...raw,
@@ -27,8 +30,10 @@ export function normalizeCollege(raw = {}) {
     city: raw.district || raw.city || '',
     district: raw.district || '',
     state: raw.state || 'Tamil Nadu',
-    thumbnailImage: raw.thumbnailImageUrl || raw.coverImageUrl || null,
-    coverImage: raw.coverImageUrl || raw.thumbnailImageUrl || null,
+    thumbnailImageUrl,
+    coverImageUrl,
+    thumbnailImage: thumbnailImageUrl || coverImageUrl || null,
+    coverImage: coverImageUrl || thumbnailImageUrl || null,
     feeRange:
       fees.length > 0
         ? { minFee: Math.min(...fees), maxFee: Math.max(...fees) }
@@ -61,26 +66,37 @@ export async function getCoursesList(collegeId = null, category = '') {
       : [];
     return offered
       .filter((entry) => entry?.course && entry.status !== 'inactive')
-      .map((entry) => ({
-        courseId: entry.course._id || entry.course.id,
-        collegeId: college.collegeId,
-        collegeName: college.collegeName,
-        courseName: entry.course.courseName || '',
-        courseCode: entry.course.courseCode || '',
-        stream: entry.course.category || college.category || '',
-        courseLevel: entry.course.category || '',
-        duration: entry.course.duration ? `${entry.course.duration} Years` : '—',
-        annualFee: entry.courseFees || 0,
-        seatsAvailable: entry.availableSeats || 0,
-        eligibility: entry.eligibility || entry.course.description || 'Check college details',
-      }));
+      .map((entry) => {
+        const courseObj =
+          typeof entry.course === 'object' ? entry.course : { _id: entry.course };
+        return {
+          courseId: courseObj._id || courseObj.id,
+          _id: courseObj._id || courseObj.id,
+          collegeId: college.collegeId,
+          collegeName: college.collegeName,
+          courseName: courseObj.courseName || '',
+          courseCode: courseObj.courseCode || '',
+          stream: courseObj.category || college.category || '',
+          courseLevel: courseObj.category || '',
+          duration: courseObj.duration ? `${courseObj.duration} Years` : '—',
+          annualFee: entry.courseFees ?? 0,
+          seatsAvailable: entry.availableSeats ?? 0,
+          eligibility:
+            entry.eligibility || courseObj.description || 'Check college details',
+        };
+      });
   }
 
   const qs = category ? `?category=${encodeURIComponent(category)}` : '';
   const res = await apiRequest(`/courses${qs}`);
-  const courses = Array.isArray(res?.courses) ? res.courses : [];
+  const courses = Array.isArray(res?.courses)
+    ? res.courses
+    : Array.isArray(res?.data)
+      ? res.data
+      : [];
   return courses.map((crs) => ({
     courseId: crs._id || crs.id,
+    _id: crs._id || crs.id,
     collegeId: null,
     collegeName: crs.category || '',
     courseName: crs.courseName || '',

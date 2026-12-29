@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { View, Text, Image, TouchableOpacity, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
@@ -6,10 +6,38 @@ import { useMobileWishlist } from '../context/MobileWishlistContext';
 
 function getBadgeStyle(badge) {
   if (!badge) return null;
-  const lower = badge.toLowerCase();
+  const lower = String(badge).toLowerCase();
   if (lower.includes('popular')) return { bg: '#7C3AED', label: badge };
   if (lower.includes('trend')) return { bg: '#EA580C', label: badge };
   return { bg: '#16A34A', label: badge };
+}
+
+function getCollegeId(college = {}) {
+  return college.collegeId || college._id || college.id || '';
+}
+
+function getCollegeImageUri(college = {}) {
+  return (
+    college.thumbnailImageUrl ||
+    college.coverImageUrl ||
+    college.thumbnailImage ||
+    null
+  );
+}
+
+function getFeeRange(college = {}) {
+  if (college.feeRange && (college.feeRange.minFee != null || college.feeRange.maxFee != null)) {
+    return college.feeRange;
+  }
+  const offerings = Array.isArray(college.coursesOffered) ? college.coursesOffered : [];
+  const fees = offerings
+    .map((item) => Number(item?.courseFees))
+    .filter((n) => Number.isFinite(n) && n > 0);
+  if (fees.length === 0) return null;
+  return {
+    minFee: Math.min(...fees),
+    maxFee: Math.max(...fees),
+  };
 }
 
 export default function CollegeListCard({
@@ -23,9 +51,27 @@ export default function CollegeListCard({
   const { isWishlisted, handleHeartPress } = useMobileWishlist();
   const [imgFailed, setImgFailed] = useState(false);
 
-  const saved = isWishlisted(college.collegeId, 'college');
+  const collegeKey = getCollegeId(college);
+  const imageUri = getCollegeImageUri(college);
+
+  useEffect(() => {
+    setImgFailed(false);
+  }, [imageUri]);
+
+  const saved = isWishlisted(collegeKey || college, 'college');
   const badgeInfo = getBadgeStyle(college.featuredBadge);
-  const hasLiveImage = Boolean(college.thumbnailImage) && !imgFailed;
+  const hasLiveImage = Boolean(imageUri) && !imgFailed;
+
+  const cityLabel = college.city || college.district || 'Salem';
+  const stateLabel = college.state || 'Tamil Nadu';
+  const feeRange = getFeeRange(college);
+  const courseLevels = Array.isArray(college.courseLevels) && college.courseLevels.length > 0
+    ? college.courseLevels
+    : [college.category || college.collegeType || 'UG'];
+  const accreditations =
+    Array.isArray(college.accreditations) && college.accreditations.length > 0
+      ? college.accreditations
+      : [college.affiliation, college.category].filter(Boolean);
 
   const onHeartClick = async () => {
     const pendingPayload = { itemType: 'college', item: college };
@@ -48,7 +94,7 @@ export default function CollegeListCard({
       <View style={styles.imageWrap}>
         {hasLiveImage ? (
           <Image
-            source={{ uri: college.thumbnailImage }}
+            source={{ uri: imageUri }}
             style={styles.thumbnail}
             resizeMode="cover"
             onError={() => setImgFailed(true)}
@@ -89,30 +135,30 @@ export default function CollegeListCard({
         <View style={styles.metaRow}>
           <Ionicons name="location-outline" size={13} color="#2563EB" />
           <Text style={styles.metaText}>
-            {college.city || 'Salem'}, {college.state || 'Tamil Nadu'}
+            {cityLabel}, {stateLabel}
           </Text>
         </View>
 
         <View style={styles.metaRow}>
           <Ionicons name="star" size={13} color="#F59E0B" />
-          <Text style={styles.ratingBold}>{college.rating || '4.5'}</Text>
-          <Text style={styles.metaText}>({college.reviewCount || 0} reviews)</Text>
+          <Text style={styles.ratingBold}>{college.rating ?? '4.5'}</Text>
+          <Text style={styles.metaText}>({college.reviewCount ?? 0} reviews)</Text>
         </View>
 
-        {showFeeMeta && college.feeRange ? (
+        {showFeeMeta && feeRange ? (
           <View style={styles.metaRow}>
             <Ionicons name="school-outline" size={13} color="#475569" />
             <Text style={styles.metaText}>
-              {(college.courseLevels || ['UG']).join(', ')}  |  ₹
-              {Number(college.feeRange.minFee || 0).toLocaleString('en-IN')} -{' '}
-              {Number(college.feeRange.maxFee || 0).toLocaleString('en-IN')}
+              {courseLevels.join(', ')}  |  ₹
+              {Number(feeRange.minFee || 0).toLocaleString('en-IN')} - ₹
+              {Number(feeRange.maxFee || 0).toLocaleString('en-IN')}
             </Text>
           </View>
         ) : null}
 
-        {/* Accreditations Pills */}
+        {/* Accreditations / Affiliation Pills */}
         <View style={styles.tagsWrap}>
-          {(college.accreditations || []).slice(0, 3).map((tag) => (
+          {accreditations.slice(0, 3).map((tag) => (
             <View key={tag} style={styles.tagChip}>
               <Ionicons name="checkmark-circle-outline" size={11} color="#1D4ED8" />
               <Text style={styles.tagText}>{tag}</Text>
@@ -135,7 +181,7 @@ export default function CollegeListCard({
             activeOpacity={0.85}
             onPress={() => onPressCourses && onPressCourses(college)}
           >
-            <Text style={styles.primaryBtnText}>Explore Courses →</Text>
+            <Text style={styles.primaryBtnText}>Apply Now →</Text>
           </TouchableOpacity>
         </View>
       </View>

@@ -167,6 +167,7 @@ export default function DashboardSidebarDrawer({
 }) {
   const navigation = useNavigation();
   const { user, setUser } = useMobileAuth();
+  const isParentHeader = activeKey === 'ParentDashboardScreen';
 
   const navItems = useMemo(() => {
     if (user?.role !== 'parent') return PRIMARY_NAV;
@@ -264,7 +265,7 @@ export default function DashboardSidebarDrawer({
   }, [user?.localPhotoUri, user?.student?.localPhotoUri, avatarUri]);
 
   useEffect(() => {
-    if (USE_MOCK_AUTH || !resolvedMongoId) return;
+    if (USE_MOCK_AUTH || !resolvedMongoId || isParentHeader) return;
 
     let active = true;
     setBackendPhotoFailed(false);
@@ -344,12 +345,13 @@ export default function DashboardSidebarDrawer({
     return () => {
       active = false;
     };
-  }, [resolvedMongoId, photoCacheBuster]);
+  }, [resolvedMongoId, photoCacheBuster, isParentHeader]);
 
   const activeLocalUri =
     user?.localPhotoUri || user?.student?.localPhotoUri || avatarUri || '';
 
   const resolvedAvatarSource = useMemo(() => {
+    if (isParentHeader) return null;
     if (activeLocalUri && !localPhotoFailed) {
       return { uri: activeLocalUri };
     }
@@ -361,6 +363,7 @@ export default function DashboardSidebarDrawer({
     }
     return null;
   }, [
+    isParentHeader,
     activeLocalUri,
     localPhotoFailed,
     avatarSource,
@@ -512,12 +515,20 @@ export default function DashboardSidebarDrawer({
               <View style={styles.avatarWrap}>
                 <TouchableOpacity
                   style={styles.avatarCircle}
-                  activeOpacity={0.85}
-                  onPress={() => setPhotoViewerVisible(true)}
-                  disabled={isUploading}
-                  accessibilityLabel="View student profile photo"
+                  activeOpacity={isParentHeader ? 1 : 0.85}
+                  onPress={() => {
+                    if (!isParentHeader) setPhotoViewerVisible(true);
+                  }}
+                  disabled={isUploading || isParentHeader}
+                  accessibilityLabel={
+                    isParentHeader
+                      ? 'Parent account icon'
+                      : 'View student profile photo'
+                  }
                 >
-                  {isUploading ? (
+                  {isParentHeader ? (
+                    <Ionicons name="shield-checkmark" size={28} color="#1D4ED8" />
+                  ) : isUploading ? (
                     <ActivityIndicator size="small" color="#2563EB" />
                   ) : resolvedAvatarSource ? (
                     <Image
@@ -530,15 +541,17 @@ export default function DashboardSidebarDrawer({
                   )}
                 </TouchableOpacity>
 
-                <TouchableOpacity
-                  style={styles.cameraBadge}
-                  activeOpacity={0.85}
-                  onPress={() => setPhotoMenuVisible(true)}
-                  disabled={isUploading}
-                  accessibilityLabel="Profile photo options"
-                >
-                  <Ionicons name="camera" size={11} color="#FFFFFF" />
-                </TouchableOpacity>
+                {!isParentHeader ? (
+                  <TouchableOpacity
+                    style={styles.cameraBadge}
+                    activeOpacity={0.85}
+                    onPress={() => setPhotoMenuVisible(true)}
+                    disabled={isUploading}
+                    accessibilityLabel="Profile photo options"
+                  >
+                    <Ionicons name="camera" size={11} color="#FFFFFF" />
+                  </TouchableOpacity>
+                ) : null}
               </View>
 
               <Text style={styles.studentName} numberOfLines={1}>
@@ -553,17 +566,17 @@ export default function DashboardSidebarDrawer({
 
             <View style={styles.navGroup}>
               {navItems.map((item) => {
-  const isActive = activeKey === item.key;
-  return (
-    <TouchableOpacity
-      key={item.key}
-      activeOpacity={0.8}
-      style={[styles.navRow, isActive && styles.navRowActive]}
-      onPress={() => {
-        onClose?.();
-        onSelectRoute?.(item.key);
-      }}
-    >
+                const isActive = activeKey === item.key;
+                return (
+                  <TouchableOpacity
+                    key={item.key}
+                    activeOpacity={0.8}
+                    style={[styles.navRow, isActive && styles.navRowActive]}
+                    onPress={() => {
+                      onClose?.();
+                      onSelectRoute?.(item.key);
+                    }}
+                  >
                     <Ionicons
                       name={isActive ? item.activeIcon : item.icon}
                       size={20}
@@ -651,7 +664,7 @@ export default function DashboardSidebarDrawer({
           onPress={onClose}
         />
 
-        {photoMenuVisible ? (
+        {!isParentHeader && photoMenuVisible ? (
           <TouchableOpacity
             style={[StyleSheet.absoluteFillObject, styles.photoMenuBackdrop]}
             activeOpacity={1}
@@ -720,7 +733,7 @@ export default function DashboardSidebarDrawer({
           </TouchableOpacity>
         ) : null}
 
-        {photoViewerVisible ? (
+        {!isParentHeader && photoViewerVisible ? (
           <View
             style={[StyleSheet.absoluteFillObject, styles.photoViewerBackdrop]}
           >

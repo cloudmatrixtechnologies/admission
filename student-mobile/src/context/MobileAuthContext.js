@@ -106,17 +106,16 @@ export function MobileAuthProvider({ children }) {
       now - lastServerSyncRef.current >= ACTIVITY_SYNC_INTERVAL_MS
     ) {
       lastServerSyncRef.current = now;
-      apiRequest('/auth/activity', { method: 'POST' }).catch((err) => {
-        if (err?.status === 401) {
-          clearLocalSession('Your session has expired. Please log in again.');
-        }
+      apiRequest('/auth/activity', { method: 'POST' }).catch(() => {
+        // Keep session active locally on activity-sync failures
       });
     }
-  }, [isAuthenticated, clearLocalSession]);
+  }, [isAuthenticated]);
 
   const handleContinueSession = useCallback(async () => {
     const now = Date.now();
     lastActivityRef.current = now;
+    lastServerSyncRef.current = now;
     setShowSessionWarning(false);
     startInactivityTimer(); // kills old interval & starts a fresh countdown
 
@@ -126,14 +125,12 @@ export function MobileAuthProvider({ children }) {
         await apiRequest('/auth/activity', { method: 'POST' });
         lastServerSyncRef.current = Date.now();
       }
-    } catch (err) {
-      if (err?.status === 401) {
-        await clearLocalSession('Your session has expired. Please log in again.');
-      }
+    } catch {
+
     } finally {
       setIsContinuingSession(false);
     }
-  }, [clearLocalSession, startInactivityTimer]);
+  }, [startInactivityTimer]);
 
   // Restore session on app launch
   useEffect(() => {

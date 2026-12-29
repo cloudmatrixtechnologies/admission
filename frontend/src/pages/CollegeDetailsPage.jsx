@@ -1,613 +1,470 @@
 // src/pages/CollegeDetailsPage.jsx
-import React, { useState, useEffect, useMemo } from 'react';
-import { useParams, Link, useLocation } from 'react-router-dom';
-import * as collegeService from '../services/collegeService';
+import React, { useState, useEffect, useCallback } from 'react';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
+import WishlistAuthModal from '../components/auth/WishlistAuthModal';
+import { useAuth } from '../context/AuthContext';
+import { getCollegeById } from '../services/collegeService';
+import {
+  getStudentWishlist,
+  addCollegeToWishlist,
+  removeCollegeFromWishlist,
+} from '../services/wishlistService';
+import { createApplication } from '../services/applicationService';
 import './CollegeDetailsPage.css';
 
-// Master institutional catalog supporting both ID standards (col_001-col_012 and col_eng/col_arts)
-const MASTER_CATALOG = [
-  {
-    collegeId: 'col_001',
-    aliasIds: ['col_001', 'col_eng_01', '1', 'gce', 'gce-1966'],
-    keywords: ['engineering, salem', 'government college of engineering'],
-    collegeName: 'Government College of Engineering, Salem',
-    collegeCode: 'GCE-1966',
-    coverImage: 'https://images.unsplash.com/photo-1541829070764-84a7d30dd3f3?auto=format&fit=crop&w=1600&q=80',
-    thumbnailImage: 'https://images.unsplash.com/photo-1562774053-701939374585?auto=format&fit=crop&w=800&q=80',
-    rating: 4.6,
-    reviewCount: 1240,
-    collegeType: 'Engineering',
-    institutionType: 'Government Autonomous',
-    affiliatedUniversity: 'Anna University, Chennai',
-    approvedBy: 'AICTE',
-    accreditations: ['Autonomous', 'AICTE Approved', 'NAAC A+'],
-    city: 'Salem',
-    state: 'Tamil Nadu',
-    establishedYear: 1966,
-    shortDescription: 'Premier government autonomous engineering institution offering state-of-the-art technical education and research.',
-    aboutCollege: 'Government College of Engineering, Salem, was established in 1966 by the Government of Tamil Nadu. Over five decades, it has evolved into a premier center of technical excellence recognized by AICTE and accredited with NAAC A+ grade.',
-    totalStudents: '3,800+',
-    facultyCount: '190+',
-    totalDepartments: '8 Departments',
-    placementSupport: '94% Placement Rate (Avg CTC ₹6.2 LPA)',
-    facilities: [
-      'Boys & Girls Hostels',
-      'Transport Facility (College Buses)',
-      'Central Digital Library',
-      'Hygienic Cafeteria',
-      'Sports Complex & Gym',
-      'High-Speed Wi-Fi Campus',
-    ],
-    galleryImages: [
-      'https://images.unsplash.com/photo-1562774053-701939374585?auto=format&fit=crop&w=800&q=80',
-      'https://images.unsplash.com/photo-1523050854058-8df90110c9f1?auto=format&fit=crop&w=800&q=80',
-      'https://images.unsplash.com/photo-1498243691581-b145c3f54a5a?auto=format&fit=crop&w=800&q=80',
-    ],
-    coursesOffered: [
-      { courseName: 'B.E. Computer Science and Engineering', courseLevel: 'UG', duration: '4 Years', seats: 120, annualFee: 45000, eligibility: '12th Standard with PCM' },
-      { courseName: 'B.E. Electronics and Communication', courseLevel: 'UG', duration: '4 Years', seats: 120, annualFee: 45000, eligibility: '12th Standard with PCM' },
-      { courseName: 'B.E. Mechanical Engineering', courseLevel: 'UG', duration: '4 Years', seats: 60, annualFee: 40000, eligibility: '12th Standard with PCM' },
-      { courseName: 'M.E. Structural Engineering', courseLevel: 'PG', duration: '2 Years', seats: 25, annualFee: 55000, eligibility: 'B.E. Civil with TANCET/GATE' },
-    ],
-  },
-  {
-    collegeId: 'col_002',
-    aliasIds: ['col_002', 'col_eng_02', '2', 'sona', 'sona-1997'],
-    keywords: ['sona', 'sona college'],
-    collegeName: 'Sona College of Technology',
-    collegeCode: 'SONA-1997',
-    coverImage: 'https://images.unsplash.com/photo-1562774053-701939374585?auto=format&fit=crop&w=1600&q=80',
-    thumbnailImage: 'https://images.unsplash.com/photo-1541829070764-84a7d30dd3f3?auto=format&fit=crop&w=800&q=80',
-    rating: 4.4,
-    reviewCount: 890,
-    collegeType: 'Engineering',
-    institutionType: 'Private Autonomous',
-    affiliatedUniversity: 'Anna University, Chennai',
-    approvedBy: 'AICTE',
-    accreditations: ['Autonomous', 'NBA Accredited', 'NAAC A'],
-    city: 'Salem',
-    state: 'Tamil Nadu',
-    establishedYear: 1997,
-    shortDescription: 'Internationally recognized autonomous institution with leading research centers, global tie-ups, and innovation hubs.',
-    aboutCollege: 'Sona College of Technology in Salem has been recognized for quality technical education and research since 1997. The college boasts modern laboratories, an active entrepreneurship cell, and strong industry partnerships with top IT and core firms.',
-    totalStudents: '5,200+',
-    facultyCount: '320+',
-    totalDepartments: '12 Departments',
-    placementSupport: '91% Campus Placements (Top CTC ₹18 LPA)',
-    facilities: [
-      'SONA Incubation & Startup Cell',
-      'Advanced Robotics & AI Labs',
-      'Modern High-Rise Hostels',
-      'Multi-Cuisine Cafeteria',
-      'Indoor Badminton & Basketball Courts',
-      '24/7 Library & Research Commons',
-    ],
-    galleryImages: [
-      'https://images.unsplash.com/photo-1541829070764-84a7d30dd3f3?auto=format&fit=crop&w=800&q=80',
-      'https://images.unsplash.com/photo-1525921429624-479b6a26d84d?auto=format&fit=crop&w=800&q=80',
-      'https://images.unsplash.com/photo-1562774053-701939374585?auto=format&fit=crop&w=800&q=80',
-    ],
-    coursesOffered: [
-      { courseName: 'B.Tech Artificial Intelligence & Data Science', courseLevel: 'UG', duration: '4 Years', seats: 120, annualFee: 85000, eligibility: '12th Standard with PCM' },
-      { courseName: 'B.E. Computer Science and Engineering', courseLevel: 'UG', duration: '4 Years', seats: 180, annualFee: 80000, eligibility: '12th Standard with PCM' },
-      { courseName: 'B.E. Mechatronics Engineering', courseLevel: 'UG', duration: '4 Years', seats: 60, annualFee: 75000, eligibility: '12th Standard with PCM' },
-      { courseName: 'MBA (Master of Business Administration)', courseLevel: 'PG', duration: '2 Years', seats: 120, annualFee: 90000, eligibility: 'Any Bachelor Degree + MAT/TANCET' },
-    ],
-  },
-  {
-    collegeId: 'col_003',
-    aliasIds: ['col_003', 'col_arts_01', '3', 'sarada', 'sscw', 'sscw-1961'],
-    keywords: ['sarada', 'sri sarada', 'women'],
-    collegeName: 'Sri Sarada College for Women',
-    collegeCode: 'SSCW-1961',
-    coverImage: 'https://images.unsplash.com/photo-1523050854058-8df90110c9f1?auto=format&fit=crop&w=1600&q=80',
-    thumbnailImage: 'https://images.unsplash.com/photo-1541339907198-e08756dedf3f?auto=format&fit=crop&w=800&q=80',
-    rating: 4.5,
-    reviewCount: 650,
-    collegeType: 'Arts & Science',
-    institutionType: 'Autonomous',
-    affiliatedUniversity: 'Periyar University',
-    approvedBy: 'UGC',
-    accreditations: ['Autonomous', 'UGC Recognized', 'NAAC A++'],
-    city: 'Salem',
-    state: 'Tamil Nadu',
-    establishedYear: 1961,
-    shortDescription: 'Pioneering women’s autonomous institution providing education across humanities, commerce, and pure sciences.',
-    aboutCollege: 'Founded in 1961 by Srimat Swami Chidbhavananda, Sri Sarada College for Women stands for academic rigor, ethical values, and women empowerment. The institution holds NAAC A++ accreditation with high CGPA scores.',
-    totalStudents: '4,100+',
-    facultyCount: '210+',
-    totalDepartments: '14 Departments',
-    placementSupport: 'Dedicated Career Development & Civil Service Coaching',
-    facilities: [
-      'Digital Language Laboratory',
-      'Spacious Heritage Auditorium',
-      'Botanical Gardens & Herbarium',
-      'Girls Residential Hostel',
-      'Yoga & Wellness Pavilion',
-      'Periyar University Research Annex',
-    ],
-    galleryImages: [
-      'https://images.unsplash.com/photo-1541339907198-e08756dedf3f?auto=format&fit=crop&w=800&q=80',
-      'https://images.unsplash.com/photo-1523050854058-8df90110c9f1?auto=format&fit=crop&w=800&q=80',
-    ],
-    coursesOffered: [
-      { courseName: 'B.Sc Computer Science', courseLevel: 'UG', duration: '3 Years', seats: 60, annualFee: 28000, eligibility: '12th with Mathematics/CS' },
-      { courseName: 'B.Com (Corporate Secretaryship)', courseLevel: 'UG', duration: '3 Years', seats: 120, annualFee: 26000, eligibility: '12th with Commerce/Accountancy' },
-      { courseName: 'B.A. English Literature', courseLevel: 'UG', duration: '3 Years', seats: 60, annualFee: 20000, eligibility: '12th Standard Pass' },
-      { courseName: 'M.Sc Data Analytics', courseLevel: 'PG', duration: '2 Years', seats: 30, annualFee: 35000, eligibility: 'B.Sc in relevant field' },
-    ],
-  },
-  {
-    collegeId: 'col_004',
-    aliasIds: ['col_004', 'col_dip_01', '4', 'polytechnic', 'gpt', 'gpt-1962'],
-    keywords: ['polytechnic', 'diploma'],
-    collegeName: 'Government Polytechnic College',
-    collegeCode: 'GPT-1962',
-    coverImage: 'https://images.unsplash.com/photo-1581092160607-ee22621dd758?auto=format&fit=crop&w=1600&q=80',
-    thumbnailImage: 'https://images.unsplash.com/photo-1592280771190-3e2e4d571952?auto=format&fit=crop&w=800&q=80',
-    rating: 4.3,
-    reviewCount: 410,
-    collegeType: 'Diploma',
-    institutionType: 'Government',
-    affiliatedUniversity: 'DOTE Tamil Nadu',
-    approvedBy: 'AICTE',
-    accreditations: ['Government', 'AICTE Approved', 'DOTE'],
-    city: 'Salem',
-    state: 'Tamil Nadu',
-    establishedYear: 1962,
-    shortDescription: 'State-run polytechnic college delivering hands-on diploma engineering training with high industry recruitment.',
-    aboutCollege: 'Government Polytechnic College Salem equips students with practical engineering expertise across mechanical, civil, electrical, and computer fields, backed by low fees and government scholarships.',
-    totalStudents: '1,800+',
-    facultyCount: '95+',
-    totalDepartments: '6 Departments',
-    placementSupport: '88% Placement in Core Manufacturing & Automotive Industries',
-    facilities: [
-      'Heavy Machinery & CNC Workshop',
-      'Electrical Power Machines Lab',
-      'Civil Surveying Field Lab',
-      'Subsidized Student Mess',
-      'College Bus Transport Service',
-    ],
-    galleryImages: [
-      'https://images.unsplash.com/photo-1592280771190-3e2e4d571952?auto=format&fit=crop&w=800&q=80',
-      'https://images.unsplash.com/photo-1581092160607-ee22621dd758?auto=format&fit=crop&w=800&q=80',
-    ],
-    coursesOffered: [
-      { courseName: 'Diploma in Mechanical Engineering', courseLevel: 'Diploma', duration: '3 Years', seats: 120, annualFee: 15000, eligibility: '10th Standard Pass' },
-      { courseName: 'Diploma in Electrical & Electronics', courseLevel: 'Diploma', duration: '3 Years', seats: 60, annualFee: 15000, eligibility: '10th Standard Pass' },
-      { courseName: 'Diploma in Computer Engineering', courseLevel: 'Diploma', duration: '3 Years', seats: 60, annualFee: 18000, eligibility: '10th Standard Pass' },
-    ],
-  },
-  {
-    collegeId: 'col_005',
-    aliasIds: ['col_005', 'col_iti_01', '5', 'iti', 'giti', 'giti-1978'],
-    keywords: ['iti', 'industrial training'],
-    collegeName: 'Government ITI College',
-    collegeCode: 'GITI-1978',
-    coverImage: 'https://images.unsplash.com/photo-1592280771190-3e2e4d571952?auto=format&fit=crop&w=1600&q=80',
-    thumbnailImage: 'https://images.unsplash.com/photo-1581092160607-ee22621dd758?auto=format&fit=crop&w=800&q=80',
-    rating: 4.2,
-    reviewCount: 320,
-    collegeType: 'ITI',
-    institutionType: 'Government',
-    affiliatedUniversity: 'NCVT / NACT',
-    approvedBy: 'DGT Government of India',
-    accreditations: ['NCVT Approved', 'Government Certified'],
-    city: 'Salem',
-    state: 'Tamil Nadu',
-    establishedYear: 1978,
-    shortDescription: 'Government industrial training institute dedicated to building vocational craft skills and industrial apprenticeships.',
-    aboutCollege: 'Government ITI Salem provides certified vocational education under NCVT, enabling students from all backgrounds to secure technical careers and apprenticeships across major public and private sectors.',
-    totalStudents: '950+',
-    facultyCount: '45+',
-    totalDepartments: '5 Vocational Trades',
-    placementSupport: 'Apprenticeship placement in Indian Railways, TNEB, and BHEL',
-    facilities: [
-      'Certified Industrial Welding Bay',
-      'Automotive Motor Vehicle Garage',
-      'Electrical Wiring & Testing Stations',
-      'Free Toolkits & Government Uniforms',
-    ],
-    galleryImages: [
-      'https://images.unsplash.com/photo-1581092160607-ee22621dd758?auto=format&fit=crop&w=800&q=80',
-    ],
-    coursesOffered: [
-      { courseName: 'Electrician Trade (NCVT)', courseLevel: 'ITI', duration: '2 Years', seats: 80, annualFee: 10000, eligibility: '10th Pass with Science & Math' },
-      { courseName: 'Fitter Trade (NCVT)', courseLevel: 'ITI', duration: '2 Years', seats: 80, annualFee: 10000, eligibility: '10th Pass' },
-      { courseName: 'Mechanic Motor Vehicle (MMV)', courseLevel: 'ITI', duration: '2 Years', seats: 40, annualFee: 12000, eligibility: '10th Pass' },
-    ],
-  },
-  {
-    collegeId: 'col_006',
-    aliasIds: ['col_006', 'col_med_01', '6', 'medical', 'vinayaka', 'vmmc', 'vmmc-1995'],
-    keywords: ['vinayaka', 'medical', 'mission'],
-    collegeName: "Vinayaka Mission's Medical College",
-    collegeCode: 'VMMC-1995',
-    coverImage: 'https://images.unsplash.com/photo-1580582932707-520aed937b7b?auto=format&fit=crop&w=1600&q=80',
-    thumbnailImage: 'https://images.unsplash.com/photo-1519494026892-80bbd2d6fd0d?auto=format&fit=crop&w=800&q=80',
-    rating: 4.7,
-    reviewCount: 980,
-    collegeType: 'Medical',
-    institutionType: 'Private Deemed University',
-    affiliatedUniversity: 'VMRF Deemed University',
-    approvedBy: 'National Medical Commission (NMC)',
-    accreditations: ['NMC Approved', 'NABH Accredited', 'NAAC Accredited'],
-    city: 'Salem',
-    state: 'Tamil Nadu',
-    establishedYear: 1995,
-    shortDescription: 'Premier medical institution featuring an 800-bed multi-speciality tertiary hospital and healthcare research complex.',
-    aboutCollege: "Vinayaka Mission's Medical College combines medical education with super-speciality patient healthcare. Students undergo clinical training at the attached teaching hospital with round-the-clock emergency care.",
-    totalStudents: '2,400+',
-    facultyCount: '380+',
-    totalDepartments: '21 Clinical & Pre-Clinical',
-    placementSupport: '100% Compulsory Rotatory Medical Internship (CRMI)',
-    facilities: [
-      '800-Bed Tertiary Teaching Hospital',
-      'Advanced 24/7 Trauma & Critical Care Unit',
-      'Central Clinical Diagnostic Labs',
-      'AC Lecture Theaters & Medical Simulation Lab',
-      'Separate Doctors & Students Hostels',
-    ],
-    galleryImages: [
-      'https://images.unsplash.com/photo-1519494026892-80bbd2d6fd0d?auto=format&fit=crop&w=800&q=80',
-      'https://images.unsplash.com/photo-1580582932707-520aed937b7b?auto=format&fit=crop&w=800&q=80',
-    ],
-    coursesOffered: [
-      { courseName: 'MBBS (Medicine & Surgery)', courseLevel: 'UG', duration: '5.5 Years', seats: 150, annualFee: 180000, eligibility: '12th PCB + NEET UG Qualified' },
-      { courseName: 'MD General Medicine', courseLevel: 'PG', duration: '3 Years', seats: 20, annualFee: 350000, eligibility: 'MBBS + NEET PG' },
-      { courseName: 'B.Sc Nursing', courseLevel: 'UG', duration: '4 Years', seats: 60, annualFee: 85000, eligibility: '12th with PCB' },
-    ],
-  },
-];
+const getCollegeId = (college) =>
+  college?._id || college?.collegeId || college?.id || '';
 
-// Universal multi-alias resolver supporting every ID pattern
-function resolveCollege(rawId) {
-  if (!rawId) return MASTER_CATALOG[0];
-
-  const term = decodeURIComponent(String(rawId)).toLowerCase().trim();
-
-  // 1. Direct alias ID match (covers col_eng_01, col_arts_01, col_001, etc.)
-  const aliasMatch = MASTER_CATALOG.find((c) =>
-    c.aliasIds?.some((alias) => alias.toLowerCase() === term)
-  );
-  if (aliasMatch) return aliasMatch;
-
-  // 2. Direct numeric index match (e.g., /colleges/2 or /colleges/3)
-  const numIndex = parseInt(term, 10);
-  if (!isNaN(numIndex) && numIndex >= 1 && numIndex <= MASTER_CATALOG.length) {
-    return MASTER_CATALOG[numIndex - 1];
-  }
-
-  // 3. Exact matching on collegeId, collegeCode, or collegeName
-  const directMatch = MASTER_CATALOG.find((c) => {
-    return (
-      c.collegeId.toLowerCase() === term ||
-      c.collegeCode.toLowerCase() === term ||
-      c.collegeName.toLowerCase() === term
-    );
-  });
-  if (directMatch) return directMatch;
-
-  // 4. Keyword and partial title matching
-  const keywordMatch = MASTER_CATALOG.find((c) => {
-    const cName = c.collegeName.toLowerCase();
-    const hasKeyword = c.keywords?.some((k) => term.includes(k) || k.includes(term));
-    return hasKeyword || cName.includes(term) || term.includes(cName);
-  });
-  if (keywordMatch) return keywordMatch;
-
-  return MASTER_CATALOG[0];
-}
+const getCollegeImage = (college) =>
+  college?.coverImageUrl ||
+  college?.coverImage ||
+  college?.thumbnailImageUrl ||
+  college?.thumbnailImage ||
+  null;
 
 export default function CollegeDetailsPage({ onWishlistUpdate }) {
-  const { id } = useParams();
+  const { collegeId: routeCollegeId } = useParams();
   const location = useLocation();
+  const navigate = useNavigate();
 
-  // Static resolver fallback
-  const resolvedCatalogCollege = useMemo(() => resolveCollege(id), [id]);
+  const { user, isAuthenticated, loadingAuth } = useAuth();
 
-  // Merges Link route state with catalog specifications to ensure complete sections
-  const college = useMemo(() => {
-    const stateCollege = location.state?.college;
-    if (stateCollege && (stateCollege.collegeName || stateCollege.collegeId)) {
-      const baseMatched = resolveCollege(stateCollege.collegeId || stateCollege.collegeName);
-      return {
-        ...baseMatched,
-        ...stateCollege,
-        coursesOffered: stateCollege.coursesOffered?.length
-          ? stateCollege.coursesOffered
-          : baseMatched.coursesOffered,
-        facilities: stateCollege.facilities?.length
-          ? stateCollege.facilities
-          : baseMatched.facilities,
-        galleryImages: stateCollege.galleryImages?.length
-          ? stateCollege.galleryImages
-          : baseMatched.galleryImages,
-        aboutCollege: stateCollege.aboutCollege || baseMatched.aboutCollege,
-      };
-    }
-    return resolvedCatalogCollege;
-  }, [location.state, resolvedCatalogCollege]);
+  const studentId =
+    user?.studentId ||
+    user?.student?._id ||
+    user?.studentProfileId ||
+    user?.studentProfile?._id ||
+    user?._id ||
+    user?.id ||
+    '';
+
+  const stateCollege = location.state?.college || null;
+
+  const [college, setCollege] = useState(stateCollege);
+  const [loading, setLoading] = useState(!stateCollege);
+  const [error, setError] = useState('');
 
   const [isWishlisted, setIsWishlisted] = useState(false);
-  const [selectedPhoto, setSelectedPhoto] = useState(null);
-  const [activeTab, setActiveTab] = useState('overview');
+  const [wishlistBusy, setWishlistBusy] = useState(false);
+  const [isWishlistAuthOpen, setIsWishlistAuthOpen] = useState(false);
+  const [pendingAction, setPendingAction] = useState(null); // 'wishlist' | 'apply' | null
+
+  const [selectedCourseId, setSelectedCourseId] = useState('');
+  const [applying, setApplying] = useState(false);
+  const [statusModal, setStatusModal] = useState({ title: '', message: '' });
+
+  const targetId = getCollegeId(college) || routeCollegeId || '';
+
+  const syncWishlistState = useCallback(
+    async (resolvedCollegeId) => {
+      if (!isAuthenticated || !studentId) {
+        setIsWishlisted(false);
+        if (onWishlistUpdate) onWishlistUpdate(0);
+        return;
+      }
+
+      try {
+        const res = await getStudentWishlist(studentId);
+        const list = Array.isArray(res?.wishlist) ? res.wishlist : [];
+        const savedIds = new Set(
+          list
+            .filter((item) => item?.college)
+            .map((item) => getCollegeId(item.college))
+            .filter(Boolean)
+        );
+        if (onWishlistUpdate) onWishlistUpdate(savedIds.size);
+        if (resolvedCollegeId) {
+          setIsWishlisted(savedIds.has(resolvedCollegeId));
+        }
+      } catch {
+        // Keep current UI state on transient fetch error
+      }
+    },
+    [isAuthenticated, studentId, onWishlistUpdate]
+  );
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'smooth' });
-    setSelectedPhoto(null);
-    setActiveTab('overview');
-  }, [id, location.state]);
+  }, [routeCollegeId]);
 
-  const handleToggleHeart = async () => {
-    setIsWishlisted((prev) => !prev);
-    if (onWishlistUpdate) {
-      onWishlistUpdate((prev) => (isWishlisted ? Math.max(0, prev - 1) : prev + 1));
+  useEffect(() => {
+    let active = true;
+
+    async function loadCollege() {
+      if (!routeCollegeId) return;
+
+      if (!stateCollege) {
+        setLoading(true);
+      }
+      setError('');
+
+      try {
+        const res = await getCollegeById(routeCollegeId);
+        const data = res?.data || res;
+        if (active && data) {
+          setCollege(data);
+          const courses = Array.isArray(data.coursesOffered) ? data.coursesOffered : [];
+          if (courses.length > 0) {
+            const firstId = courses[0]?.course?._id || courses[0]?.course || courses[0]?._id || '';
+            setSelectedCourseId((prev) => prev || firstId);
+          }
+        }
+      } catch (err) {
+        if (active && !stateCollege) {
+          setError(err?.message || 'Unable to load college details.');
+        }
+      } finally {
+        if (active) setLoading(false);
+      }
     }
 
-    // Safely invokes backend service without throwing if unexported
+    loadCollege();
+    return () => {
+      active = false;
+    };
+  }, [routeCollegeId, stateCollege]);
+
+  useEffect(() => {
+    if (!loadingAuth) {
+      syncWishlistState(targetId);
+    }
+  }, [loadingAuth, targetId, syncWishlistState]);
+
+  const commitWishlistToggle = async (forceAdd = false) => {
+    if (!studentId || !targetId || wishlistBusy) return;
+    if (forceAdd && isWishlisted) return;
+
+    setWishlistBusy(true);
     try {
-      if (college?.collegeId && typeof collegeService?.toggleWishlist === 'function') {
-        await collegeService.toggleWishlist(college.collegeId);
+      if (isWishlisted && !forceAdd) {
+        await removeCollegeFromWishlist(studentId, targetId);
+        setIsWishlisted(false);
+      } else {
+        await addCollegeToWishlist(studentId, targetId);
+        setIsWishlisted(true);
       }
-    } catch {
-      // Retains optimistic UI state
+      await syncWishlistState(targetId);
+    } catch (err) {
+      setStatusModal({
+        title: 'Wishlist Update Failed',
+        message: err?.message || 'Could not update your wishlist.',
+      });
+    } finally {
+      setWishlistBusy(false);
     }
   };
 
-  const {
-    collegeName,
-    collegeCode,
-    coverImage,
-    thumbnailImage,
-    rating = 4.5,
-    reviewCount = 0,
-    collegeType = 'Engineering',
-    institutionType = 'Institution',
-    affiliatedUniversity,
-    approvedBy,
-    accreditations = [],
-    city = 'Salem',
-    state = 'Tamil Nadu',
-    establishedYear = 2000,
-    shortDescription,
-    aboutCollege,
-    totalStudents,
-    facultyCount,
-    totalDepartments,
-    placementSupport,
-    facilities = [],
-    galleryImages = [],
-    coursesOffered = [],
-  } = college;
+  const handleToggleHeart = () => {
+    if (!targetId) return;
 
-  const activeHeroImage = coverImage || thumbnailImage;
-  const currentPhotoPreview = selectedPhoto || galleryImages[0] || activeHeroImage;
+    if (!isAuthenticated || !studentId) {
+      setPendingAction('wishlist');
+      setIsWishlistAuthOpen(true);
+      return;
+    }
 
-  return (
-    <div className="college-details-container">
-      {/* Breadcrumb Navigation */}
-      <div className="details-breadcrumbs-bar">
+    commitWishlistToggle(false);
+  };
+
+  const submitApplication = async () => {
+    const courses = Array.isArray(college?.coursesOffered) ? college.coursesOffered : [];
+    const fallbackCourseId =
+      courses[0]?.course?._id || courses[0]?.course || courses[0]?._id || '';
+    const courseIdToUse = selectedCourseId || fallbackCourseId;
+
+    if (!targetId || !courseIdToUse) {
+      setStatusModal({
+        title: 'Course Required',
+        message: 'No active course is available to apply for on this college yet.',
+      });
+      return;
+    }
+
+    setApplying(true);
+    try {
+      await createApplication({ collegeId: targetId, courseId: courseIdToUse });
+      setStatusModal({
+        title: 'Application Submitted',
+        message: `Your application for ${college?.collegeName || 'this college'} has been saved.`,
+      });
+    } catch (err) {
+      setStatusModal({
+        title: 'Unable to Apply',
+        message: err?.message || 'Could not submit application.',
+      });
+    } finally {
+      setApplying(false);
+    }
+  };
+
+  const handleApplyClick = () => {
+    if (!isAuthenticated || !studentId) {
+      setPendingAction('apply');
+      setIsWishlistAuthOpen(true);
+      return;
+    }
+
+    submitApplication();
+  };
+
+  const handleAuthComplete = async () => {
+    const action = pendingAction;
+    setIsWishlistAuthOpen(false);
+    setPendingAction(null);
+
+    await syncWishlistState(targetId);
+
+    if (action === 'wishlist') {
+      await commitWishlistToggle(true);
+    } else if (action === 'apply') {
+      await submitApplication();
+    }
+  };
+
+  if (loading) {
+    return (
+      <div className="college-details-page">
         <div className="details-centered-wrapper">
-          <nav className="breadcrumbs-nav" aria-label="Breadcrumb">
-            <Link to="/" className="crumb-link">Home</Link>
-            <span className="crumb-sep">/</span>
-            <Link to="/colleges" className="crumb-link">Colleges</Link>
-            <span className="crumb-sep">/</span>
-            <span className="crumb-current">{collegeName}</span>
-          </nav>
+          <p>Loading college details...</p>
         </div>
       </div>
+    );
+  }
 
-      {/* Hero Header Banner */}
-      <section className="details-hero-banner">
-        <div
-          className="hero-banner-backdrop"
-          style={{ backgroundImage: `url(${activeHeroImage})` }}
-        >
-          <div className="hero-gradient-overlay" />
+  if (error || !college) {
+    return (
+      <div className="college-details-page">
+        <div className="details-centered-wrapper">
+          <h2>College Not Found</h2>
+          <p>{error || 'The requested college could not be found.'}</p>
+          <button type="button" className="btn-back-colleges" onClick={() => navigate('/colleges')}>
+            Back to Colleges
+          </button>
         </div>
+      </div>
+    );
+  }
 
-        <div className="details-centered-wrapper hero-content-relative">
-          <div className="hero-meta-row">
-            <span className="hero-type-pill">{institutionType || collegeType}</span>
-            {establishedYear && (
-              <span className="hero-est-pill">Established {establishedYear}</span>
-            )}
-            {collegeCode && (
-              <span className="hero-code-pill">Code: {collegeCode}</span>
-            )}
-          </div>
+  const heroImage = getCollegeImage(college);
+  const locationLabel = [college.district || college.city, college.state]
+    .filter(Boolean)
+    .join(', ');
+  const coursesOffered = Array.isArray(college.coursesOffered) ? college.coursesOffered : [];
+  const facilities = Array.isArray(college.facilities) ? college.facilities : [];
 
-          <h1 className="hero-college-title">{collegeName}</h1>
+  return (
+    <div className="college-details-page">
+      {/* Top Hero */}
+      <section className="details-hero-section">
+        {heroImage && (
+          <img
+            src={heroImage}
+            alt={college.collegeName}
+            className="details-hero-bg"
+            onError={(e) => {
+              e.currentTarget.style.display = 'none';
+            }}
+          />
+        )}
+        <div className="details-hero-overlay">
+          <div className="details-centered-wrapper">
+            <nav className="details-breadcrumb">
+              <Link to="/">Home</Link>
+              <span>/</span>
+              <Link to="/colleges">Colleges</Link>
+              <span>/</span>
+              <span>{college.collegeName}</span>
+            </nav>
 
-          <div className="hero-location-rating">
-            <span className="hero-loc-text">
-              📍 {city}, {state}
-            </span>
-            <span className="hero-bullet">•</span>
-            <div className="hero-star-box">
-              ⭐ <strong>{rating ? Number(rating).toFixed(1) : 'New'}</strong>
-              <span className="hero-reviews">({reviewCount} reviews)</span>
+            <div className="details-hero-row">
+              <div>
+                <h1 className="details-title">{college.collegeName}</h1>
+                {locationLabel && (
+                  <p className="details-location">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" aria-hidden="true">
+                      <path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z" />
+                      <circle cx="12" cy="10" r="3" />
+                    </svg>
+                    <span>{locationLabel}</span>
+                  </p>
+                )}
+              </div>
+
+              <div className="details-hero-actions">
+                <button
+                  type="button"
+                  className={`details-heart-btn ${isWishlisted ? 'active' : ''}`}
+                  onClick={handleToggleHeart}
+                  disabled={wishlistBusy}
+                  aria-label="Save college to wishlist"
+                >
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill={isWishlisted ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="2" aria-hidden="true">
+                    <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
+                  </svg>
+                  <span>{isWishlisted ? 'Saved' : 'Wishlist'}</span>
+                </button>
+
+                <button
+                  type="button"
+                  className="details-apply-btn"
+                  onClick={handleApplyClick}
+                  disabled={applying}
+                >
+                  {applying ? 'Applying...' : 'Apply Now'}
+                </button>
+              </div>
             </div>
-          </div>
-
-          <div className="hero-badges-strip">
-            {accreditations.map((badge, idx) => (
-              <span key={idx} className="hero-badge-tag">{badge}</span>
-            ))}
-            {approvedBy && !accreditations.includes(approvedBy) && (
-              <span className="hero-badge-tag">{approvedBy} Approved</span>
-            )}
-            {affiliatedUniversity && (
-              <span className="hero-badge-tag">Affiliated to {affiliatedUniversity}</span>
-            )}
-          </div>
-
-          <div className="hero-actions-group">
-            <button
-              type="button"
-              onClick={handleToggleHeart}
-              className={`btn-hero-wishlist ${isWishlisted ? 'active' : ''}`}
-            >
-              {isWishlisted ? '❤️ Saved to Wishlist' : '🤍 Add to Wishlist'}
-            </button>
           </div>
         </div>
       </section>
 
-      {/* 4 Stat Metric Counters */}
+      {/* Stat Metric Counters */}
       <section className="details-stats-section">
         <div className="details-centered-wrapper stats-grid">
           <div className="stat-card">
-            <span className="stat-icon">👥</span>
+            <span className="stat-icon" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+                <circle cx="9" cy="7" r="4" />
+                <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
+                <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+              </svg>
+            </span>
             <div className="stat-text">
-              <span className="stat-number">{totalStudents || '3,000+'}</span>
+              <span className="stat-number">{college.totalStudents || '—'}</span>
               <span className="stat-label">Total Enrolled Students</span>
             </div>
           </div>
+
           <div className="stat-card">
-            <span className="stat-icon">👨‍🏫</span>
+            <span className="stat-icon" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M22 10v6M2 10l10-5 10 5-10 5z" />
+                <path d="M6 12v5c3 3 9 3 12 0v-5" />
+              </svg>
+            </span>
             <div className="stat-text">
-              <span className="stat-number">{facultyCount || '150+'}</span>
+              <span className="stat-number">{college.facultyCount || '—'}</span>
               <span className="stat-label">Qualified Faculty</span>
             </div>
           </div>
+
           <div className="stat-card">
-            <span className="stat-icon">🏛️</span>
+            <span className="stat-icon" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M3 21h18" />
+                <path d="M5 21V10l7-5 7 5v11" />
+                <path d="M9 21v-6h6v6" />
+              </svg>
+            </span>
             <div className="stat-text">
-              <span className="stat-number">{totalDepartments || '8+'}</span>
+              <span className="stat-number">{college.totalDepartments || '—'}</span>
               <span className="stat-label">Academic Departments</span>
             </div>
           </div>
+
           <div className="stat-card highlight">
-            <span className="stat-icon">🎯</span>
+            <span className="stat-icon" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+                <circle cx="12" cy="12" r="9" />
+                <circle cx="12" cy="12" r="5" />
+                <circle cx="12" cy="12" r="1.5" />
+              </svg>
+            </span>
             <div className="stat-text">
               <span className="stat-number">Placements</span>
-              <span className="stat-label">{placementSupport || 'Active Training Cell'}</span>
+              <span className="stat-label">{college.placementSupport || '—'}</span>
             </div>
           </div>
         </div>
       </section>
 
-      {/* Navigation Tabs */}
-      <div className="details-tab-nav-bar">
-        <div className="details-centered-wrapper tab-button-cluster">
-          <button
-            type="button"
-            className={`tab-btn ${activeTab === 'overview' ? 'active' : ''}`}
-            onClick={() => setActiveTab('overview')}
-          >
-            Overview & Facilities
-          </button>
-          <button
-            type="button"
-            className={`tab-btn ${activeTab === 'courses' ? 'active' : ''}`}
-            onClick={() => setActiveTab('courses')}
-          >
-            Courses & Fees ({coursesOffered.length})
-          </button>
-          <button
-            type="button"
-            className={`tab-btn ${activeTab === 'gallery' ? 'active' : ''}`}
-            onClick={() => setActiveTab('gallery')}
-          >
-            Campus Photos ({galleryImages.length})
-          </button>
+      {/* Overview & Facilities */}
+      <section className="details-body-section">
+        <div className="details-centered-wrapper">
+          <h2 className="cvd-sec-title">
+            <span className="cvd-sec-icon" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M3 21h18" />
+                <path d="M5 21V10l7-5 7 5v11" />
+                <path d="M9 21v-6h6v6" />
+              </svg>
+            </span>
+            Facilities &amp; Highlights
+          </h2>
+
+          {college.description && <p className="details-description">{college.description}</p>}
+
+          {facilities.length > 0 && (
+            <div className="details-facilities-list">
+              {facilities.map((item, idx) => (
+                <span key={idx} className="facility-chip">
+                  {typeof item === 'string' ? item : item?.name}
+                </span>
+              ))}
+            </div>
+          )}
+
+          {coursesOffered.length > 0 && (
+            <div className="details-courses-box">
+              <h3>Courses Offered</h3>
+              <select
+                value={selectedCourseId}
+                onChange={(e) => setSelectedCourseId(e.target.value)}
+                className="course-select-input"
+              >
+                {coursesOffered.map((item, idx) => {
+                  const id = item?.course?._id || item?.course || item?._id || String(idx);
+                  const label =
+                    item?.courseName || item?.course?.courseName || item?.name || `Course ${idx + 1}`;
+                  return (
+                    <option key={id} value={id}>
+                      {label}
+                    </option>
+                  );
+                })}
+              </select>
+            </div>
+          )}
         </div>
-      </div>
+      </section>
 
-      {/* Tab Panels */}
-      <main className="details-centered-wrapper details-body-layout">
-        {activeTab === 'overview' && (
-          <div className="tab-pane-content">
-            <article className="content-card">
-              <h2 className="card-section-heading">About {collegeName}</h2>
-              {shortDescription && (
-                <p className="lead-description-text">{shortDescription}</p>
-              )}
-              <p className="full-description-text">{aboutCollege}</p>
-            </article>
+      <WishlistAuthModal
+        isOpen={isWishlistAuthOpen}
+        onClose={() => {
+          setIsWishlistAuthOpen(false);
+          setPendingAction(null);
+        }}
+        pendingCollege={college}
+        onRegistrationComplete={handleAuthComplete}
+      />
 
-            <article className="content-card">
-              <h2 className="card-section-heading">Campus Infrastructure & Facilities</h2>
-              <div className="facilities-grid">
-                {facilities.map((fac, idx) => (
-                  <div key={idx} className="facility-pill-item">
-                    <span className="facility-check-circle">✓</span>
-                    <span className="facility-name-text">{fac}</span>
-                  </div>
-                ))}
-              </div>
-            </article>
+      {statusModal.message && (
+        <div className="sp-modal-overlay" onClick={() => setStatusModal({ title: '', message: '' })}>
+          <div className="sp-modal-box" onClick={(e) => e.stopPropagation()}>
+            <div className="sp-modal-header">
+              <h3 className="sp-preview-title">{statusModal.title}</h3>
+              <button
+                type="button"
+                className="sp-modal-close"
+                onClick={() => setStatusModal({ title: '', message: '' })}
+              >
+                ✕
+              </button>
+            </div>
+            <p className="sp-preview-body">{statusModal.message}</p>
+            <div className="sp-modal-footer">
+              <button
+                type="button"
+                className="btn-sp-save"
+                onClick={() => setStatusModal({ title: '', message: '' })}
+              >
+                OK
+              </button>
+            </div>
           </div>
-        )}
-
-        {activeTab === 'courses' && (
-          <div className="tab-pane-content">
-            <article className="content-card">
-              <h2 className="card-section-heading">Academic Programs & Seat Matrix</h2>
-              <div className="table-responsive-wrapper">
-                <table className="courses-data-table">
-                  <thead>
-                    <tr>
-                      <th>Course & Branch</th>
-                      <th>Level</th>
-                      <th>Duration</th>
-                      <th>Intake Capacity</th>
-                      <th>Annual Tuition</th>
-                      <th>Eligibility Criteria</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {coursesOffered.map((item, idx) => (
-                      <tr key={idx}>
-                        <td className="course-name-cell">
-                          <strong>{item.courseName}</strong>
-                        </td>
-                        <td>
-                          <span className="table-level-badge">{item.courseLevel || 'UG'}</span>
-                        </td>
-                        <td>{item.duration || '4 Years'}</td>
-                        <td className="seats-cell">{item.seats ? `${item.seats} Seats` : 'Available'}</td>
-                        <td className="fee-cell">
-                          {item.annualFee ? `₹${Number(item.annualFee).toLocaleString()}` : 'Government Regulated'}
-                        </td>
-                        <td className="eligibility-cell">
-                          {item.eligibility || 'Higher Secondary (10+2) with prescribed cut-off'}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </article>
-          </div>
-        )}
-
-        {activeTab === 'gallery' && (
-          <div className="tab-pane-content">
-            <article className="content-card">
-              <h2 className="card-section-heading">Campus Photo Tour</h2>
-              <div className="gallery-main-viewer">
-                <img src={currentPhotoPreview} alt="Campus view" />
-              </div>
-              <div className="gallery-thumbnail-strip">
-                {galleryImages.map((imgUrl, idx) => (
-                  <button
-                    key={idx}
-                    type="button"
-                    className={`thumb-btn ${currentPhotoPreview === imgUrl ? 'active' : ''}`}
-                    onClick={() => setSelectedPhoto(imgUrl)}
-                  >
-                    <img src={imgUrl} alt={`Thumbnail ${idx + 1}`} />
-                  </button>
-                ))}
-              </div>
-            </article>
-          </div>
-        )}
-      </main>
+        </div>
+      )}
     </div>
   );
 }
