@@ -1,8 +1,74 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import './CoursesOfferedPage.css';
 
 const DEFAULT_COURSE_DESCRIPTION =
   'Core syllabus covering fundamentals, laboratory practicals, hands-on projects, and industry-oriented curriculum.';
+
+const INITIAL_ACADEMIC_YEARS = [   {
+    year: '2025-2026',
+    placementRate: '92%',
+    highestPackage: '44 LPA',
+    averagePackage: '6.8 LPA',
+    studentsPlaced: '442',
+    jobRequirements: [
+      {
+        id: 'jr-2526',
+        company: 'TCS',
+        role: 'Software Engineer',
+        packageLpa: '6.5 LPA',
+        openings: 25,
+        eligibility: 'B.E / B.Tech CSE, IT, ECE with 60%',
+      },
+    ],
+    placedStudents: [
+      {
+        id: 'ps-2526-1',
+        name: 'Arun Kumar',
+        rollNo: '22CSE014',
+        department: 'CSE',
+        company: 'TCS',
+        packageLpa: '6.5 LPA',
+      },
+    ],
+  },
+  {
+    year: '2024-2025',
+    placementRate: '89%',
+    highestPackage: '38 LPA',
+    averagePackage: '6.2 LPA',
+    studentsPlaced: '418',
+    jobRequirements: [],
+    placedStudents: [
+      {
+        id: 'ps-2425-1',
+        name: 'Karthik Raja',
+        rollNo: '21IT028',
+        department: 'IT',
+        company: 'Wipro',
+        packageLpa: '6.0 LPA',
+      },
+    ],
+  },
+  {
+    year: '2023-2024',
+    placementRate: '87.6%',
+    highestPackage: '36 LPA',
+    averagePackage: '5.9 LPA',
+    studentsPlaced: '403',
+    jobRequirements: [],
+    placedStudents: [
+      {
+        id: 'ps-2324-1',
+        name: 'Divya Bharathi',
+        rollNo: '20CSE055',
+        department: 'CSE',
+        company: 'Zoho',
+        packageLpa: '8.4 LPA',
+      },
+    ],
+  },
+];
+
 
 const DEPARTMENT_PRESETS = {
   'B.E': {
@@ -368,6 +434,9 @@ const INITIAL_OVERALL_PLACEMENTS = [
 export default function CoursesOfferedPage({
   courses: externalCourses,
   onCoursesChange,
+  placementData,
+  onPlacementChange,
+  academicYears: externalAcademicYears,
   onBack,
   onPrevious,
   onNext,
@@ -423,6 +492,119 @@ export default function CoursesOfferedPage({
   const [viewingCourse, setViewingCourse] = useState(null);
   const [statusBanner, setStatusBanner] = useState('');
 
+  // Academic Years (synced with Placement Support + local fallback)
+  const [localAcademicYears, setLocalAcademicYears] = useState(INITIAL_ACADEMIC_YEARS);
+
+  const placementAcademicYears =
+    Array.isArray(externalAcademicYears) && externalAcademicYears.length > 0
+      ? externalAcademicYears
+      : Array.isArray(placementData?.academicYears) && placementData.academicYears.length > 0
+      ? placementData.academicYears
+      : localAcademicYears;
+
+  const [selectedPlacementYear, setSelectedPlacementYear] = useState(
+    placementData?.selectedYear || '2025-2026'
+  );
+
+  useEffect(() => {
+    if (placementData?.selectedYear) {
+      setSelectedPlacementYear(placementData.selectedYear);
+    } else if (placementAcademicYears.length > 0 && !selectedPlacementYear) {
+      setSelectedPlacementYear(placementAcademicYears[0].year);
+    }
+  }, [placementData?.selectedYear, placementAcademicYears, selectedPlacementYear]);
+
+  const activePlacementYear =
+    placementAcademicYears.find((y) => y.year === selectedPlacementYear) ||
+    placementAcademicYears[0] ||
+    null;
+
+  const [showAddYearModal, setShowAddYearModal] = useState(false);
+  const [newYearDraft, setNewYearDraft] = useState({
+    year: '',
+    placementRate: '90%',
+    highestPackage: '40 LPA',
+    averagePackage: '6.5 LPA',
+    studentsPlaced: '430',
+    company: 'Infosys',
+    role: 'Systems Engineer',
+    packageLpa: '6.5 LPA',
+    openings: '20',
+    eligibility: 'B.E / B.Tech CSE, IT, ECE',
+    studentName: '',
+    studentRollNo: '',
+    studentDept: 'CSE',
+  });
+
+  const handleSaveNewAcademicYear = (e) => {
+    e.preventDefault();
+    const cleanYear = newYearDraft.year.trim();
+    if (!cleanYear) return;
+
+    const newStudentRow = newYearDraft.studentName.trim()
+      ? [
+          {
+            id: `ps-${Date.now()}`,
+            name: newYearDraft.studentName.trim(),
+            rollNo: newYearDraft.studentRollNo.trim() || '-',
+            department: newYearDraft.studentDept || 'CSE',
+            company: newYearDraft.company.trim() || '-',
+            packageLpa: newYearDraft.packageLpa.trim() || '-',
+          },
+        ]
+      : [];
+
+    const newRecord = {
+      year: cleanYear,
+      placementRate: newYearDraft.placementRate.trim() || '-',
+      highestPackage: newYearDraft.highestPackage.trim() || '-',
+      averagePackage: newYearDraft.averagePackage.trim() || '-',
+      studentsPlaced: newYearDraft.studentsPlaced.trim() || '-',
+      jobRequirements: newYearDraft.company.trim()
+        ? [
+            {
+              id: `jr-${Date.now()}`,
+              company: newYearDraft.company.trim(),
+              role: newYearDraft.role.trim() || '-',
+              packageLpa: newYearDraft.packageLpa.trim() || '-',
+              openings: Number(newYearDraft.openings) || 0,
+              eligibility: newYearDraft.eligibility.trim() || '-',
+            },
+          ]
+        : [],
+      placedStudents: newStudentRow,
+    };
+
+    const existingIdx = placementAcademicYears.findIndex((y) => y.year === cleanYear);
+    const updatedYears =
+      existingIdx >= 0
+        ? placementAcademicYears.map((item, idx) =>
+            idx === existingIdx
+              ? {
+                  ...newRecord,
+                  placedStudents: [
+                    ...newStudentRow,
+                    ...(item.placedStudents || []),
+                  ],
+                }
+              : item
+          )
+        : [newRecord, ...placementAcademicYears];
+
+    setLocalAcademicYears(updatedYears);
+    setSelectedPlacementYear(cleanYear);
+    setShowAddYearModal(false);
+    setStatusBanner(`Added Academic Year ${cleanYear}`);
+
+    if (typeof onPlacementChange === 'function') {
+      onPlacementChange({
+        ...(placementData || {}),
+        academicYears: updatedYears,
+        selectedYear: cleanYear,
+      });
+    }
+  };
+
   const addNewCourseBoxRef = useRef(null);
   const degreeInputRef = useRef(null);
   const descriptionInputRef = useRef(null);
@@ -448,7 +630,6 @@ export default function CoursesOfferedPage({
     }, 0);
   };
 
-  // Auto-fills course details & previous placement stats as soon as a department/degree is clicked
   const handleDegreeChange = (selectedDegree) => {
     setDegree(selectedDegree);
     const preset = DEPARTMENT_PRESETS[selectedDegree];
@@ -596,7 +777,6 @@ export default function CoursesOfferedPage({
       setStatusBanner(`Added "${cleanCourseTitle}" — Add New Course box ready.`);
     }
 
-    // Clear inputs and return directly to Add New Course box (never Dashboard)
     setDegree('');
     setCourseName('');
     setDuration('');
@@ -737,6 +917,33 @@ export default function CoursesOfferedPage({
             Add all the programs and courses offered by this college.
           </p>
         </div>
+      </div>
+
+      {/* Academic Year Pills + Add Academic Year */}
+      <div className="co-year-bar">
+        <div className="co-year-pills-group">
+          {placementAcademicYears.map((item) => {
+            const isActive = activePlacementYear?.year === item.year;
+            return (
+              <button
+                key={item.year}
+                type="button"
+                onClick={() => setSelectedPlacementYear(item.year)}
+                className={`co-year-pill ${isActive ? 'active' : ''}`}
+              >
+                {item.year}
+              </button>
+            );
+          })}
+        </div>
+
+        <button
+          type="button"
+          onClick={() => setShowAddYearModal(true)}
+          className="co-add-year-dark-btn"
+        >
+          + Add Academic Year
+        </button>
       </div>
 
       {/* Add New Course Box */}
@@ -1292,6 +1499,138 @@ export default function CoursesOfferedPage({
         )}
       </div>
 
+      {/* Placement Academic Year Details */}
+      <div className="co-table-card co-py-card">
+        <div className="co-table-header co-py-header">
+          <div className="co-py-title-wrap">
+            <span className="co-table-icon">📊</span>
+            <div>
+              <h3 className="co-table-title">Academic Year Placement Details</h3>
+              <p className="co-subpanel-sub">
+                Select a year to view stats, job requirements &amp; placed students.
+              </p>
+            </div>
+          </div>
+
+          <div className="co-py-pills">
+            {placementAcademicYears.map((item) => {
+              const isActive = activePlacementYear?.year === item.year;
+              return (
+                <button
+                  key={item.year}
+                  type="button"
+                  onClick={() => setSelectedPlacementYear(item.year)}
+                  className={`co-py-pill ${isActive ? 'active' : ''}`}
+                >
+                  {item.year}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {activePlacementYear && (
+          <div className="co-py-body">
+            <div className="co-py-metrics-grid">
+              <div className="co-py-metric-box">
+                <span className="co-py-metric-label">Placement Rate</span>
+                <strong className="co-py-metric-value">
+                  {activePlacementYear.placementRate || '-'}
+                </strong>
+              </div>
+              <div className="co-py-metric-box">
+                <span className="co-py-metric-label">Highest Package</span>
+                <strong className="co-py-metric-value">
+                  {activePlacementYear.highestPackage || '-'}
+                </strong>
+              </div>
+              <div className="co-py-metric-box">
+                <span className="co-py-metric-label">Average Package</span>
+                <strong className="co-py-metric-value">
+                  {activePlacementYear.averagePackage || '-'}
+                </strong>
+              </div>
+              <div className="co-py-metric-box">
+                <span className="co-py-metric-label">Students Placed</span>
+                <strong className="co-py-metric-value">
+                  {activePlacementYear.studentsPlaced || '-'}
+                </strong>
+              </div>
+            </div>
+
+            {Array.isArray(activePlacementYear.jobRequirements) &&
+              activePlacementYear.jobRequirements.length > 0 && (
+                <div className="co-py-section">
+                  <h4 className="co-py-subtitle">
+                    Job Requirements ({activePlacementYear.jobRequirements.length})
+                  </h4>
+                  <div className="co-benefit-cards-grid">
+                    {activePlacementYear.jobRequirements.map((job, idx) => (
+                      <div key={job.id || idx} className="co-benefit-card">
+                        <div className="co-benefit-card-top">
+                          <strong className="co-benefit-group-title">
+                            {job.company || '-'}
+                          </strong>
+                          <span className="co-placed-badge">
+                            {job.packageLpa || '-'}
+                          </span>
+                        </div>
+                        <p className="co-benefit-main-txt">
+                          <strong>Role:</strong> {job.role || '-'}
+                        </p>
+                        <p className="co-benefit-details-txt">
+                          <strong>Openings:</strong> {job.openings ?? 0} •{' '}
+                          {job.eligibility || '-'}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+            {Array.isArray(activePlacementYear.placedStudents) &&
+              activePlacementYear.placedStudents.length > 0 && (
+                <div className="co-py-section">
+                  <h4 className="co-py-subtitle">
+                    Placed Students — {activePlacementYear.year} (
+                    {activePlacementYear.placedStudents.length})
+                  </h4>
+                  <div className="co-table-scroll">
+                    <table className="co-inner-data-table">
+                      <thead>
+                        <tr>
+                          <th>#</th>
+                          <th>Student Name</th>
+                          <th>Roll No</th>
+                          <th>Department</th>
+                          <th>Company</th>
+                          <th>Package</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {activePlacementYear.placedStudents.map((stu, idx) => (
+                          <tr key={stu.id || idx}>
+                            <td>{idx + 1}</td>
+                            <td className="co-td-bold">{stu.name || '-'}</td>
+                            <td>{stu.rollNo || '-'}</td>
+                            <td>{stu.department || '-'}</td>
+                            <td>{stu.company || '-'}</td>
+                            <td>
+                              <span className="co-placed-badge">
+                                {stu.packageLpa || '-'}
+                              </span>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
+          </div>
+        )}
+      </div>
+
       {/* Added Courses Table Card */}
       <div className="co-table-card">
         <div className="co-table-header">
@@ -1435,6 +1774,128 @@ export default function CoursesOfferedPage({
           </button>
         </div>
       </div>
+
+      {/* Add Academic Year Modal */}
+      {showAddYearModal && (
+        <div className="co-modal-backdrop" onClick={() => setShowAddYearModal(false)}>
+          <div className="co-modal-card" onClick={(e) => e.stopPropagation()}>
+            <div className="co-modal-header">
+              <h4 className="co-modal-title">Add Academic Year &amp; Placed Student</h4>
+              <button
+                type="button"
+                onClick={() => setShowAddYearModal(false)}
+                className="co-modal-close"
+              >
+                ✕
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveNewAcademicYear} className="co-modal-body">
+              <div className="co-field">
+                <label className="co-label">Academic Year *</label>
+                <input
+                  type="text"
+                  required
+                  value={newYearDraft.year}
+                  onChange={(e) => setNewYearDraft({ ...newYearDraft, year: e.target.value })}
+                  placeholder="e.g. 2026-2027"
+                  className="co-input"
+                />
+              </div>
+
+              <div className="co-box-form-grid">
+                <div className="co-field">
+                  <label className="co-label">Placement Rate</label>
+                  <input
+                    type="text"
+                    value={newYearDraft.placementRate}
+                    onChange={(e) =>
+                      setNewYearDraft({ ...newYearDraft, placementRate: e.target.value })
+                    }
+                    className="co-input"
+                  />
+                </div>
+                <div className="co-field">
+                  <label className="co-label">Students Placed</label>
+                  <input
+                    type="text"
+                    value={newYearDraft.studentsPlaced}
+                    onChange={(e) =>
+                      setNewYearDraft({ ...newYearDraft, studentsPlaced: e.target.value })
+                    }
+                    className="co-input"
+                  />
+                </div>
+              </div>
+
+              <div className="co-box-form-grid">
+                <div className="co-field">
+                  <label className="co-label">Company Name</label>
+                  <input
+                    type="text"
+                    value={newYearDraft.company}
+                    onChange={(e) =>
+                      setNewYearDraft({ ...newYearDraft, company: e.target.value })
+                    }
+                    className="co-input"
+                  />
+                </div>
+                <div className="co-field">
+                  <label className="co-label">Package / CTC</label>
+                  <input
+                    type="text"
+                    value={newYearDraft.packageLpa}
+                    onChange={(e) =>
+                      setNewYearDraft({ ...newYearDraft, packageLpa: e.target.value })
+                    }
+                    className="co-input"
+                  />
+                </div>
+              </div>
+
+              <div className="co-box-form-grid">
+                <div className="co-field">
+                  <label className="co-label">Placed Student Name (Optional)</label>
+                  <input
+                    type="text"
+                    value={newYearDraft.studentName}
+                    onChange={(e) =>
+                      setNewYearDraft({ ...newYearDraft, studentName: e.target.value })
+                    }
+                    placeholder="e.g. Meena Devi"
+                    className="co-input"
+                  />
+                </div>
+                <div className="co-field">
+                  <label className="co-label">Roll No / Dept</label>
+                  <input
+                    type="text"
+                    value={newYearDraft.studentRollNo}
+                    onChange={(e) =>
+                      setNewYearDraft({ ...newYearDraft, studentRollNo: e.target.value })
+                    }
+                    placeholder="e.g. 23CSE019"
+                    className="co-input"
+                  />
+                </div>
+              </div>
+
+              <div className="co-modal-footer" style={{ gap: 8 }}>
+                <button
+                  type="button"
+                  onClick={() => setShowAddYearModal(false)}
+                  className="co-clear-btn"
+                >
+                  Cancel
+                </button>
+                <button type="submit" className="co-submit-course-btn">
+                  Save Academic Year
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       {/* Course Details Modal */}
       {viewingCourse && (

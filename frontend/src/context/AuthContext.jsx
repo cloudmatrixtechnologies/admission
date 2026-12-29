@@ -15,8 +15,8 @@ import {
   markSessionActive,
 } from "../services/authService";
 
-const WARNING_AFTER_MS = 13 * 60 * 1000; // ~13 minutes of inactivity (Students)
-const LOGOUT_AFTER_MS = 15 * 60 * 1000; // 15 minutes of inactivity (Students)
+const WARNING_AFTER_MS = 13 * 60 * 1000; // ~13 minutes of inactivity (Students/Parents)
+const LOGOUT_AFTER_MS = 15 * 60 * 1000; // 15 minutes of inactivity (Students/Parents)
 const ACTIVITY_THROTTLE_MS = 30 * 1000; // Avoid spamming /api/auth/activity
 const ACTIVITY_SYNC_KEY = "admizan_last_activity_at";
 const DUMMY_USER_KEY = "admizan_dummy_user";
@@ -26,7 +26,9 @@ const ADMIN_ROLES = [
   "managerAdmin",
   "telecaller",
   "collegeAdmin",
+  "collegeStaff",
   "consultationAdmin",
+  "consultationStaff",
 ];
 
 function isAdminRole(role) {
@@ -103,10 +105,16 @@ export function AuthProvider({ children }) {
 
   const lastActivityRef = useRef(Date.now());
   const lastServerSyncRef = useRef(0);
+  const userRef = useRef(user);
+
+  useEffect(() => {
+    userRef.current = user;
+  }, [user]);
 
   const setUser = useCallback((nextUser) => {
     setUserState((prev) => {
       const resolved = typeof nextUser === "function" ? nextUser(prev) : nextUser;
+      userRef.current = resolved;
       try {
         if (resolved?.isDummy) {
           localStorage.setItem(DUMMY_USER_KEY, JSON.stringify(resolved));
@@ -148,13 +156,17 @@ export function AuthProvider({ children }) {
     }
   }, [user, clearSessionState]);
 
+  // Only show "session expired" for Students & Parents, NOT for Admin panels
   useEffect(() => {
     setSessionExpiredHandler(() => {
+      if (isAdminRole(userRef.current?.role)) {
+        return;
+      }
       clearSessionState("Your session has expired. Please log in again.");
     });
   }, [clearSessionState]);
 
-  // Hydrate authenticated user from HttpOnly cookie session (or temporary dummy session) on startup
+  // Hydrate authenticated user from HttpOnly cookie session on startup
   useEffect(() => {
     let active = true;
 
@@ -201,7 +213,7 @@ export function AuthProvider({ children }) {
 
   const syncServerActivity = useCallback(
     async ({ force = false } = {}) => {
-      if (!isAuthenticated || user?.isDummy) return;
+      if (!isAuthenticated || user?.isDummy || isAdminRole(user?.role)) return;
       const now = Date.now();
       if (!force && now - lastServerSyncRef.current < ACTIVITY_THROTTLE_MS) {
         return;
@@ -211,7 +223,6 @@ export function AuthProvider({ children }) {
       try {
         await sendSessionActivity();
       } catch (err) {
-        // Only expire session on explicit 401; ignore temporary network/backend disconnects
         if (err?.status === 401) {
           clearSessionState("Your session has expired. Please log in again.");
         }
@@ -222,7 +233,7 @@ export function AuthProvider({ children }) {
 
   const recordMeaningfulActivity = useCallback(
     ({ notifyBackend = true } = {}) => {
-      if (!isAuthenticated) return;
+      if (!isAuthenticated || isAdminRole(user?.role)) return;
       const now = Date.now();
       lastActivityRef.current = now;
       setShowSessionWarning(false);
@@ -237,10 +248,15 @@ export function AuthProvider({ children }) {
         syncServerActivity({ force: false });
       }
     },
-    [isAuthenticated, syncServerActivity]
+    [isAuthenticated, user, syncServerActivity]
   );
 
   const handleContinueSession = useCallback(async () => {
+    if (isAdminRole(user?.role)) {
+      setShowSessionWarning(false);
+      return;
+    }
+
     setIsContinuingSession(true);
     try {
       const now = Date.now();
@@ -266,9 +282,9 @@ export function AuthProvider({ children }) {
     }
   }, [user, clearSessionState]);
 
-  // Sync activity across multiple open browser tabs
+  // Sync activity across multiple open browser tabs (Students/Parents only)
   useEffect(() => {
-    if (!isAuthenticated) {
+    if (!isAuthenticated || isAdminRole(user?.role)) {
       setShowSessionWarning(false);
       return;
     }
@@ -285,9 +301,9 @@ export function AuthProvider({ children }) {
 
     window.addEventListener("storage", onStorage);
     return () => window.removeEventListener("storage", onStorage);
-  }, [isAuthenticated]);
+  }, [isAuthenticated, user]);
 
-  // 1. Students: 13-minute inactivity warning + 15-minute automatic logout
+  // 1. Students & Parents: 13-min inactivity warning + 15-min automatic logout
   useEffect(() => {
     if (!isAuthenticated || !user || isAdminRole(user.role)) {
       return;
@@ -316,7 +332,7 @@ export function AuthProvider({ children }) {
     return () => clearInterval(timer);
   }, [isAuthenticated, user, handleLogout]);
 
-  // 2. Admin Portals: Automatic daily logout at 3:00 AM IST
+  // 2. Admin Portals (All Admin & Staff Roles): ONLY daily logout at 3:00 AM IST
   useEffect(() => {
     if (!isAuthenticated || !user || !isAdminRole(user.role)) {
       return;
@@ -327,11 +343,6 @@ export function AuthProvider({ children }) {
 
     const timer = setTimeout(async () => {
       await handleLogout();
-
-      setSessionExpiredMessage(
-        "Daily session expired at 3:00 AM IST. Please log in again."
-      );
-
       window.location.replace("/login");
     }, remainingTime);
 
