@@ -1,6 +1,5 @@
 import "./config/env.mjs";
 import express from "express";
-import dotenv from "dotenv";
 import cors from "cors";
 import cookieParser from "cookie-parser";
 import helmet from "helmet";
@@ -18,9 +17,12 @@ import telecallerRoutes from "./modules/telecaller/telecallerRoutes.mjs";
 import collegeRoutes from "./modules/colleges/collegeRoutes.mjs";
 import courseRoutes from "./modules/courses/courseRoutes.mjs";
 import leadRoutes from "./modules/leads/leadRoutes.mjs";
+
 import { listAdminsController } from "./modules/superAdmin/listAdminsController.mjs";
 import { requireAuth } from "./modules/auth/authMiddleware.mjs";
 import { allowRoles } from "./modules/auth/roleMiddleware.mjs";
+
+
 import applicationRoutes from "./modules/applications/applicationRoutes.mjs";
 import accountDeletionRoutes from "./modules/accountDeletion/accountDeletionRoutes.mjs";
 
@@ -45,7 +47,7 @@ import {
   closeValkey,
 } from "./config/valkey.mjs";
 
-dotenv.config();
+
 
 const app = express();
 
@@ -99,14 +101,15 @@ app.use(cookieParser());
 const generalRateLimitStore =
   process.env.NODE_ENV === "production"
     ? new RedisStore({
-        prefix: "admizan:ratelimit:",
-        sendCommandCluster: ({ key, isReadOnly, command }) =>
-          getValkeyClient().sendCommand(
-            key,
-            isReadOnly,
-            command
-          ),
-      })
+
+      prefix: "admizan:ratelimit:",
+      sendCommandCluster: ({ key, isReadOnly, command }) =>
+        getValkeyClient().sendCommand(
+          key,
+          isReadOnly,
+          command
+        ),
+    })
     : undefined;
 
 // General API rate limit.
@@ -161,8 +164,10 @@ app.get("/api/health", (req, res) => {
 });
 
 app.use("/api/auth", authRoutes);
+
 app.use("/api/superadmin", superAdminRoutes);
 app.use("/api/superAdmin/leads", leadRoutes);
+
 
 app.get(
   "/api/superAdmin/listAdmins",
@@ -219,8 +224,8 @@ app.use((err, req, res, next) => {
 
   const statusCode =
     Number.isInteger(err.statusCode) &&
-    err.statusCode >= 400 &&
-    err.statusCode < 500
+      err.statusCode >= 400 &&
+      err.statusCode < 500
       ? err.statusCode
       : 500;
 
@@ -351,7 +356,29 @@ async function startServer() {
       error.message
     );
 
-    process.exit(1);
+    // Close Valkey if it was initialized.
+    if (process.env.NODE_ENV === "production") {
+      try {
+        await closeValkey();
+      } catch (cleanupError) {
+        console.error(
+          "Valkey startup cleanup failed:",
+          cleanupError.message
+        );
+      }
+    }
+
+    // Disconnect MongoDB if it was initialized.
+    try {
+      await mongoose.disconnect();
+    } catch (cleanupError) {
+      console.error(
+        "MongoDB startup cleanup failed:",
+        cleanupError.message
+      );
+    }
+
+    process.exitCode = 1;
   }
 }
 
