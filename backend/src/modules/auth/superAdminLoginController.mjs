@@ -49,7 +49,7 @@ export async function superAdminLoginController(req, res, next) {
     // Reuse existing password, session and JWT authentication
     req.body = result.data;
 
-    return loginController(req, res, next);
+    return loginController(req, res, next, "superAdmin");
   } catch (error) {
     return next(error);
   }

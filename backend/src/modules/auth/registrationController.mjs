@@ -112,12 +112,15 @@ export async function registerController(req, res, next) {
           ? [guardianMobile]
           : [studentMobile, guardianMobile];
 
-        const existingUsers = await User.find({
-          mobileNumber: { $in: mobileNumbers },
-        })
-          .select("mobileNumber")
-          .session(session)
-          .lean();
+      const existingUsers = await User.find({
+  mobileNumber: { $in: mobileNumbers },
+  role: {
+    $in: ["parent", "student"],
+  },
+})
+  .select("mobileNumber role")
+  .session(session)
+  .lean();
 
         if (existingUsers.length > 0) {
           throw new Error("ACCOUNT_ALREADY_EXISTS");

@@ -150,7 +150,7 @@ async function resetFailedLoginAttempts(userId) {
   );
 }
 
-export async function loginController(req, res) {
+export async function loginController(req, res, next, requiredRole = null) {
   let createdSessionId = null;
 
   try {
@@ -193,11 +193,14 @@ export async function loginController(req, res) {
     }
 
     // 4. Find the user and load internal login-security fields.
-    const user = await User.findOne({
-      mobileNumber: normalizedMobile,
-    }).select(
-      "+passwordHash +failedLoginAttempts +loginLockedUntil +mobileVerifiedAt"
-    );
+   const user = await User.findOne({
+  mobileNumber: normalizedMobile,
+  role: {
+    $in: ["student", "parent"],
+  },
+}).select(
+  "+passwordHash +failedLoginAttempts +loginLockedUntil +mobileVerifiedAt"
+);
 
     if (!user) {
       return invalidCredentialsResponse(res);

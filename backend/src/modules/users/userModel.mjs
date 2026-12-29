@@ -12,12 +12,11 @@ const userSchema = new mongoose.Schema(
     },
 
     // Store the normalized mobile number, such as +919876543210.
-    mobileNumber: {
-      type: String,
-      required: true,
-      unique: true,
-      trim: true,
-    },
+   mobileNumber: {
+  type: String,
+  required: true,
+  trim: true,
+},
 
     // Always assigned and validated by the backend.
     role: {
@@ -117,11 +116,20 @@ const userSchema = new mongoose.Schema(
   default: null,
 },
 
-  mustChangePassword: {
+mustChangePassword: {
   type: Boolean,
-  default: false,
+  default: function () {
+    return [
+      "superAdmin",
+      "managerAdmin",
+      "telecaller",
+      "collegeAdmin",
+      "collegeStaff",
+      "consultationAdmin",
+      "consultationStaff",
+    ].includes(this.role);
+  },
 },
-
  
     // Consecutive incorrect login password attempts.
     failedLoginAttempts: {
@@ -143,6 +151,12 @@ const userSchema = new mongoose.Schema(
     strict: "throw",
   }
 );
+
+userSchema.index(
+  { mobileNumber: 1, role: 1 },
+  { unique: true }
+);
+
 
 // College staff lookup index.
 userSchema.index({ college: 1, role: 1, status: 1 });
