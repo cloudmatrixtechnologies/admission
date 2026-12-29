@@ -1,4 +1,3 @@
-
 function maskMobile(mobile) {
   if (typeof mobile !== "string" || mobile.length < 4) {
     return "[hidden]";
@@ -43,7 +42,6 @@ function getIndianMobileNumber(mobile) {
   return mobile.slice(3);
 }
 
-
 async function sendThroughFast2Sms(mobile, otp) {
   const { apiKey, senderId, messageId } =
     getFast2SmsConfig();
@@ -58,17 +56,14 @@ async function sendThroughFast2Sms(mobile, otp) {
     numbers: indianMobile,
   };
 
-  let response;
   console.log("[Fast2SMS] Outgoing DLT request:", {
-  endpoint: FAST2SMS_API_URL,
-  method: "POST",
-  senderId: payload.sender_id,
-  messageId: payload.message,
-  route: payload.route,
-  mobileLastFour: String(payload.numbers).slice(-4),
-  mobileLength: String(payload.numbers).length,
-  otpVariablePresent: Boolean(payload.variables_values),
-});
+    method: "POST",
+    senderId: payload.sender_id,
+    messageId: payload.message,
+    route: payload.route,
+  });
+
+  let response;
 
   try {
     response = await fetch(FAST2SMS_API_URL, {
@@ -93,21 +88,29 @@ async function sendThroughFast2Sms(mobile, otp) {
   }
 
   if (!response.ok) {
-    const errorBody = await response.text();
-
-    console.error("[Fast2SMS] HTTP rejection:", {
+    console.error("[Fast2SMS] HTTP response failure:", {
       status: response.status,
-      responseBody: errorBody,
     });
+
+    if (response.status >= 500 || response.status === 408) {
+      throw new Error("SMS_PROVIDER_UNCERTAIN");
+    }
 
     throw new Error("SMS_PROVIDER_REJECTED");
   }
+
   let providerResult;
 
   try {
     providerResult = await response.json();
   } catch {
-    throw new Error("SMS_PROVIDER_INVALID_RESPONSE");
+    throw new Error("SMS_PROVIDER_UNCERTAIN");
+  }
+
+  if (providerResult?.return === false) {
+    console.error("[Fast2SMS] Provider rejected request.");
+
+    throw new Error("SMS_PROVIDER_REJECTED");
   }
 
   if (
@@ -115,24 +118,20 @@ async function sendThroughFast2Sms(mobile, otp) {
     typeof providerResult?.request_id !== "string" ||
     !providerResult.request_id.trim()
   ) {
-    console.error("[Fast2SMS] Provider rejection:", {
-      return: providerResult?.return,
-      message: providerResult?.message,
-    });
-
-    throw new Error("SMS_PROVIDER_REJECTED");
+    throw new Error("SMS_PROVIDER_UNCERTAIN");
   }
-console.log("[Fast2SMS] Delivery accepted:", {
-  success: providerResult.return,
-  requestId: providerResult.request_id,
-});
+
+  console.log("[Fast2SMS] Delivery accepted:", {
+    success: true,
+    requestId: providerResult.request_id,
+  });
+
   return {
     success: true,
     provider: "fast2sms",
     requestId: providerResult.request_id,
   };
 }
-
 
 export async function sendOtpSms(mobile, otp) {
   if (
@@ -152,7 +151,7 @@ export async function sendOtpSms(mobile, otp) {
     process.env.NODE_ENV === "test" &&
     process.env.OTP_DELIVERY_MODE === "console" &&
     process.env.AWS_S3_BUCKET_NAME ===
-    "admizan-student-deletion-test-2026" &&
+      "admizan-student-deletion-test-2026" &&
     process.env.AWS_REGION === "ap-southeast-2" &&
     Number(process.env.PORT) === 8001
   ) {

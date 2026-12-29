@@ -1,4 +1,3 @@
-
 import mongoose from "mongoose";
 
 import User from "../users/userModel.mjs";
@@ -268,11 +267,19 @@ export async function addStudentController(req, res, next) {
       });
     }
 
+    // After (accurate)
     if (error.code === 11000) {
+      const duplicateField =
+        Object.keys(error.keyPattern || error.keyValue || {})[0] || "field";
+
       return res.status(409).json({
         success: false,
         message:
-          "This mobile number is already associated with an existing account or student profile.",
+          duplicateField === "studentMobile" || duplicateField === "mobileNumber"
+            ? "This mobile number is already associated with an existing account or student profile."
+            : duplicateField === "email"
+              ? "This email address is already associated with another student profile."
+              : `Duplicate value for ${duplicateField}. Please use a different value.`,
       });
     }
 

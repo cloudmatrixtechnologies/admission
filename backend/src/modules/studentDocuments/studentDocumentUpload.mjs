@@ -42,7 +42,7 @@ function getUploadMiddleware() {
     }
 
     const maxFileSizeMb = Number(
-        process.env.STUDENT_DOCUMENT_MAX_SIZE_MB || 25
+        process.env.STUDENT_DOCUMENT_MAX_SIZE_MB || 5
     );
 
     if (

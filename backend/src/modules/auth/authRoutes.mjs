@@ -1,5 +1,8 @@
 import { Router } from "express";
 import rateLimit from "express-rate-limit";
+import { RedisStore } from "rate-limit-redis";
+
+import { getValkeyClient } from "../../config/valkey.mjs";
 
 import {
     requestOtp,
@@ -32,11 +35,32 @@ import {
 
 const router = Router();
 
+// Shared authentication rate-limit store.
+// Production uses the existing Valkey cluster.
+// Development and test environments use the default memory store.
+const createAuthRateLimitStore = (name) => {
+    if (process.env.NODE_ENV !== "production") {
+        return undefined;
+    }
+
+    return new RedisStore({
+        prefix: `admizan:auth-ratelimit:${name}:`,
+        sendCommandCluster: ({ key, isReadOnly, command }) =>
+            getValkeyClient().sendCommand(
+                key,
+                isReadOnly,
+                command
+            ),
+    });
+};
+
 const otpRequestLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
     limit: 5,
     standardHeaders: true,
     legacyHeaders: false,
+    store: createAuthRateLimitStore("otp-request"),
+    passOnStoreError: false,
     message: {
         success: false,
         message: "Too many OTP requests. Please try again later.",
@@ -48,6 +72,8 @@ const otpVerifyLimiter = rateLimit({
     limit: 10,
     standardHeaders: true,
     legacyHeaders: false,
+    store: createAuthRateLimitStore("otp-verify"),
+    passOnStoreError: false,
     message: {
         success: false,
         message: "Too many OTP verification attempts. Please try again later.",
@@ -59,6 +85,8 @@ const registrationLimiter = rateLimit({
     limit: 5,
     standardHeaders: true,
     legacyHeaders: false,
+    store: createAuthRateLimitStore("registration"),
+    passOnStoreError: false,
     message: {
         success: false,
         message: "Too many registration attempts. Please try again later.",
@@ -71,6 +99,8 @@ const loginLimiter = rateLimit({
     skipSuccessfulRequests: true,
     standardHeaders: true,
     legacyHeaders: false,
+    store: createAuthRateLimitStore("login"),
+    passOnStoreError: false,
 });
 
 const superAdminLoginLimiter = rateLimit({
@@ -79,6 +109,8 @@ const superAdminLoginLimiter = rateLimit({
     skipSuccessfulRequests: true,
     standardHeaders: true,
     legacyHeaders: false,
+    store: createAuthRateLimitStore("super-admin-login"),
+    passOnStoreError: false,
 });
 
 const refreshLimiter = rateLimit({
@@ -86,6 +118,8 @@ const refreshLimiter = rateLimit({
     limit: 10,
     standardHeaders: true,
     legacyHeaders: false,
+    store: createAuthRateLimitStore("refresh"),
+    passOnStoreError: false,
     message: {
         success: false,
         message: "Too many refresh attempts. Please try again later.",
@@ -97,6 +131,8 @@ const changePasswordLimiter = rateLimit({
     limit: 5,
     standardHeaders: true,
     legacyHeaders: false,
+    store: createAuthRateLimitStore("change-password"),
+    passOnStoreError: false,
     message: {
         success: false,
         message: "Too many password change attempts. Please try again later.",
@@ -108,6 +144,8 @@ const resetPasswordLimiter = rateLimit({
     limit: 5,
     standardHeaders: true,
     legacyHeaders: false,
+    store: createAuthRateLimitStore("reset-password"),
+    passOnStoreError: false,
     message: {
         success: false,
         message: "Too many password reset attempts. Please try again later.",
@@ -120,6 +158,8 @@ const mobileChangeConfirmLimiter = rateLimit({
     limit: 5,
     standardHeaders: true,
     legacyHeaders: false,
+    store: createAuthRateLimitStore("mobile-change-confirm"),
+    passOnStoreError: false,
     message: {
         success: false,
         message: "Too many mobile-number change attempts. Please try again later.",
@@ -174,11 +214,13 @@ router.post(
 // Registration and login
 router.post("/register", registrationLimiter, registerController);
 router.post("/login", loginLimiter, loginController);
+
 router.post(
-  "/superAdmin/login",
-  superAdminLoginLimiter,
-  superAdminLoginController
+    "/superAdmin/login",
+    superAdminLoginLimiter,
+    superAdminLoginController
 );
+
 // Manager Admin Login
 router.post(
     "/managerAdmin/login",
@@ -206,12 +248,14 @@ router.post(
     loginLimiter,
     consultationAdminLoginController
 );
+
 // Consultation Staff Login
 router.post(
     "/consultationStaff/login",
     loginLimiter,
     consultationStaffLoginController
 );
+
 // Session refresh
 router.post("/refresh", refreshLimiter, refreshController);
 
@@ -229,7 +273,6 @@ router.post("/activity", requireAuth, async (req, res) => {
     try {
         const session = await updateSessionActivity(req.sessionId);
 
-        // The session may have expired between authentication and this update.
         if (!session) {
             await revokeSession(req.sessionId);
 

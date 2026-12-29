@@ -1,4 +1,3 @@
-
 import { Router } from "express";
 
 import {
@@ -72,6 +71,7 @@ router.post(
   allowRoles("parent"),
   addStudentController
 );
+
 // Set up or update a Student's separate login mobile.
 router.post(
   "/:studentId/login-mobile/request",
@@ -153,7 +153,6 @@ router.get(
   downloadStudentDocumentController
 );
 
-
 // Retrieve student profiles.
 router.get("/", requireAuth, async (req, res, next) => {
   try {
@@ -222,10 +221,35 @@ router.get("/", requireAuth, async (req, res, next) => {
       status: "active",
     })
       .select(
-        "studentId fullName email dateOfBirth gender religion caste community motherTongue bloodGroup parentRelationship academic educationHistory status createdAt"
+        "studentId fullName email studentMobile studentUser dateOfBirth gender religion caste community motherTongue bloodGroup parentRelationship academic educationHistory status createdAt"
       )
       .sort({ createdAt: -1 })
       .lean();
+
+    // Only fetch linked Student accounts for records where
+    // the current user is allowed to see the Student mobile.
+    const studentsWithMobileVisibility = students.filter(
+      (student) =>
+        !assignedStaff ||
+        fullVisibilityStudentIds.has(student._id.toString())
+    );
+
+    const studentUserIds = studentsWithMobileVisibility
+      .map((student) => student.studentUser)
+      .filter(Boolean);
+
+    const studentAccounts = await User.find({
+      _id: { $in: studentUserIds },
+    })
+      .select("_id mobileNumber")
+      .lean();
+
+    const studentMobileMap = new Map(
+      studentAccounts.map((account) => [
+        account._id.toString(),
+        account.mobileNumber,
+      ])
+    );
 
     const studentResponses = students.map((student) => {
       const response = {
@@ -247,13 +271,20 @@ router.get("/", requireAuth, async (req, res, next) => {
       };
 
       // Owners and SuperAdmin/ManagerAdmin retain the existing
-      // email visibility. Assigned staff receive email only
-      // after accepted or re_requested.
+      // email visibility. Assigned staff receive email and
+      // Student mobile only after accepted or re_requested.
       if (
         !assignedStaff ||
         fullVisibilityStudentIds.has(student._id.toString())
       ) {
         response.email = student.email;
+
+        response.studentMobile =
+          (student.studentUser
+            ? studentMobileMap.get(student.studentUser.toString())
+            : null) ??
+          student.studentMobile ??
+          null;
       }
 
       return response;
@@ -309,20 +340,24 @@ router.get(
 
       if (visibility === "owner" || visibility === "full") {
         response.email = student.email;
-      }
 
-      if (visibility === "full") {
         const [studentAccount, parentAccount] = await Promise.all([
-          User.findById(student.studentUser)
-            .select("fullName mobileNumber role mobileVerifiedAt status")
-            .lean(),
+          student.studentUser
+            ? User.findById(student.studentUser)
+                .select("fullName mobileNumber role mobileVerifiedAt status")
+                .lean()
+            : null,
 
           User.findById(student.parentUser)
             .select("fullName mobileNumber role mobileVerifiedAt status")
             .lean(),
         ]);
 
-        response.studentMobile = studentAccount?.mobileNumber ?? null;
+        response.studentMobile =
+          studentAccount?.mobileNumber ??
+          student.studentMobile ??
+          null;
+
         response.studentAccount = studentAccount ?? null;
         response.parentAccount = parentAccount ?? null;
       }
@@ -337,7 +372,6 @@ router.get(
     }
   }
 );
-
 
 // College Admin and authorized College Staff can view accepted student details.
 router.get(
@@ -363,7 +397,6 @@ router.get(
     });
   }
 );
-
 
 // Add one education qualification.
 router.post(
