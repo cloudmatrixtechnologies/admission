@@ -12,12 +12,48 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { apiRequest, USE_MOCK_AUTH } from '../../services/mobileApiClient';
+import { useMobileAuth } from '../../context/MobileAuthContext';
 
 // Update if your Express app mounts accountDeletionRoutes under a different path
 const ACCOUNT_DELETION_BASE = '/accountDeletion';
 const RESEND_COOLDOWN_SEC = 60;
+const DELETED_ACCOUNTS_KEY = 'admizan_recently_deleted_accounts';
+const DELETION_LOGIN_BLOCK_MS = 60 * 1000; // 60 seconds
+
+function normalizePhoneKey(mobileNumber = '', mobileCountry = 'IN') {
+  const digits = String(mobileNumber || '').replace(/\D/g, '');
+  const iso = String(mobileCountry || 'IN').trim().toUpperCase();
+  return digits ? `${iso}:${digits}` : '';
+}
+
+async function recordRecentlyDeletedMobile(mobileNumber, mobileCountry = 'IN') {
+  const key = normalizePhoneKey(mobileNumber, mobileCountry);
+  if (!key) return;
+
+  try {
+    const raw = await AsyncStorage.getItem(DELETED_ACCOUNTS_KEY);
+    const parsed = raw ? JSON.parse(raw) : {};
+    const now = Date.now();
+    const cleaned = {};
+
+    Object.entries(parsed && typeof parsed === 'object' ? parsed : {}).forEach(
+      ([entryKey, deletedAt]) => {
+        if (now - Number(deletedAt || 0) < DELETION_LOGIN_BLOCK_MS) {
+          cleaned[entryKey] = Number(deletedAt);
+        }
+      }
+    );
+
+    cleaned[key] = now;
+    await AsyncStorage.setItem(DELETED_ACCOUNTS_KEY, JSON.stringify(cleaned));
+  } catch {
+    // Do not block deletion flow if local storage write fails
+  }
+}
 
 export default function AccountDeletionModal({
   visible,
@@ -25,6 +61,8 @@ export default function AccountDeletionModal({
   onClose,
   onConfirmed,
 }) {
+  const insets = useSafeAreaInsets();
+  const { user } = useMobileAuth();
   const isParent = role === 'parent';
 
   const [step, setStep] = useState(1); // 1 = Create Request, 2 = OTP + Password Confirm
@@ -134,6 +172,23 @@ export default function AccountDeletionModal({
         });
       }
 
+      // Block sign-in for the deleted mobile number during the 60s cleanup window
+      await recordRecentlyDeletedMobile(
+        user?.mobileNumber || user?.phone || '',
+        user?.mobileCountry || 'IN'
+      );
+
+      if (isParent && Array.isArray(user?.students)) {
+        for (const student of user.students) {
+          if (student?.mobileNumber) {
+            await recordRecentlyDeletedMobile(
+              student.mobileNumber,
+              student.mobileCountry || user?.mobileCountry || 'IN'
+            );
+          }
+        }
+      }
+
       onClose?.();
       Alert.alert(
         'Account Deletion Confirmed',
@@ -184,7 +239,12 @@ export default function AccountDeletionModal({
         style={styles.overlay}
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       >
-        <View style={styles.card}>
+        <View
+          style={[
+            styles.card,
+            { paddingBottom: Math.max(insets.bottom, 20) + 12 },
+          ]}
+        >
           <View style={styles.header}>
             <Text style={styles.title}>
               {isParent ? 'Delete Parent Account' : 'Delete Student Account'}
@@ -197,7 +257,10 @@ export default function AccountDeletionModal({
             </TouchableOpacity>
           </View>
 
-          <ScrollView keyboardShouldPersistTaps="handled">
+          <ScrollView
+            keyboardShouldPersistTaps="handled"
+            contentContainerStyle={styles.scrollContent}
+          >
             <View style={styles.warningBox}>
               <Ionicons name="warning-outline" size={18} color="#991B1B" />
               <Text style={styles.warningText}>
@@ -332,8 +395,12 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
     borderTopLeftRadius: 18,
     borderTopRightRadius: 18,
-    padding: 20,
+    paddingHorizontal: 20,
+    paddingTop: 20,
     maxHeight: '85%',
+  },
+  scrollContent: {
+    paddingBottom: 8,
   },
   header: {
     flexDirection: 'row',

@@ -387,9 +387,27 @@ export default function RegisterScreen({ navigation }) {
         ...(bloodGroup ? { bloodGroup } : {}),
       };
 
-      const result = await completeRegistration(payload);
-      const registeredUser =
-        result?.user || result?.data?.user || result?.student || payload;
+    const result = await completeRegistration(payload);
+const userPart = result?.user || result?.data?.user || {};
+const studentPart = result?.student || result?.data?.student || {};
+const registeredUser = {
+  ...payload,
+  ...userPart,
+  ...studentPart,
+  studentId:
+    studentPart.studentId ||
+    result?.studentId ||
+    result?.data?.studentId ||
+    userPart.studentId ||
+    '',
+  studentIdDisplay:
+    studentPart.studentIdDisplay ||
+    studentPart.studentId ||
+    result?.studentIdDisplay ||
+    result?.studentId ||
+    userPart.studentIdDisplay ||
+    '',
+};
 
       const residentialAddress = [addressLine1.trim(), addressLine2.trim()]
         .filter(Boolean)

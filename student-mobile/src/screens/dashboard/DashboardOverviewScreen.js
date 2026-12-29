@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useFocusEffect } from '@react-navigation/native';
 import {
   ActivityIndicator,
@@ -37,12 +37,22 @@ const MOBILE_CHANGE_CONFIRM_ENDPOINT = '/auth/mobile-change/confirm';
 const CHANGE_PASSWORD_ENDPOINT = '/auth/change-password';
 
 const GENDER_OPTIONS = ['male', 'female', 'other'];
-const COMMUNITY_OPTIONS = ['OC', 'BC', 'MBC', 'SC', 'ST'];
-const BLOOD_GROUP_OPTIONS = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];
+const COMMUNITY_OPTIONS = ['OC', 'BC', 'MBC', 'SC', 'ST', 'BCM', 'SCA'];
+const BLOOD_GROUP_OPTIONS = [
+  'A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-',
+  'A1+', 'A1-', 'A2+', 'A2-', 'A1B+', 'A1B-', 'A2B+',
+  'A2B-', 'Bombay oh',
+];
 const PARENT_RELATIONSHIP_OPTIONS = ['father', 'mother', 'guardian'];
 const ALLOWED_PHOTO_MIMES = ['image/jpeg', 'image/png', 'image/webp'];
 const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
 const MIN_PASSWORD_LENGTH = 8;
+
+function cleanStudentIdValue(val) {
+  const s = String(val || '').trim();
+  if (!s || s.toUpperCase() === '') return '';
+  return s;
+}
 
 function formatDateOnly(val) {
   const raw = String(val || '').trim();
@@ -133,16 +143,20 @@ function validateStrongPassword(pwd = '') {
   }
   return '';
 }
+
 export default function DashboardOverviewScreen({ navigation, route }) {
   const insets = useSafeAreaInsets();
   const { user, logout, signOut, setUser } = useMobileAuth();
+  const userRef = useRef(user);
+  userRef.current = user;
+
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [deleteModalVisible, setDeleteModalVisible] = useState(false);
   const [editModalVisible, setEditModalVisible] = useState(false);
   const [localOverride, setLocalOverride] = useState({});
   const [saving, setSaving] = useState(false);
+  const [syncingProfile, setSyncingProfile] = useState(false);
   const [showProfilePassword, setShowProfilePassword] = useState(false);
-  
 
   // Mobile number change modal state (wired to mobileChangeController.mjs)
   const [mobileModalVisible, setMobileModalVisible] = useState(false);
@@ -168,7 +182,7 @@ export default function DashboardOverviewScreen({ navigation, route }) {
   const [pwdLoading, setPwdLoading] = useState(false);
   const [pwdError, setPwdError] = useState('');
 
-const isParentRole = user?.role === 'parent';
+  const isParentRole = user?.role === 'parent';
   const isParentChangingStudentMobile =
     isParentRole && mobileChangeTarget === 'student';
 
@@ -186,11 +200,15 @@ const isParentRole = user?.role === 'parent';
     };
 
     const resolvedDisplayId =
-      merged.studentIdDisplay ||
-      merged.studentId ||
-      merged.id ||
-      merged._id ||
-      'STU-PENDING';
+      cleanStudentIdValue(localOverride?.studentIdDisplay) ||
+      cleanStudentIdValue(localOverride?.studentId) ||
+      cleanStudentIdValue(authUser?.studentIdDisplay) ||
+      cleanStudentIdValue(authUser?.studentId) ||
+      cleanStudentIdValue(reg?.studentIdDisplay) ||
+      cleanStudentIdValue(reg?.studentId) ||
+      cleanStudentIdValue(merged.id) ||
+      cleanStudentIdValue(merged._id) ||
+      (syncingProfile ? 'Loading...' : '');
 
     const resolvedPassword =
       merged.studentIdPassword ||
@@ -228,7 +246,7 @@ const isParentRole = user?.role === 'parent';
         authUser?.currentAddress ||
         undefined,
     };
-  }, [user, route?.params, localOverride, isParentRole]);
+  }, [user, route?.params, localOverride, isParentRole, syncingProfile]);
 
   const resolvedMongoId = useMemo(() => {
     const candidates = [
@@ -246,95 +264,132 @@ const isParentRole = user?.role === 'parent';
     return '';
   }, [student, user]);
 
-  // Fetch latest student profile from backend (`GET /students`)
-  const authUserId =
-  user?.id || user?._id || user?.studentProfileId || user?.student?.id || '';
+  // Fetch latest student profile from backend on focus without cancelling on user update
+  useFocusEffect(
+    useCallback(() => {
+      if (USE_MOCK_AUTH) return;
+      let isActive = true;
 
-useFocusEffect(
-  useCallback(() => {
-    if (USE_MOCK_AUTH || !user) return;
-    let isActive = true;
+      async function syncProfileFromBackend() {
+        setSyncingProfile(true);
+        try {
+          const currentUser = userRef.current || {};
+          let serverStudent = null;
+          const explicitStudentId =
+            currentUser?.studentProfileId ||
+            currentUser?.student?.id ||
+            currentUser?.student?._id ||
+            '';
 
-    async function syncProfileFromBackend() {
-      try {
-        let serverStudent = null;
-        const explicitStudentId =
-          user?.studentProfileId ||
-          user?.student?.id ||
-          user?.student?._id ||
-          '';
-
-        if (isMongoObjectId(explicitStudentId)) {
-          try {
-            const res = await apiRequest(`/students/${explicitStudentId}`);
-            serverStudent = res?.student || null;
-          } catch {
-            // Fallback to GET /students list endpoint
-          }
-        }
-
-        if (!serverStudent) {
-          const listRes = await apiRequest('/students');
-          if (Array.isArray(listRes?.students) && listRes.students.length > 0) {
-            serverStudent = listRes.students[0];
-          }
-        }
-
-        if (!isActive || !serverStudent) return;
-
-        const studentMongoId = String(
-          serverStudent.id || serverStudent._id || ''
-        ).trim();
-
-        const normalizedServer = {
-          ...serverStudent,
-          studentProfileId: studentMongoId,
-          studentIdDisplay: serverStudent.studentId || studentMongoId,
-          dateOfBirth: formatDateOnly(serverStudent.dateOfBirth),
-        };
-
-        setLocalOverride((prev) => ({
-          ...prev,
-          ...pickNonEmpty(normalizedServer),
-        }));
-
-        const mergedAuthUser = isParentRole
-          ? {
-              ...(user || {}),
-              studentProfileId: studentMongoId,
-              student: {
-                ...(user?.student || {}),
-                ...pickNonEmpty(normalizedServer),
-              },
+          if (isMongoObjectId(explicitStudentId)) {
+            try {
+              const res = await apiRequest(`/students/${explicitStudentId}`);
+              serverStudent = res?.student || res?.data?.student || res?.data || null;
+            } catch {
+              // Fallback to list endpoint below
             }
-          : {
-              ...(user || {}),
-              ...pickNonEmpty(normalizedServer),
-              studentProfileId: studentMongoId,
-              student: {
-                ...(user?.student || {}),
-                ...pickNonEmpty(normalizedServer),
-              },
-            };
+          }
 
-        setUser?.(mergedAuthUser);
-        await AsyncStorage.setItem(
-          USER_STORAGE_KEY,
-          JSON.stringify(mergedAuthUser)
-        ).catch(() => {});
-      } catch (err) {
-        if (__DEV__) {
-          console.log('[DashboardOverview] syncProfileFromBackend error:', err?.message);
+          if (!serverStudent) {
+            try {
+              const listRes = await apiRequest('/students');
+              const list = Array.isArray(listRes?.students)
+                ? listRes.students
+                : Array.isArray(listRes?.data?.students)
+                  ? listRes.data.students
+                  : Array.isArray(listRes?.data)
+                    ? listRes.data
+                    : [];
+              if (list.length > 0) {
+                serverStudent = list[0];
+              }
+            } catch {
+              // Fallback to /auth/me below
+            }
+          }
+
+          if (!serverStudent) {
+            try {
+              const meRes = await apiRequest('/auth/me');
+              serverStudent =
+                meRes?.student ||
+                meRes?.data?.student ||
+                meRes?.user?.student ||
+                meRes?.data?.user?.student ||
+                null;
+            } catch {
+              // Ignore if /auth/me also fails
+            }
+          }
+
+          if (!isActive || !serverStudent) return;
+
+          const studentMongoId = String(
+            serverStudent.id || serverStudent._id || ''
+          ).trim();
+
+          const realDisplayId =
+            cleanStudentIdValue(serverStudent.studentIdDisplay) ||
+            cleanStudentIdValue(serverStudent.studentId) ||
+            cleanStudentIdValue(studentMongoId);
+
+          const normalizedServer = {
+            ...serverStudent,
+            ...(studentMongoId ? { studentProfileId: studentMongoId } : {}),
+            ...(realDisplayId ? { studentIdDisplay: realDisplayId } : {}),
+            dateOfBirth: formatDateOnly(serverStudent.dateOfBirth),
+          };
+
+          setLocalOverride((prev) => ({
+            ...prev,
+            ...pickNonEmpty(normalizedServer),
+          }));
+
+          const isParent = currentUser?.role === 'parent';
+          const mergedAuthUser = isParent
+            ? {
+                ...currentUser,
+                ...(studentMongoId ? { studentProfileId: studentMongoId } : {}),
+                student: {
+                  ...(currentUser?.student || {}),
+                  ...pickNonEmpty(normalizedServer),
+                },
+              }
+            : {
+                ...currentUser,
+                ...pickNonEmpty(normalizedServer),
+                ...(studentMongoId ? { studentProfileId: studentMongoId } : {}),
+                student: {
+                  ...(currentUser?.student || {}),
+                  ...pickNonEmpty(normalizedServer),
+                },
+              };
+
+          setUser?.(mergedAuthUser);
+          await AsyncStorage.setItem(
+            USER_STORAGE_KEY,
+            JSON.stringify(mergedAuthUser)
+          ).catch(() => {});
+        } catch (err) {
+          if (__DEV__) {
+            console.log(
+              '[DashboardOverview] syncProfileFromBackend error:',
+              err?.message
+            );
+          }
+        } finally {
+          if (isActive) {
+            setSyncingProfile(false);
+          }
         }
       }
-    }
 
-    syncProfileFromBackend();
-    return () => {
-      isActive = false;
-    };
-  }, [authUserId, user?.role, setUser])
-);
+      syncProfileFromBackend();
+      return () => {
+        isActive = false;
+      };
+    }, [setUser])
+  );
 
   // Open Mobile Number Change Modal
   const openMobileChangeModal = (target) => {
@@ -617,7 +672,6 @@ useFocusEffect(
     setPwdError('');
     try {
       if (!USE_MOCK_AUTH) {
-        // Strictly matches changePasswordSchema.mjs (.strict())
         await apiRequest(CHANGE_PASSWORD_ENDPOINT, {
           method: 'POST',
           body: {
@@ -647,7 +701,6 @@ useFocusEffect(
         return;
       }
 
-      // Mock mode local update
       const existingMockPass = String(
         student?.studentIdPassword || student?.password || ''
       );
@@ -731,7 +784,7 @@ useFocusEffect(
     );
 
     return [
-      { label: 'Student ID', value: student?.studentIdDisplay || 'STU-PENDING' },
+      { label: 'Student ID', value: student?.studentIdDisplay || '' },
       { label: 'Full Name', value: student?.fullName || 'Not provided' },
       { label: 'Email Address', value: student?.email || 'Not provided' },
       {
@@ -774,15 +827,15 @@ useFocusEffect(
         value: formatAddress(student?.currentAddress),
       },
       {
-  label: 'Password',
-  isPassword: true,
-  rawValue: rawPassword,
-  isValidLength: rawPassword.length >= MIN_PASSWORD_LENGTH,
-  value:
-    rawPassword.length >= MIN_PASSWORD_LENGTH
-      ? '*'.repeat(rawPassword.length)
-      : 'Not provided',
-},
+        label: 'Password',
+        isPassword: true,
+        rawValue: rawPassword,
+        isValidLength: rawPassword.length >= MIN_PASSWORD_LENGTH,
+        value:
+          rawPassword.length >= MIN_PASSWORD_LENGTH
+            ? '*'.repeat(rawPassword.length)
+            : 'Not provided',
+      },
     ];
   }, [student, isParentRole]);
 
@@ -891,9 +944,10 @@ useFocusEffect(
 
           const serverStudent = apiRes?.student || {};
           const resolvedDisplayId =
-            serverStudent?.studentId ||
-            localUpdatedProfile.studentIdDisplay ||
-            targetStudentId;
+            cleanStudentIdValue(serverStudent?.studentId) ||
+            cleanStudentIdValue(localUpdatedProfile.studentIdDisplay) ||
+            cleanStudentIdValue(targetStudentId) ||
+            '';
 
           finalProfile = {
             ...localUpdatedProfile,
@@ -994,22 +1048,22 @@ useFocusEffect(
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
       >
-        {/* 1. Summary Card (Student Photo Display) */}
-{/* 1. Summary Card */}
-<View style={styles.summaryCard}>
-  <View style={styles.summaryTextWrap}>
-    <Text style={styles.studentName} numberOfLines={1}>
-      {student?.fullName || 'Student Profile'}
-    </Text>
-    <Text style={styles.studentIdBadge} numberOfLines={1}>
-      Student ID: {student?.studentIdDisplay}
-    </Text>
-    <Text style={styles.studentMeta} numberOfLines={1}>
-      {student?.email ||
-        formatPhoneWithCountry(student?.mobileCountry, student?.mobileNumber)}
-    </Text>
-  </View>
-</View>
+        {/* 1. Summary Card */}
+        <View style={styles.summaryCard}>
+          <View style={styles.summaryTextWrap}>
+            <Text style={styles.studentName} numberOfLines={1}>
+              {student?.fullName || 'Student Profile'}
+            </Text>
+            <Text style={styles.studentIdBadge} numberOfLines={1}>
+              Student ID: {student?.studentIdDisplay}
+            </Text>
+            <Text style={styles.studentMeta} numberOfLines={1}>
+              {student?.email ||
+                formatPhoneWithCountry(student?.mobileCountry, student?.mobileNumber)}
+            </Text>
+          </View>
+        </View>
+
         {/* 2. Shared Profile Completion Status Card */}
         <ProfileCompletionCard navigation={navigation} overrideStudent={student} />
 
@@ -1032,35 +1086,35 @@ useFocusEffect(
           </View>
 
           {personalFields.map((item) => {
-  if (item.isPassword) {
-  const isMissing = item.rawValue.length === 0;
-  return (
-    <View key={item.label} style={styles.fieldRow}>
-      <View style={styles.passwordRowInline}>
-        <View style={styles.passwordTextCol}>
-          <Text style={styles.fieldLabel}>{item.label}</Text>
-          <Text style={[styles.fieldValue, isMissing && styles.fieldMuted]}>
-            {item.value}
-          </Text>
-          {item.rawValue.length > 0 && !item.isValidLength ? (
-            <Text style={styles.minCharHintText}>
-              Minimum {MIN_PASSWORD_LENGTH} characters required ({item.rawValue.length}/{MIN_PASSWORD_LENGTH})
-            </Text>
-          ) : null}
-        </View>
+            if (item.isPassword) {
+              const isMissing = item.rawValue.length === 0;
+              return (
+                <View key={item.label} style={styles.fieldRow}>
+                  <View style={styles.passwordRowInline}>
+                    <View style={styles.passwordTextCol}>
+                      <Text style={styles.fieldLabel}>{item.label}</Text>
+                      <Text style={[styles.fieldValue, isMissing && styles.fieldMuted]}>
+                        {item.value}
+                      </Text>
+                      {item.rawValue.length > 0 && !item.isValidLength ? (
+                        <Text style={styles.minCharHintText}>
+                          Minimum {MIN_PASSWORD_LENGTH} characters required ({item.rawValue.length}/{MIN_PASSWORD_LENGTH})
+                        </Text>
+                      ) : null}
+                    </View>
 
-        <TouchableOpacity
-          style={styles.changePasswordBtn}
-          activeOpacity={0.75}
-          onPress={openChangePasswordModal}
-        >
-          <Ionicons name="key-outline" size={14} color="#2563EB" />
-          <Text style={styles.changePasswordBtnText}>Change</Text>
-        </TouchableOpacity>
-      </View>
-    </View>
-  );
-}
+                    <TouchableOpacity
+                      style={styles.changePasswordBtn}
+                      activeOpacity={0.75}
+                      onPress={openChangePasswordModal}
+                    >
+                      <Ionicons name="key-outline" size={14} color="#2563EB" />
+                      <Text style={styles.changePasswordBtnText}>Change</Text>
+                    </TouchableOpacity>
+                  </View>
+                </View>
+              );
+            }
 
             if (item.canChangeMobile) {
               const isMissing = item.value === 'Not provided';
@@ -1146,15 +1200,15 @@ useFocusEffect(
               />
 
               <Text style={styles.inputLabel}>Parent / Guardian Mobile</Text>
-<TextInput
-  style={[styles.input, styles.disabledInput]}
-  value={guardianMobile}
-  editable={false}
-  selectTextOnFocus={false}
-/>
-<Text style={styles.helperNote}>
-  Managed via 3-step OTP verification (not updated by Save Personal Details).
-</Text>
+              <TextInput
+                style={[styles.input, styles.disabledInput]}
+                value={guardianMobile}
+                editable={false}
+                selectTextOnFocus={false}
+              />
+              <Text style={styles.helperNote}>
+                Managed via 3-step OTP verification (not updated by Save Personal Details).
+              </Text>
 
               {isParentRole ? (
                 <>
@@ -2145,31 +2199,30 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
   },
   passwordRowInline: {
-  flexDirection: 'row',
-  alignItems: 'center',
-  justifyContent: 'space-between',
-  gap: 12,
-},
-passwordTextCol: {
-  flex: 1,
-},
-changePasswordBtn: {
-  flexDirection: 'row',
-  alignItems: 'center',
-  gap: 5,
-  paddingHorizontal: 12,
-  paddingVertical: 6,
-  borderRadius: 999,
-  backgroundColor: '#EFF6FF',
-  borderWidth: 1,
-  borderColor: '#BFDBFE',
-  alignSelf: 'center',
-},
-changePasswordBtnText: {
-  fontFamily: 'Prompt_600SemiBold',
-  fontSize: 12.5,
-  color: '#2563EB',
-},
-
-disabledInput: { backgroundColor: '#F1F5F9', color: '#64748B' }
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+  },
+  passwordTextCol: {
+    flex: 1,
+  },
+  changePasswordBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 999,
+    backgroundColor: '#EFF6FF',
+    borderWidth: 1,
+    borderColor: '#BFDBFE',
+    alignSelf: 'center',
+  },
+  changePasswordBtnText: {
+    fontFamily: 'Prompt_600SemiBold',
+    fontSize: 12.5,
+    color: '#2563EB',
+  },
+  disabledInput: { backgroundColor: '#F1F5F9', color: '#64748B' },
 });

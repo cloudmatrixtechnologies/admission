@@ -184,7 +184,7 @@ export async function registerController(req, res, next) {
 
         await studentProfile.save({ session });
 
-        responseData = {
+       responseData = {
           success: true,
           message: "Registration completed successfully.",
           accountType: sameNumber
@@ -192,6 +192,12 @@ export async function registerController(req, res, next) {
             : "parent_and_student",
           studentAccountCreated: !sameNumber,
           studentProfileCreated: true,
+          studentId: studentProfile.studentId,
+          studentProfileId: studentProfile._id.toString(),
+          student: {
+            id: studentProfile._id.toString(),
+            studentId: studentProfile.studentId,
+          },
         };
       });
     } finally {

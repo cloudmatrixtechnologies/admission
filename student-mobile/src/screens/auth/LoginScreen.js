@@ -12,6 +12,7 @@ import {
   Modal,
   FlatList,
 } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useMobileAuth } from '../../context/MobileAuthContext';
@@ -24,6 +25,52 @@ import {
 } from '../../services/countries';
 
 const MIN_PASSWORD_LENGTH = 8;
+const DELETED_ACCOUNTS_KEY = 'admizan_recently_deleted_accounts';
+const DELETION_LOGIN_BLOCK_MS = 60 * 1000; // 60 seconds
+
+function normalizePhoneKey(mobileNumber = '', mobileCountry = 'IN') {
+  const digits = String(mobileNumber || '').replace(/\D/g, '');
+  const iso = String(mobileCountry || 'IN').trim().toUpperCase();
+  return digits ? `${iso}:${digits}` : '';
+}
+
+async function getRemainingDeletionBlockSeconds(mobileNumber, mobileCountry = 'IN') {
+  const key = normalizePhoneKey(mobileNumber, mobileCountry);
+  if (!key) return 0;
+
+  try {
+    const raw = await AsyncStorage.getItem(DELETED_ACCOUNTS_KEY);
+    if (!raw) return 0;
+
+    const parsed = JSON.parse(raw);
+    const now = Date.now();
+    const cleaned = {};
+    let changed = false;
+
+    Object.entries(parsed && typeof parsed === 'object' ? parsed : {}).forEach(
+      ([entryKey, deletedAt]) => {
+        const elapsed = now - Number(deletedAt || 0);
+        if (elapsed >= 0 && elapsed < DELETION_LOGIN_BLOCK_MS) {
+          cleaned[entryKey] = Number(deletedAt);
+        } else {
+          changed = true;
+        }
+      }
+    );
+
+    if (changed) {
+      await AsyncStorage.setItem(DELETED_ACCOUNTS_KEY, JSON.stringify(cleaned));
+    }
+
+    const deletedAt = cleaned[key];
+    if (!deletedAt) return 0;
+
+    const remainingMs = DELETION_LOGIN_BLOCK_MS - (now - deletedAt);
+    return remainingMs > 0 ? Math.ceil(remainingMs / 1000) : 0;
+  } catch {
+    return 0;
+  }
+}
 
 export default function LoginScreen({ navigation, route }) {
   const { signInWithMobile } = useMobileAuth();
@@ -105,6 +152,18 @@ export default function LoginScreen({ navigation, route }) {
       );
       return;
     }
+
+    const blockedSeconds = await getRemainingDeletionBlockSeconds(
+      cleanMobile,
+      mobileCountry
+    );
+    if (blockedSeconds > 0) {
+      setErrorMsg(
+        `This account was just deleted. Please wait about ${blockedSeconds} seconds before signing in again.`
+      );
+      return;
+    }
+
     if (!password) {
       setErrorMsg('Please enter your password.');
       return;
