@@ -10,6 +10,25 @@ export const collegeApi = {
   updateCollege: (collegeId, payload) =>
     request(`/colleges/${collegeId}`, { method: "PATCH", body: JSON.stringify(payload) }),
 
+  // College images (College Admin)
+  uploadImages: (collegeId, formData) =>
+    request(`/colleges/${collegeId}/images`, { method: "POST", body: formData }),
+  removeGalleryImage: (collegeId, payload) =>
+    request(`/colleges/${collegeId}/images/gallery`, {
+      method: "DELETE",
+      body: JSON.stringify(payload),
+    }),
+
+  // College approvals (Super Admin)
+  getPendingRequests: () => request("/colleges/admin/requests"),
+  approveCollege: (collegeId) =>
+    request(`/colleges/${collegeId}/approve`, { method: "PATCH" }),
+  rejectCollege: (collegeId, payload) =>
+    request(`/colleges/${collegeId}/reject`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }),
+
   // College Staff management (College Admin)
   createStaff: (collegeId, payload) =>
     request(`/colleges/${collegeId}/staff`, { method: "POST", body: JSON.stringify(payload) }),

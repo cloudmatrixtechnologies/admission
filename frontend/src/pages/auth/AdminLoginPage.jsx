@@ -39,21 +39,7 @@ export default function AdminLoginPage({ onLoginSuccess }) {
     }
   };
 
-  const completeLoginSession = (loggedUser, token = '') => {
-    if (token) {
-      try {
-        localStorage.setItem('auth_token', token);
-      } catch {
-        // Ignore storage errors
-      }
-    }
-
-    try {
-      localStorage.setItem('admizan_auth_user_v1', JSON.stringify(loggedUser));
-    } catch {
-      // Ignore storage errors
-    }
-
+  const completeLoginSession = (loggedUser) => {
     markSessionActive(true);
     if (typeof clearSessionExpiredMessage === 'function') {
       clearSessionExpiredMessage();
@@ -118,10 +104,7 @@ export default function AdminLoginPage({ onLoginSuccess }) {
         throw new Error('Login succeeded, but user role was not returned by the server.');
       }
 
-      const token =
-        res?.token || res?.accessToken || res?.data?.token || res?.data?.accessToken || '';
-
-      completeLoginSession(loggedUser, token);
+      completeLoginSession(loggedUser);
     } catch (err) {
       setErrorMsg(
         err?.message || 'Invalid Mobile Number or Password. Please try again.'

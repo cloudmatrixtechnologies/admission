@@ -1,75 +1,110 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import './AssignLeads.css';
 import { managerAdminApi } from '../../services/managerAdminApi';
+import { request } from '../../services/apiClient';
 
-// Initial Mock Unassigned / Assigned Leads
-const INITIAL_LEADS = [
-  { id: 'AP-1001', name: 'Arun Kumar', college: 'ABC Engineering College', course: 'B.E. CSE', tenth: 85, twelfth: 88, assignedTo: 'Unassigned', collegeAdmin: 'Unassigned', consultationAdmin: 'Unassigned', status: 'Pending' },
-  { id: 'AP-1002', name: 'Priya S', college: 'XYZ Arts & Science College', course: 'B.Sc. CS', tenth: 78, twelfth: 82, assignedTo: 'Keerthana', collegeAdmin: 'Unassigned', consultationAdmin: 'Unassigned', status: 'Assigned' },
-  { id: 'AP-1003', name: 'Vignesh R', college: 'LMN Engineering College', course: 'B.E. ECE', tenth: 92, twelfth: 90, assignedTo: 'Unassigned', collegeAdmin: 'Unassigned', consultationAdmin: 'Unassigned', status: 'Pending' },
-  { id: 'AP-1004', name: 'Kavya M', college: 'ABC Engineering College', course: 'B.E. AI & DS', tenth: 88, twelfth: 91, assignedTo: 'Unassigned', collegeAdmin: 'Unassigned', consultationAdmin: 'Unassigned', status: 'Pending' },
-  { id: 'AP-1005', name: 'Dinesh K', college: 'PQR Polytechnic', course: 'Diploma (ME)', tenth: 80, twelfth: 84, assignedTo: 'Unassigned', collegeAdmin: 'Unassigned', consultationAdmin: 'Unassigned', status: 'Pending' },
-  { id: 'AP-1006', name: 'Divya S', college: 'XYZ Arts & Science College', course: 'B.Sc. CS', tenth: 86, twelfth: 89, assignedTo: 'Manikandan', collegeAdmin: 'Unassigned', consultationAdmin: 'Unassigned', status: 'Assigned' },
-  { id: 'AP-1007', name: 'Suresh R', college: 'LMN Engineering College', course: 'B.E. EEE', tenth: 74, twelfth: 80, assignedTo: 'Unassigned', collegeAdmin: 'Unassigned', consultationAdmin: 'Unassigned', status: 'Pending' },
-  { id: 'AP-1008', name: 'Hari Prasath', college: 'ABC Engineering College', course: 'B.Tech IT', tenth: 90, twelfth: 93, assignedTo: 'Unassigned', collegeAdmin: 'Unassigned', consultationAdmin: 'Unassigned', status: 'Pending' },
-];
+const extractLeads = (res) => {
+  if (!res) return [];
+  if (Array.isArray(res)) return res;
+  const payload = res?.data ?? res;
+  if (Array.isArray(payload)) return payload;
+  if (Array.isArray(payload?.leads)) return payload.leads;
+  if (Array.isArray(payload?.unassignedLeads)) return payload.unassignedLeads;
+  if (Array.isArray(payload?.assignedLeads)) return payload.assignedLeads;
+  if (Array.isArray(res?.leads)) return res.leads;
+  return [];
+};
 
-const INITIAL_TELECALLER_OPTIONS = [
-  { id: 'TC-01', name: 'Keerthana (keerthana01)', activeLeads: 48 },
-  { id: 'TC-02', name: 'Manikandan (mani02)', activeLeads: 52 },
-  { id: 'TC-03', name: 'Divya (divya03)', activeLeads: 46 },
-  { id: 'TC-04', name: 'Hari (hari05)', activeLeads: 44 },
-  { id: 'TC-05', name: 'Priya (priya06)', activeLeads: 40 },
-];
+const extractUsers = (res, keys = []) => {
+  if (!res) return [];
+  if (Array.isArray(res)) return res;
+  const payload = res?.data ?? res;
+  if (Array.isArray(payload)) return payload;
+  for (const k of keys) {
+    if (Array.isArray(payload?.[k])) return payload[k];
+    if (Array.isArray(res?.[k])) return res[k];
+  }
+  return [];
+};
 
-const COLLEGE_ADMIN_OPTIONS = [
-  { id: 'CA-01', name: 'Dr. Ramesh Babu (ABC Engineering College)', activeLeads: 18 },
-  { id: 'CA-02', name: 'Prof. Kavitha N (XYZ Arts & Science College)', activeLeads: 14 },
-  { id: 'CA-03', name: 'Dr. Senthil Kumar (LMN Engineering College)', activeLeads: 12 },
-  { id: 'CA-04', name: 'Mr. Prabhu D (PQR Polytechnic)', activeLeads: 9 },
-];
-
-const CONSULTATION_ADMIN_OPTIONS = [
-  { id: 'CN-01', name: 'Meenakshi Sundaram (Engineering Counselling)', activeLeads: 22 },
-  { id: 'CN-02', name: 'Karthik Raja (Arts & Science Guidance)', activeLeads: 16 },
-  { id: 'CN-03', name: 'Ananya Nair (Career & Polytechnic)', activeLeads: 11 },
-];
+const normalizeRoleKey = (role = '') =>
+  String(role).replace(/[\s_-]+/g, '').toLowerCase();
 
 function normalizeLead(lead, idx = 0) {
+  const rawId = lead._id || lead.id || lead.personalId || `LEAD-${idx + 1}`;
+
   const rawCourse = Array.isArray(lead.interestedCourses)
-    ? lead.interestedCourses.join(', ')
+    ? lead.interestedCourses
+        .map((c) => (typeof c === 'object' && c !== null ? c.name || c.courseName : c))
+        .filter(Boolean)
+        .join(', ')
     : lead.interestedCourses || lead.selectedCourse || lead.course || '-';
 
+  const firstCollege = Array.isArray(lead.interestedColleges)
+    ? lead.interestedColleges[0]
+    : null;
+
+  const collegeSource = firstCollege ?? lead.interestedCollege;
+  const collegeName =
+    typeof collegeSource === 'object' && collegeSource !== null
+      ? collegeSource.name || collegeSource.collegeName || '-'
+      : collegeSource || lead.selectedCollege || lead.college || '-';
+
+  const studentObj =
+    typeof lead.student === 'object' && lead.student !== null ? lead.student : null;
+
   return {
-    id: lead.personalId || lead.id || lead._id || `AP-${1001 + idx}`,
-    rawId: lead._id || lead.id || lead.personalId,
-    name: lead.student?.name || lead.name || 'Student',
-    college: lead.interestedCollege || lead.selectedCollege || lead.college || '-',
-    course: rawCourse,
-    tenth: lead.student?.tenthPercentage ?? lead.tenthPercentage ?? lead.tenth ?? 0,
-    twelfth: lead.student?.twelfthPercentage ?? lead.twelfthPercentage ?? lead.twelfth ?? 0,
+    id: lead.personalId || studentObj?.studentId || rawId,
+    rawId,
+    name: studentObj?.fullName || studentObj?.name || lead.fullName || lead.name || 'Student',
+    college: collegeName,
+    course: rawCourse || '-',
+    tenth: studentObj?.tenthPercentage ?? lead.tenthPercentage ?? lead.tenth ?? 0,
+    twelfth: studentObj?.twelfthPercentage ?? lead.twelfthPercentage ?? lead.twelfth ?? 0,
     assignedTo:
       lead.assignedTelecaller?.fullName ||
       lead.assignedTelecaller?.name ||
       lead.assignedTo ||
       'Unassigned',
     collegeAdmin:
-      lead.collegeAdmin?.fullName ||
-      lead.collegeAdmin?.name ||
-      lead.collegeAdmin ||
-      'Unassigned',
+      lead.assignedAdminRole === 'collegeAdmin'
+        ? lead.assignedAdmin?.fullName || lead.assignedAdmin?.name || 'Assigned'
+        : lead.collegeAdmin?.fullName || lead.collegeAdmin?.name || lead.collegeAdmin || 'Unassigned',
     consultationAdmin:
-      lead.consultationAdmin?.fullName ||
-      lead.consultationAdmin?.name ||
-      lead.consultationAdmin ||
-      'Unassigned',
+      lead.assignedAdminRole === 'consultationAdmin'
+        ? lead.assignedAdmin?.fullName || lead.assignedAdmin?.name || 'Assigned'
+        : lead.consultationAdmin?.fullName ||
+          lead.consultationAdmin?.name ||
+          lead.consultationAdmin ||
+          'Unassigned',
     status: lead.status || 'Pending',
   };
 }
 
+async function fetchAdminsFromApi() {
+  const endpoints = [
+    '/managerAdmin/admins',
+    '/superAdmin/admins',
+    '/admins',
+  ];
+
+  for (const path of endpoints) {
+    try {
+      const res = await request(path, { method: 'GET' });
+      const list = extractUsers(res, ['admins', 'users', 'staff', 'items']);
+      if (list.length > 0) return list;
+    } catch {
+      // Try next endpoint if this one is not present
+    }
+  }
+  return [];
+}
+
 export default function AssignLeadsPage() {
-  const [leads, setLeads] = useState(INITIAL_LEADS);
-  const [telecallerOptions, setTelecallerOptions] = useState(INITIAL_TELECALLER_OPTIONS);
+  const [leads, setLeads] = useState([]);
+  const [telecallerOptions, setTelecallerOptions] = useState([]);
+  const [adminOptions, setAdminOptions] = useState([]);
+  const [loading, setLoading] = useState(true);
   const [selectedLeadIds, setSelectedLeadIds] = useState([]);
   const [assignTargetType, setAssignTargetType] = useState('telecaller');
   const [selectedAssignee, setSelectedAssignee] = useState('');
@@ -79,37 +114,78 @@ export default function AssignLeadsPage() {
   const [submitting, setSubmitting] = useState(false);
 
   const loadAssignmentData = useCallback(async () => {
+    setLoading(true);
     try {
-      const [unassignedRes, tcRes] = await Promise.allSettled([
+      const [unassignedRes, assignedRes, tcRes, adminList] = await Promise.allSettled([
         managerAdminApi.getUnassignedLeads(),
+        managerAdminApi.getAssignedLeads(),
         managerAdminApi.getTelecallers(),
+        fetchAdminsFromApi(),
       ]);
 
-      if (unassignedRes.status === 'fulfilled' && unassignedRes.value) {
-        const rawList = Array.isArray(unassignedRes.value)
-          ? unassignedRes.value
-          : unassignedRes.value?.leads || unassignedRes.value?.data || [];
-        if (rawList.length > 0) {
-          setLeads(rawList.map((item, idx) => normalizeLead(item, idx)));
+      const unassignedList =
+        unassignedRes.status === 'fulfilled'
+          ? extractLeads(unassignedRes.value)
+          : [];
+      const assignedList =
+        assignedRes.status === 'fulfilled'
+          ? extractLeads(assignedRes.value)
+          : [];
+
+      const mergedMap = new Map();
+      [...unassignedList, ...assignedList].forEach((item, idx) => {
+        const key = String(item?._id || item?.id || item?.personalId || `IDX-${idx}`);
+        if (!mergedMap.has(key)) {
+          mergedMap.set(key, item);
         }
-      }
+      });
+
+      setLeads(
+        Array.from(mergedMap.values()).map((item, idx) => normalizeLead(item, idx))
+      );
 
       if (tcRes.status === 'fulfilled' && tcRes.value) {
-        const rawCallers = Array.isArray(tcRes.value)
-          ? tcRes.value
-          : tcRes.value?.telecallers || tcRes.value?.data || [];
-        if (rawCallers.length > 0) {
-          setTelecallerOptions(
-            rawCallers.map((tc, idx) => ({
-              id: tc._id || tc.id || `TC-${idx + 1}`,
-              name: tc.fullName || tc.name || 'Telecaller',
-              activeLeads: tc.assignedLeads ?? tc.activeLeads ?? 0,
-            }))
-          );
-        }
+        const rawCallers = extractUsers(tcRes.value, ['telecallers', 'users']);
+        setTelecallerOptions(
+          rawCallers.map((tc, idx) => ({
+            id: tc._id || tc.id || `TC-${idx + 1}`,
+            name: tc.fullName || tc.name || 'Telecaller',
+            role: 'telecaller',
+            mobileNumber: tc.mobileNumber || tc.mobile || '',
+            activeLeads: tc.assignedLeads ?? tc.activeLeads ?? 0,
+          }))
+        );
+      } else {
+        setTelecallerOptions([]);
       }
+
+      const rawAdmins =
+        adminList.status === 'fulfilled' && Array.isArray(adminList.value)
+          ? adminList.value
+          : [];
+
+      const dedupAdmins = new Map();
+      rawAdmins.forEach((adm, idx) => {
+        const roleKey = normalizeRoleKey(adm?.role || adm?.adminRole || 'collegeAdmin');
+        if (roleKey === 'telecaller') return;
+        const id = String(adm?._id || adm?.id || adm?.email || adm?.mobileNumber || `ADM-${idx + 1}`);
+        dedupAdmins.set(`${roleKey}:${id}`, {
+          id,
+          name: adm?.fullName || adm?.name || 'Admin',
+          role: adm?.role || adm?.adminRole || 'collegeAdmin',
+          roleKey,
+          mobileNumber: adm?.mobileNumber || adm?.mobile || '',
+          activeLeads: adm?.assignedLeads ?? adm?.activeLeads ?? 0,
+        });
+      });
+
+      setAdminOptions(Array.from(dedupAdmins.values()));
     } catch {
-      // Fallback to initial mock data when backend is unreachable
+      setLeads([]);
+      setTelecallerOptions([]);
+      setAdminOptions([]);
+    } finally {
+      setLoading(false);
     }
   }, []);
 
@@ -118,11 +194,18 @@ export default function AssignLeadsPage() {
   }, [loadAssignmentData]);
 
   const currentOptions =
-    assignTargetType === 'collegeAdmin'
-      ? COLLEGE_ADMIN_OPTIONS
-      : assignTargetType === 'consultationAdmin'
-      ? CONSULTATION_ADMIN_OPTIONS
-      : telecallerOptions;
+    assignTargetType === 'telecaller'
+      ? telecallerOptions
+      : adminOptions.filter((adm) => {
+          const rk = adm.roleKey || normalizeRoleKey(adm.role);
+          if (assignTargetType === 'collegeAdmin') {
+            return rk === 'collegeadmin' || rk === 'collegestaff';
+          }
+          if (assignTargetType === 'consultationAdmin') {
+            return rk === 'consultationadmin' || rk === 'consultationstaff';
+          }
+          return true;
+        });
 
   const targetLabel =
     assignTargetType === 'collegeAdmin'
@@ -139,7 +222,7 @@ export default function AssignLeadsPage() {
   const filteredLeads = leads.filter((lead) => {
     const matchesSearch =
       lead.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      lead.id.toLowerCase().includes(searchTerm.toLowerCase());
+      String(lead.id).toLowerCase().includes(searchTerm.toLowerCase());
 
     const matchesCollege =
       collegeFilter === 'All Colleges' || lead.college === collegeFilter;
@@ -156,17 +239,17 @@ export default function AssignLeadsPage() {
 
   const handleSelectAll = (e) => {
     if (e.target.checked) {
-      setSelectedLeadIds(filteredLeads.map((item) => item.id));
+      setSelectedLeadIds(filteredLeads.map((item) => item.rawId));
     } else {
       setSelectedLeadIds([]);
     }
   };
 
-  const handleSelectRow = (id) => {
-    if (selectedLeadIds.includes(id)) {
-      setSelectedLeadIds(selectedLeadIds.filter((item) => item !== id));
+  const handleSelectRow = (rawId) => {
+    if (selectedLeadIds.includes(rawId)) {
+      setSelectedLeadIds(selectedLeadIds.filter((item) => item !== rawId));
     } else {
-      setSelectedLeadIds([...selectedLeadIds, id]);
+      setSelectedLeadIds([...selectedLeadIds, rawId]);
     }
   };
 
@@ -180,64 +263,31 @@ export default function AssignLeadsPage() {
       return;
     }
 
-    const matchedOption = currentOptions.find((opt) => opt.name === selectedAssignee);
-    const assigneeName = selectedAssignee.split(' (')[0];
-    const isMockSelection = selectedLeadIds.every((id) => String(id).startsWith('AP-'));
-    const leadPayloads = leads
-      .filter((l) => selectedLeadIds.includes(l.id))
-      .map((l) => l.rawId || l.id);
+    const matchedOption = currentOptions.find((opt) => opt.id === selectedAssignee);
+    const assigneeName = matchedOption?.name || '';
 
     setSubmitting(true);
     try {
       await managerAdminApi.assignLeads({
-        leadIds: leadPayloads,
+        leadIds: selectedLeadIds,
         targetType: assignTargetType,
-        assigneeId: matchedOption?.id,
+        adminRole: assignTargetType !== 'telecaller' ? assignTargetType : undefined,
+        assigneeId: matchedOption?.id || selectedAssignee,
         assigneeName,
-        telecallerId: assignTargetType === 'telecaller' ? matchedOption?.id : undefined,
+        telecallerId:
+          assignTargetType === 'telecaller'
+            ? matchedOption?.id || selectedAssignee
+            : undefined,
       });
 
       await loadAssignmentData();
-      alert(`Successfully assigned ${selectedLeadIds.length} lead(s) to ${assigneeName} (${targetLabel})!`);
+      alert(
+        `Successfully assigned ${selectedLeadIds.length} lead(s) to ${assigneeName} (${targetLabel})!`
+      );
       setSelectedLeadIds([]);
       setSelectedAssignee('');
     } catch (err) {
-      if (!isMockSelection) {
-        alert(err?.message || 'Failed to assign leads to backend.');
-        return;
-      }
-
-      setLeads((prevLeads) =>
-        prevLeads.map((lead) => {
-          if (!selectedLeadIds.includes(lead.id)) return lead;
-
-          if (assignTargetType === 'collegeAdmin') {
-            return {
-              ...lead,
-              collegeAdmin: assigneeName,
-              status: 'Assigned',
-            };
-          }
-
-          if (assignTargetType === 'consultationAdmin') {
-            return {
-              ...lead,
-              consultationAdmin: assigneeName,
-              status: 'Assigned',
-            };
-          }
-
-          return {
-            ...lead,
-            assignedTo: assigneeName,
-            status: 'Assigned',
-          };
-        })
-      );
-
-      alert(`Successfully assigned ${selectedLeadIds.length} lead(s) to ${assigneeName} (${targetLabel})!`);
-      setSelectedLeadIds([]);
-      setSelectedAssignee('');
+      alert(err?.message || 'Failed to assign leads to backend.');
     } finally {
       setSubmitting(false);
     }
@@ -248,13 +298,11 @@ export default function AssignLeadsPage() {
 
   return (
     <div className="asl-container">
-      {/* Title & Breadcrumb */}
       <div>
         <h1 className="asl-title">Assign Leads</h1>
         <p className="asl-breadcrumb">Admizan Panel / Manager Admin / Assign Leads</p>
       </div>
 
-      {/* 3 Metric Cards */}
       <div className="asl-stats-grid">
         <div className="asl-stat-card">
           <div>
@@ -299,7 +347,6 @@ export default function AssignLeadsPage() {
         </div>
       </div>
 
-      {/* Bulk Action & Selection Bar */}
       <div className="asl-assign-bar">
         <div className="asl-assign-info">
           <div className="asl-assign-icon-circle">
@@ -339,8 +386,9 @@ export default function AssignLeadsPage() {
           >
             <option value="">-- Choose {targetLabel} --</option>
             {currentOptions.map((item) => (
-              <option key={item.id} value={item.name}>
-                {item.name} ({item.activeLeads} leads active)
+              <option key={item.id} value={item.id}>
+                {item.name}
+                {item.mobileNumber ? ` (${item.mobileNumber})` : ''} — {item.activeLeads} leads active
               </option>
             ))}
           </select>
@@ -359,7 +407,6 @@ export default function AssignLeadsPage() {
         </div>
       </div>
 
-      {/* Filter Row */}
       <div className="asl-filter-card">
         <div className="asl-search-box">
           <svg className="asl-search-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -411,7 +458,6 @@ export default function AssignLeadsPage() {
         </button>
       </div>
 
-      {/* Table Container */}
       <div className="asl-table-card">
         <div className="asl-table-scroll">
           <table className="asl-table">
@@ -437,22 +483,25 @@ export default function AssignLeadsPage() {
               </tr>
             </thead>
             <tbody>
-              {filteredLeads.length > 0 ? (
+              {loading ? (
+                <tr>
+                  <td colSpan="10" className="asl-empty-cell">
+                    Loading leads...
+                  </td>
+                </tr>
+              ) : filteredLeads.length > 0 ? (
                 filteredLeads.map((lead) => {
-                  const isSelected = selectedLeadIds.includes(lead.id);
+                  const isSelected = selectedLeadIds.includes(lead.rawId);
                   const isUnassigned = lead.assignedTo === 'Unassigned';
                   const collegeAdminName = lead.collegeAdmin || 'Unassigned';
                   const consultationAdminName = lead.consultationAdmin || 'Unassigned';
                   return (
-                    <tr
-                      key={lead.id}
-                      className={`asl-tr ${isSelected ? 'selected' : ''}`}
-                    >
+                    <tr key={lead.rawId} className={`asl-tr ${isSelected ? 'selected' : ''}`}>
                       <td className="asl-td-check">
                         <input
                           type="checkbox"
                           checked={isSelected}
-                          onChange={() => handleSelectRow(lead.id)}
+                          onChange={() => handleSelectRow(lead.rawId)}
                           className="asl-checkbox"
                         />
                       </td>
@@ -487,7 +536,7 @@ export default function AssignLeadsPage() {
               ) : (
                 <tr>
                   <td colSpan="10" className="asl-empty-cell">
-                    No leads found matching your criteria.
+                    No leads available in the database yet.
                   </td>
                 </tr>
               )}

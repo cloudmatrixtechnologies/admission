@@ -6,8 +6,7 @@ import CreateAdminAccountPage from './CreateAdminAccountPage';
 import AdminAccountDetailsPage from './AdminAccountDetailsPage';
 import StudentLeadDetailsPage from './StudentLeadDetailsPage';
 import RegistrationLeadsPage, {
-  getRegistrationLeads,
-  subscribeRegistrationLeads,
+  fetchStudentsFromBackend,
 } from './RegistrationLeadsPage';
 import TelecallerActivityPage from './TelecallerActivityPage';
 import FollowUpResultsPage from './FollowUpResultsPage';
@@ -30,15 +29,29 @@ const EMPTY_FOLLOWUP_SUMMARY = [
   { label: 'Rejected', count: 0, tone: 'indigo' },
 ];
 
+function dedupeRegistrationLeads(backendStudents = []) {
+  const merged = new Map();
+  (Array.isArray(backendStudents) ? backendStudents : []).forEach((item, idx) => {
+    const key = item.studentId || item.id || item._id || `stu-${idx}`;
+    if (!merged.has(key)) {
+      merged.set(key, item);
+    } else {
+      const existing = merged.get(key);
+      if (!existing.family && item.family) {
+        merged.set(key, { ...existing, family: item.family });
+      }
+    }
+  });
+  return Array.from(merged.values());
+}
+
 export default function SuperAdminDashboard({ onLogout }) {
   const [activeMenu, setActiveMenu] = useState('dashboard');
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [adminAccounts, setAdminAccounts] = useState([]);
   const [selectedAccount, setSelectedAccount] = useState(null);
   const [selectedStudentLead, setSelectedStudentLead] = useState(null);
-  const [registrationLeadsList, setRegistrationLeadsList] = useState(() =>
-    getRegistrationLeads()
-  );
+  const [registrationLeadsList, setRegistrationLeadsList] = useState([]);
 
   const [recentLeads, setRecentLeads] = useState([]);
   const [metrics, setMetrics] = useState(EMPTY_METRICS);
@@ -46,11 +59,34 @@ export default function SuperAdminDashboard({ onLogout }) {
   const [followupSummary, setFollowupSummary] = useState(EMPTY_FOLLOWUP_SUMMARY);
   const [authBlocked, setAuthBlocked] = useState(false);
 
-  // Sync registration leads list
+  // Load registration leads from backend only
   useEffect(() => {
-    setRegistrationLeadsList(getRegistrationLeads());
-    return subscribeRegistrationLeads(setRegistrationLeadsList);
-  }, []);
+    if (authBlocked) return;
+    let active = true;
+
+    const loadRegistrationLeads = async () => {
+      try {
+        const { students, unauthorized } = await fetchStudentsFromBackend(false);
+        if (!active) return;
+
+        if (unauthorized) {
+          setAuthBlocked(true);
+          setRegistrationLeadsList([]);
+          return;
+        }
+
+        setRegistrationLeadsList(dedupeRegistrationLeads(students));
+      } catch {
+        if (active) setRegistrationLeadsList([]);
+      }
+    };
+
+    loadRegistrationLeads();
+
+    return () => {
+      active = false;
+    };
+  }, [authBlocked]);
 
   // Load admin accounts safely
   useEffect(() => {
@@ -464,13 +500,13 @@ export default function SuperAdminDashboard({ onLogout }) {
                             </td>
                           </tr>
                         ) : (
-                          dashboardRegistrationLeads.map((item) => {
-                            const father = item.family?.father || {};
+                          dashboardRegistrationLeads.map((item, idx) => {
+                            const father = item.family?.father || item.parentAccount || {};
                             const mother = item.family?.mother || {};
                             return (
-                              <tr key={item.studentId || item.id}>
+                              <tr key={item.studentId || item.id || item._id || idx}>
                                 <td className="sa-td-bold">
-                                  {item.studentId || item.id}
+                                  {item.studentId || item.id || item._id}
                                 </td>
                                 <td className="sa-td-semi">
                                   {item.fullName || '—'}
@@ -482,6 +518,7 @@ export default function SuperAdminDashboard({ onLogout }) {
                                 <td className="sa-td-sub">
                                   {father.mobileNumber ||
                                     mother.mobileNumber ||
+                                    item.studentMobile ||
                                     item.mobileNumber ||
                                     '—'}
                                 </td>
@@ -664,6 +701,17 @@ export default function SuperAdminDashboard({ onLogout }) {
           {activeMenu === 'admin-accounts' && (
             <AdminAccountsPage
               accountsList={adminAccounts}
+              onUpdateAccount={(updatedAcc) => {
+                const getKey = (item) =>
+                  item._id || item.id || item.email || item.name;
+                setAdminAccounts((prev) =>
+                  prev.map((item) =>
+                    getKey(item) === getKey(updatedAcc)
+                      ? { ...item, ...updatedAcc }
+                      : item
+                  )
+                );
+              }}
               setActivePage={(page) => setActiveMenu(page)}
               onViewDetails={(acc) => {
                 setSelectedAccount(acc);

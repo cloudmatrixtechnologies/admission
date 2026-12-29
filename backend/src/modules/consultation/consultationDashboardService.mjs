@@ -1,8 +1,8 @@
 
 import mongoose from "mongoose";
 
-import User from "../user/userModel.mjs";
-import Lead from "../lead/leadModel.mjs";
+import User from "../users/userModel.mjs";
+import Lead from "../leads/leadModel.mjs";
 
 export const getConsultationDashboardStats = async (consultationAdminId) => {
     if (!mongoose.Types.ObjectId.isValid(consultationAdminId)) {

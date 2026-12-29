@@ -8,6 +8,13 @@ const API_ROOT = (
 
 const SUPER_ADMIN_BASE = `${API_ROOT}/superAdmin`;
 
+const TOKEN_STORAGE_KEYS = [
+  "auth_token",
+  "token",
+  "accessToken",
+  "admin_token",
+];
+
 const ALLOWED_ADMIN_ROLES = new Set([
   "managerAdmin",
   "collegeAdmin",
@@ -17,10 +24,47 @@ const ALLOWED_ADMIN_ROLES = new Set([
 
 const ALLOWED_ADMIN_STATUSES = new Set(["active", "blocked"]);
 
+const ROLE_PERMISSION_KEYS = {
+  managerAdmin: [
+    "viewAllLeads",
+    "updateLeads",
+    "viewStudents",
+    "viewCertificates",
+    "manageFollowUps",
+  ],
+  telecaller: ["viewAssignedLeads", "updateLeads", "manageFollowUps"],
+  collegeAdmin: [
+    "viewAssignedLeads",
+    "updateLeads",
+    "acceptCollegeLeads",
+    "viewStudents",
+    "viewCertificates",
+  ],
+  consultationAdmin: [
+    "viewAssignedLeads",
+    "updateLeads",
+    "acceptConsultationLeads",
+    "manageFollowUps",
+  ],
+};
+
 let onUnauthorizedHandler = null;
 export const setSuperAdminUnauthorizedHandler = (fn) => {
   onUnauthorizedHandler = typeof fn === "function" ? fn : null;
 };
+
+function getStoredAuthToken() {
+  for (const key of TOKEN_STORAGE_KEYS) {
+    try {
+      const val =
+        localStorage.getItem(key) || sessionStorage.getItem(key) || "";
+      if (val) return val;
+    } catch {
+      // Ignore storage access errors
+    }
+  }
+  return "";
+}
 
 function normalizeAdminRecord(doc) {
   if (!doc || typeof doc !== "object") return null;
@@ -53,12 +97,15 @@ function normalizeAdminRecord(doc) {
 }
 
 async function requestSuperAdmin(path, options = {}) {
+  const token = getStoredAuthToken();
+
   const res = await fetch(`${SUPER_ADMIN_BASE}${path}`, {
     ...options,
     credentials: "include",
     headers: {
       "Content-Type": "application/json",
       "X-CSRF-Protection": "1",
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
       ...(options.headers || {}),
     },
   });
@@ -131,7 +178,9 @@ export const superAdminApi = {
     if (!adminId) throw new Error("Admin ID is required.");
 
     const body = {};
-    if (payload.fullName !== undefined) body.fullName = String(payload.fullName).trim();
+    if (payload.fullName !== undefined) {
+      body.fullName = String(payload.fullName).trim();
+    }
     if (payload.mobileNumber !== undefined) {
       body.mobileNumber = String(payload.mobileNumber).trim();
     }
@@ -140,10 +189,13 @@ export const superAdminApi = {
     }
     if (payload.status !== undefined) body.status = payload.status;
 
-    const data = await requestSuperAdmin(`/admins/${encodeURIComponent(adminId)}`, {
-      method: "PATCH",
-      body: JSON.stringify(body),
-    });
+    const data = await requestSuperAdmin(
+      `/admins/${encodeURIComponent(adminId)}`,
+      {
+        method: "PATCH",
+        body: JSON.stringify(body),
+      }
+    );
 
     return normalizeAdminRecord(data.admin || data.data || data);
   },
@@ -165,11 +217,16 @@ export const superAdminApi = {
     return normalizeAdminRecord(data.admin || data.data || data);
   },
 
-  async updateAdminPermissions(adminId, permissions = {}) {
+  async updateAdminPermissions(adminId, permissions = {}, role = "") {
     if (!adminId) throw new Error("Admin ID is required.");
 
+    const allowedKeys = role ? ROLE_PERMISSION_KEYS[role] : null;
     const cleanedPermissions = Object.fromEntries(
-      Object.entries(permissions).filter(([, value]) => typeof value === "boolean")
+      Object.entries(permissions).filter(
+        ([key, value]) =>
+          typeof value === "boolean" &&
+          (!allowedKeys || allowedKeys.includes(key))
+      )
     );
 
     const data = await requestSuperAdmin(

@@ -1,12 +1,25 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import './TelecallerDashboard.css';
 import TelecallerAssignedLeads from './TelecallerAssignedLeads';
 import TelecallerFollowups from './TelecallerFollowups';
 import TelecallerCallHistory from './TelecallerCallHistory';
+import { telecallerApi } from "../../services/telecallerApi";
 
-export default function TelecallerDashboard({ onLogout }) {
+export default function TelecallerDashboard({ onLogout, user }) {
   const [activeMenu, setActiveMenu] = useState('t-dashboard');
   const [sidebarOpen, setSidebarOpen] = useState(false);
+
+  const [metrics, setMetrics] = useState({
+    totalAssignedLeads: 0,
+    newLeads: 0,
+    contactedLeads: 0,
+    interestedLeads: 0,
+    notInterestedLeads: 0,
+    followUpLeads: 0,
+    todayFollowUps: 0,
+  });
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
 
   const menuItems = [
     { id: 't-dashboard', label: 'My Dashboard' },
@@ -14,6 +27,43 @@ export default function TelecallerDashboard({ onLogout }) {
     { id: 't-followups', label: 'My Follow-ups' },
     { id: 't-call-history', label: 'Call History' },
   ];
+
+  useEffect(() => {
+    if (activeMenu !== 't-dashboard') return;
+
+    let cancelled = false;
+    const loadDashboard = async () => {
+      setLoading(true);
+      setError('');
+      try {
+        const data = await telecallerApi.getDashboard();
+        if (!cancelled && data) {
+          setMetrics({
+            totalAssignedLeads: data.totalAssignedLeads ?? 0,
+            newLeads: data.newLeads ?? 0,
+            contactedLeads: data.contactedLeads ?? 0,
+            interestedLeads: data.interestedLeads ?? 0,
+            notInterestedLeads: data.notInterestedLeads ?? 0,
+            followUpLeads: data.followUpLeads ?? 0,
+            todayFollowUps: data.todayFollowUps ?? 0,
+          });
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setError(err?.message || 'Failed to load dashboard metrics.');
+        }
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    };
+
+    loadDashboard();
+    return () => {
+      cancelled = true;
+    };
+  }, [activeMenu]);
+
+  const displayName = user?.fullName || 'Telecaller';
 
   return (
     <div className="tc-container">
@@ -119,7 +169,7 @@ export default function TelecallerDashboard({ onLogout }) {
               </svg>
             </div>
             <div>
-              <p className="tc-profile-name">Keerthana (Telecaller)</p>
+              <p className="tc-profile-name">{displayName}</p>
               <p className="tc-profile-role">Admizan Calling Desk</p>
             </div>
           </div>
@@ -138,29 +188,41 @@ export default function TelecallerDashboard({ onLogout }) {
                 <p className="tc-breadcrumb">Admizan Panel / Telecaller / Dashboard</p>
               </div>
 
+              {error && (
+                <p style={{ color: '#dc2626', marginBottom: '12px' }}>{error}</p>
+              )}
+
               <div className="tc-metrics-grid">
                 <div className="tc-metric-card">
                   <div>
                     <p className="tc-metric-label">Assigned Leads</p>
-                    <h3 className="tc-metric-val blue">48</h3>
+                    <h3 className="tc-metric-val blue">
+                      {loading ? '—' : metrics.totalAssignedLeads}
+                    </h3>
                   </div>
                 </div>
                 <div className="tc-metric-card">
                   <div>
-                    <p className="tc-metric-label">Calls Done Today</p>
-                    <h3 className="tc-metric-val green">36</h3>
+                    <p className="tc-metric-label">Connected Leads</p>
+                    <h3 className="tc-metric-val green">
+                      {loading ? '—' : metrics.contactedLeads}
+                    </h3>
                   </div>
                 </div>
                 <div className="tc-metric-card">
                   <div>
                     <p className="tc-metric-label">Follow-ups Today</p>
-                    <h3 className="tc-metric-val amber">12</h3>
+                    <h3 className="tc-metric-val amber">
+                      {loading ? '—' : metrics.todayFollowUps}
+                    </h3>
                   </div>
                 </div>
                 <div className="tc-metric-card">
                   <div>
-                    <p className="tc-metric-label">Conversions</p>
-                    <h3 className="tc-metric-val purple">8</h3>
+                    <p className="tc-metric-label">Interested Leads</p>
+                    <h3 className="tc-metric-val purple">
+                      {loading ? '—' : metrics.interestedLeads}
+                    </h3>
                   </div>
                 </div>
               </div>

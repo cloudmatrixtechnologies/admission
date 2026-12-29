@@ -6,66 +6,85 @@ import AllLeadsPage from './AllLeadsPage';
 import AssignLeadsPage from './AssignLeadsPage';
 import FollowUpsPage from './FollowUpsPage';
 import CallActivityPage from './CallActivityPage';
-import RegistrationLeadsPage from '../superadmin/RegistrationLeadsPage';
+import ManagerRegistrationLeadsPage from './ManagerRegistrationLeadsPage';
 import { useAuth } from '../../context/AuthContext';
 import { managerAdminApi } from '../../services/managerAdminApi';
+import {
+  fetchStudentsFromBackend,
+  getRegistrationLeads,
+  subscribeRegistrationLeads,
+} from '../superadmin/RegistrationLeadsPage';
 
-const MOCK_METRICS = {
-  totalTelecallers: 8,
-  assignedLeads: 448,
-  followupsToday: 36,
-  callsCompleted: 286,
+const EMPTY_METRICS = {
+  totalTelecallers: 0,
+  assignedLeads: 0,
+  followupsToday: 0,
+  callsCompleted: 0,
 };
 
-const MOCK_RECENT_LEADS = [
-  { id: 'AP-1001', name: 'Arun Kumar', college: 'ABC Engineering College', course: 'B.E. CSE', tenth: 85, twelfth: 88, status: 'Pending', assignedTo: 'Keerthana' },
-  { id: 'AP-1002', name: 'Priya S', college: 'XYZ Arts & Science College', course: 'B.Sc. CS', tenth: 78, twelfth: 82, status: 'In Progress', assignedTo: 'Manikandan' },
-  { id: 'AP-1003', name: 'Vignesh R', college: 'LMN Engineering College', course: 'B.E. ECE', tenth: 92, twelfth: 90, status: 'Accepted', assignedTo: 'Divya' },
-  { id: 'AP-1004', name: 'Kavya M', college: 'ABC Engineering College', course: 'B.E. AI & DS', tenth: 88, twelfth: 91, status: 'Pending', assignedTo: 'Suresh' },
-  { id: 'AP-1005', name: 'Dinesh K', college: 'PQR Polytechnic College', course: 'Diploma (ME)', tenth: 80, twelfth: 84, status: 'Rejected', assignedTo: 'Hari' },
+const EMPTY_FOLLOWUP_SUMMARY = [
+  { label: 'Follow-ups Today', count: 0, tone: 'blue' },
+  { label: 'Completed', count: 0, tone: 'green' },
+  { label: 'Pending', count: 0, tone: 'amber' },
+  { label: 'Call Later', count: 0, tone: 'purple' },
+  { label: 'Not Interested', count: 0, tone: 'red' },
 ];
 
-const MOCK_TELECALLERS_ACTIVITY = [
-  { name: 'Keerthana', assigned: 80, completed: 62, pending: 18, status: 'Active' },
-  { name: 'Manikandan', assigned: 72, completed: 54, pending: 18, status: 'Active' },
-  { name: 'Divya', assigned: 64, completed: 48, pending: 16, status: 'Active' },
-  { name: 'Suresh', assigned: 58, completed: 41, pending: 17, status: 'Inactive' },
-  { name: 'Hari', assigned: 52, completed: 36, pending: 16, status: 'Active' },
-];
-
-const MOCK_FOLLOWUP_SUMMARY = [
-  { label: 'Follow-ups Today', count: 36, tone: 'blue' },
-  { label: 'Completed', count: 24, tone: 'green' },
-  { label: 'Pending', count: 12, tone: 'amber' },
-  { label: 'Call Later', count: 8, tone: 'purple' },
-  { label: 'Not Interested', count: 6, tone: 'red' },
-];
+function mergeRegistrationLeads(primary = [], secondary = []) {
+  const merged = new Map();
+  [...primary, ...secondary].forEach((item, idx) => {
+    const key = item.studentId || item.id || item._id || `reg-${idx}`;
+    if (!merged.has(key)) {
+      merged.set(key, item);
+    } else {
+      const existing = merged.get(key);
+      if (!existing.family && item.family) {
+        merged.set(key, { ...existing, family: item.family });
+      }
+    }
+  });
+  return Array.from(merged.values()).slice(0, 5);
+}
 
 export default function ManagerDashboard({ onLogout }) {
   const [activeMenu, setActiveMenu] = useState('m-dashboard');
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [metrics, setMetrics] = useState(MOCK_METRICS);
-  const [leads, setLeads] = useState(MOCK_RECENT_LEADS);
-  const [telecallers, setTelecallers] = useState(MOCK_TELECALLERS_ACTIVITY);
-  const [followupSummary, setFollowupSummary] = useState(MOCK_FOLLOWUP_SUMMARY);
+  const [metrics, setMetrics] = useState(EMPTY_METRICS);
+  const [leads, setLeads] = useState([]);
+  const [registrationLeads, setRegistrationLeads] = useState(() =>
+    mergeRegistrationLeads(getRegistrationLeads())
+  );
+  const [telecallers, setTelecallers] = useState([]);
+  const [followupSummary, setFollowupSummary] = useState(EMPTY_FOLLOWUP_SUMMARY);
+  const [loading, setLoading] = useState(true);
+  const [regLoading, setRegLoading] = useState(true);
   const authBlockedRef = useRef(false);
   const { user } = useAuth();
 
+  // 1. Dashboard Metrics, Telecallers & Recent Leads
   useEffect(() => {
-    if (user?.isDummy || user?.isDefaultFallback || authBlockedRef.current) {
+    if (
+      activeMenu !== 'm-dashboard' ||
+      user?.isDummy ||
+      user?.isDefaultFallback ||
+      authBlockedRef.current
+    ) {
+      setLoading(false);
       return;
     }
 
     let active = true;
+    setLoading(true);
 
     async function loadManagerDashboardData() {
       try {
-        const [dashRes, tcRes, assignedRes, unassignedRes] = await Promise.allSettled([
-          managerAdminApi.getDashboard(),
-          managerAdminApi.getTelecallers(),
-          managerAdminApi.getAssignedLeads(),
-          managerAdminApi.getUnassignedLeads(),
-        ]);
+        const [dashRes, tcRes, assignedRes, unassignedRes] =
+          await Promise.allSettled([
+            managerAdminApi.getDashboard(),
+            managerAdminApi.getTelecallers(),
+            managerAdminApi.getAssignedLeads(),
+            managerAdminApi.getUnassignedLeads(),
+          ]);
 
         if (!active) return;
 
@@ -79,30 +98,34 @@ export default function ManagerDashboard({ onLogout }) {
           return;
         }
 
-        // 1. Dashboard Summary Metrics & Follow-up Summary
+        // 1. Dashboard Summary Metrics & Follow-up Summary (matches getManagerDashboardService.mjs)
         if (dashRes.status === 'fulfilled' && dashRes.value) {
           const d = dashRes.value?.data ?? dashRes.value;
-          setMetrics((prev) => ({
-            totalTelecallers: d.totalTelecallers ?? d.telecallersCount ?? prev.totalTelecallers,
-            assignedLeads: d.assignedLeads ?? d.assignedLeadsCount ?? prev.assignedLeads,
-            followupsToday: d.followupsToday ?? d.todayFollowUps ?? prev.followupsToday,
-            callsCompleted: d.callsCompleted ?? d.completedCalls ?? prev.callsCompleted,
-          }));
+          setMetrics({
+            totalTelecallers: d.totalTelecallers ?? d.telecallersCount ?? 0,
+            assignedLeads:
+              d.totalAssignedLeads ?? d.assignedLeads ?? d.assignedLeadsCount ?? 0,
+            followupsToday: d.followupsToday ?? d.todayFollowUps ?? 0,
+            callsCompleted: d.callsCompleted ?? d.completedCalls ?? 0,
+          });
 
-          if (d.followupSummary || d.followUpSummary) {
-            const fs = d.followupSummary || d.followUpSummary;
-            if (Array.isArray(fs) && fs.length > 0) {
-              setFollowupSummary(fs);
-            } else if (typeof fs === 'object') {
-              setFollowupSummary([
-                { label: 'Follow-ups Today', count: fs.today ?? fs.total ?? 0, tone: 'blue' },
-                { label: 'Completed', count: fs.completed ?? 0, tone: 'green' },
-                { label: 'Pending', count: fs.pending ?? 0, tone: 'amber' },
-                { label: 'Call Later', count: fs.callLater ?? fs.rescheduled ?? 0, tone: 'purple' },
-                { label: 'Not Interested', count: fs.notInterested ?? 0, tone: 'red' },
-              ]);
-            }
+          const fs = d.followupSummary || d.followUpSummary;
+          if (Array.isArray(fs) && fs.length > 0) {
+            setFollowupSummary(fs);
+          } else if (fs && typeof fs === 'object') {
+            setFollowupSummary([
+              { label: 'Follow-ups Today', count: fs.today ?? fs.total ?? 0, tone: 'blue' },
+              { label: 'Completed', count: fs.completed ?? 0, tone: 'green' },
+              { label: 'Pending', count: fs.pending ?? 0, tone: 'amber' },
+              { label: 'Call Later', count: fs.callLater ?? fs.rescheduled ?? 0, tone: 'purple' },
+              { label: 'Not Interested', count: fs.notInterested ?? 0, tone: 'red' },
+            ]);
+          } else {
+            setFollowupSummary(EMPTY_FOLLOWUP_SUMMARY);
           }
+        } else {
+          setMetrics(EMPTY_METRICS);
+          setFollowupSummary(EMPTY_FOLLOWUP_SUMMARY);
         }
 
         // 2. Telecaller Activity Table
@@ -110,71 +133,149 @@ export default function ManagerDashboard({ onLogout }) {
           const tcList = Array.isArray(tcRes.value)
             ? tcRes.value
             : tcRes.value?.telecallers || tcRes.value?.data || [];
-          if (tcList.length > 0) {
-            setTelecallers(
-              tcList.map((tc) => {
-                const assigned = tc.assignedLeads ?? tc.assignedCount ?? 0;
-                const completed = tc.completedCalls ?? tc.completed ?? 0;
-                const pending = tc.pendingCalls ?? tc.pending ?? Math.max(0, assigned - completed);
-                return {
-                  name: tc.fullName || tc.name || 'Telecaller',
-                  assigned,
-                  completed,
-                  pending,
-                  status: tc.status || (tc.isActive === false ? 'Inactive' : 'Active'),
-                };
-              })
-            );
-          }
+          setTelecallers(
+            tcList.map((tc) => {
+              const assigned = tc.assignedLeads ?? tc.assignedCount ?? 0;
+              const completed = tc.completedCalls ?? tc.completed ?? 0;
+              const pending = tc.pendingCalls ?? tc.pending ?? Math.max(0, assigned - completed);
+              return {
+                id: tc._id || tc.id || tc.email || tc.fullName || tc.name,
+                name: tc.fullName || tc.name || 'Telecaller',
+                assigned,
+                completed,
+                pending,
+                status: tc.status || (tc.isActive === false ? 'Inactive' : 'Active'),
+              };
+            })
+          );
+        } else {
+          setTelecallers([]);
         }
 
-        // 3. Recent Leads Table (Merged Assigned + Unassigned)
+        // 3. Recent Leads Table (Merged Assigned + Unassigned, fallback to dashboard recentLeads)
         const assignedList =
-          assignedRes.status === 'fulfilled'
+          assignedRes.status === 'fulfilled' && assignedRes.value
             ? Array.isArray(assignedRes.value)
               ? assignedRes.value
               : assignedRes.value?.leads || assignedRes.value?.data || []
             : [];
         const unassignedList =
-          unassignedRes.status === 'fulfilled'
+          unassignedRes.status === 'fulfilled' && unassignedRes.value
             ? Array.isArray(unassignedRes.value)
               ? unassignedRes.value
               : unassignedRes.value?.leads || unassignedRes.value?.data || []
             : [];
 
-        const mergedLeads = [...unassignedList, ...assignedList];
-        if (mergedLeads.length > 0) {
-          setLeads(
-            mergedLeads.slice(0, 5).map((l, idx) => {
-              const rawCourse = Array.isArray(l.interestedCourses)
-                ? l.interestedCourses.join(', ')
-                : l.interestedCourses || l.selectedCourse || l.course || '-';
+        const dashRecentLeads =
+          dashRes.status === 'fulfilled' && Array.isArray(dashRes.value?.data?.recentLeads)
+            ? dashRes.value.data.recentLeads
+            : [];
 
-              return {
-                id: l.personalId || l.id || l._id || `AP-${1001 + idx}`,
-                name: l.student?.name || l.name || 'Student',
-                college: l.interestedCollege || l.selectedCollege || l.college || '-',
-                course: rawCourse,
-                tenth: l.student?.tenthPercentage ?? l.tenthPercentage ?? l.tenth ?? 0,
-                twelfth: l.student?.twelfthPercentage ?? l.twelfthPercentage ?? l.twelfth ?? 0,
-                status: l.status || 'Pending',
-                assignedTo:
-                  l.assignedTelecaller?.fullName ||
-                  l.assignedTelecaller?.name ||
-                  l.assignedTo ||
-                  'Unassigned',
-              };
-            })
-          );
-        }
+        const mergedLeads =
+          unassignedList.length > 0 || assignedList.length > 0
+            ? [...unassignedList, ...assignedList]
+            : dashRecentLeads;
+
+        const formattedLeads = mergedLeads.map((l, idx) => {
+          const rawCourse = Array.isArray(l.interestedCourses)
+            ? l.interestedCourses
+                .map((c) => (typeof c === 'object' ? c.name || c.courseName : c))
+                .filter(Boolean)
+                .join(', ')
+            : l.interestedCourses || l.selectedCourse || l.course || '-';
+
+          const collegeName =
+            typeof l.interestedCollege === 'object' && l.interestedCollege !== null
+              ? l.interestedCollege.name || l.interestedCollege.collegeName || '-'
+              : l.interestedCollege || l.selectedCollege || l.college || '-';
+
+          return {
+            id: l.personalId || l.id || l._id || `LEAD-${idx + 1}`,
+            name: l.student?.fullName || l.student?.name || l.fullName || l.name || 'Student',
+            college: collegeName,
+            course: rawCourse || '-',
+            tenth: l.student?.tenthPercentage ?? l.tenthPercentage ?? l.tenth ?? '-',
+            twelfth: l.student?.twelfthPercentage ?? l.twelfthPercentage ?? l.twelfth ?? '-',
+            status: l.status || 'Pending',
+            assignedTo:
+              l.assignedTelecaller?.fullName ||
+              l.assignedTelecaller?.name ||
+              l.assignedTo ||
+              'Unassigned',
+          };
+        });
+
+        setLeads(formattedLeads.slice(0, 5));
       } catch {
-        // Keep initial mock data when backend session is unavailable
+        if (active) {
+          setMetrics(EMPTY_METRICS);
+          setLeads([]);
+          setTelecallers([]);
+          setFollowupSummary(EMPTY_FOLLOWUP_SUMMARY);
+        }
+      } finally {
+        if (active) setLoading(false);
       }
     }
 
     loadManagerDashboardData();
     return () => {
       active = false;
+    };
+  }, [activeMenu, user]);
+
+  // 2. Registration Leads — independent load (won't be blocked by other dashboard APIs)
+  useEffect(() => {
+    if (activeMenu !== 'm-dashboard') return;
+
+    let active = true;
+
+    const loadRegistrationLeads = async () => {
+      const localRegLeads = getRegistrationLeads();
+      // LocalStorage-la irundha udane show pannum
+      if (localRegLeads.length > 0 && active) {
+        setRegistrationLeads((prev) => mergeRegistrationLeads(prev, localRegLeads));
+      }
+
+      if (user?.isDummy || user?.isDefaultFallback) {
+        if (active) setRegLoading(false);
+        return;
+      }
+
+      if (active) setRegLoading(true);
+      try {
+        const res = await fetchStudentsFromBackend(false);
+        if (!active) return;
+
+        const backendStudents = Array.isArray(res?.students) ? res.students : [];
+        console.log('Dashboard Registration Leads:', {
+          backendCount: backendStudents.length,
+          localCount: localRegLeads.length,
+          unauthorized: res?.unauthorized,
+          rateLimited: res?.rateLimited,
+        });
+
+        setRegistrationLeads(mergeRegistrationLeads(backendStudents, localRegLeads));
+      } catch (err) {
+        console.error('Registration Leads fetch error:', err);
+        if (active) {
+          setRegistrationLeads(mergeRegistrationLeads(localRegLeads));
+        }
+      } finally {
+        if (active) setRegLoading(false);
+      }
+    };
+
+    loadRegistrationLeads();
+
+    const unsubscribe = subscribeRegistrationLeads((updatedLocal) => {
+      if (!active) return;
+      setRegistrationLeads((prev) => mergeRegistrationLeads(prev, updatedLocal));
+    });
+
+    return () => {
+      active = false;
+      unsubscribe();
     };
   }, [activeMenu, user]);
 
@@ -190,16 +291,17 @@ export default function ManagerDashboard({ onLogout }) {
   ];
 
   const getStatusClass = (status) => {
-    switch (status) {
-      case 'In Progress':
-        return 'in-progress';
-      case 'Accepted':
-        return 'accepted';
-      case 'Rejected':
-        return 'rejected';
-      default:
-        return 'pending';
+    const normalized = String(status || '').toLowerCase();
+    if (normalized === 'in progress' || normalized === 'in_progress' || normalized === 'follow_up') {
+      return 'in-progress';
     }
+    if (normalized === 'accepted' || normalized === 'converted' || normalized === 'registered') {
+      return 'accepted';
+    }
+    if (normalized === 'rejected' || normalized === 'not_interested') {
+      return 'rejected';
+    }
+    return 'pending';
   };
 
   return (
@@ -249,7 +351,6 @@ export default function ManagerDashboard({ onLogout }) {
 
       {/* Main Content Workspace */}
       <div className="md-main">
-        {/* Top Header with Hamburger Toggle */}
         <header className="md-header">
           <button
             type="button"
@@ -352,7 +453,7 @@ export default function ManagerDashboard({ onLogout }) {
                 </div>
               </div>
 
-              {/* Vertical Stack Layout: Recent Leads, Telecaller Activity & Follow-up Summary */}
+              {/* Vertical Stack Layout */}
               <div className="md-dashboard-layout">
                 {/* 1. Recent Leads */}
                 <div className="md-card">
@@ -379,34 +480,108 @@ export default function ManagerDashboard({ onLogout }) {
                         </tr>
                       </thead>
                       <tbody>
-                        {leads.map((lead) => (
-                          <tr key={lead.id}>
-                            <td className="md-td-lead-id">{lead.id}</td>
-                            <td className="md-td-name">{lead.name}</td>
-                            <td className="md-td-muted">{lead.college}</td>
-                            <td className="md-td-course">{lead.course}</td>
-                            <td>
-                              <span className={`md-badge ${getStatusClass(lead.status)}`}>
-                                {lead.status}
-                              </span>
-                            </td>
-                            <td className="md-td-right">
-                              <button
-                                type="button"
-                                onClick={() => setActiveMenu('m-assign-leads')}
-                                className="md-assign-btn"
-                              >
-                                Assign
-                              </button>
+                        {loading ? (
+                          <tr>
+                            <td colSpan="6" className="md-td-muted">Loading leads...</td>
+                          </tr>
+                        ) : leads.length > 0 ? (
+                          leads.map((lead) => (
+                            <tr key={lead.id}>
+                              <td className="md-td-lead-id">{lead.id}</td>
+                              <td className="md-td-name">{lead.name}</td>
+                              <td className="md-td-muted">{lead.college}</td>
+                              <td className="md-td-course">{lead.course}</td>
+                              <td>
+                                <span className={`md-badge ${getStatusClass(lead.status)}`}>
+                                  {lead.status}
+                                </span>
+                              </td>
+                              <td className="md-td-right">
+                                <button
+                                  type="button"
+                                  onClick={() => setActiveMenu('m-assign-leads')}
+                                  className="md-assign-btn"
+                                >
+                                  Assign
+                                </button>
+                              </td>
+                            </tr>
+                          ))
+                        ) : (
+                          <tr>
+                            <td colSpan="6" className="md-td-muted">
+                              No leads available in the database yet.
                             </td>
                           </tr>
-                        ))}
+                        )}
                       </tbody>
                     </table>
                   </div>
                 </div>
 
-                {/* 2. Telecaller Activity */}
+                {/* 2. Registration Leads */}
+                <div className="md-card">
+                  <div className="md-card-header">
+                    <h2 className="md-card-title">Registration Leads</h2>
+                    <button
+                      type="button"
+                      onClick={() => setActiveMenu('m-registration-leads')}
+                      className="md-card-action"
+                    >
+                      View All &gt;
+                    </button>
+                  </div>
+                  <div className="md-table-wrapper">
+                    <table className="md-table">
+                      <thead>
+                        <tr>
+                          <th className="md-th-lead-id">Student ID</th>
+                          <th>Student Name</th>
+                          <th>Father Name</th>
+                          <th>Mother Name</th>
+                          <th>Parent Mobile</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {regLoading && registrationLeads.length === 0 ? (
+                          <tr>
+                            <td colSpan="5" className="md-td-muted">Loading registration leads...</td>
+                          </tr>
+                        ) : registrationLeads.length > 0 ? (
+                          registrationLeads.map((item, idx) => {
+                            const father = item.family?.father || item.parentAccount || {};
+                            const mother = item.family?.mother || {};
+                            return (
+                              <tr key={item.studentId || item.id || item._id || idx}>
+                                <td className="md-td-lead-id">
+                                  {item.studentId || item.id || item._id}
+                                </td>
+                                <td className="md-td-name">{item.fullName || '—'}</td>
+                                <td className="md-td-muted">{father.fullName || '—'}</td>
+                                <td className="md-td-muted">{mother.fullName || '—'}</td>
+                                <td className="md-td-muted">
+                                  {father.mobileNumber ||
+                                    mother.mobileNumber ||
+                                    item.studentMobile ||
+                                    item.mobileNumber ||
+                                    '—'}
+                                </td>
+                              </tr>
+                            );
+                          })
+                        ) : (
+                          <tr>
+                            <td colSpan="5" className="md-td-muted">
+                              No registration leads recorded yet.
+                            </td>
+                          </tr>
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+
+                {/* 3. Telecaller Activity */}
                 <div className="md-card">
                   <div className="md-card-header">
                     <h2 className="md-card-title">Telecaller Activity</h2>
@@ -429,20 +604,32 @@ export default function ManagerDashboard({ onLogout }) {
                         </tr>
                       </thead>
                       <tbody>
-                        {telecallers.map((t, idx) => (
-                          <tr key={idx}>
-                            <td className="md-td-tc-name">{t.name}</td>
-                            <td className="md-td-assigned">{t.assigned}</td>
-                            <td className="md-td-done">{t.completed}</td>
-                            <td className="md-td-pending">{t.pending}</td>
+                        {loading ? (
+                          <tr>
+                            <td colSpan="4" className="md-td-muted">Loading telecallers...</td>
                           </tr>
-                        ))}
+                        ) : telecallers.length > 0 ? (
+                          telecallers.map((t, idx) => (
+                            <tr key={t.id || idx}>
+                              <td className="md-td-tc-name">{t.name}</td>
+                              <td className="md-td-assigned">{t.assigned}</td>
+                              <td className="md-td-done">{t.completed}</td>
+                              <td className="md-td-pending">{t.pending}</td>
+                            </tr>
+                          ))
+                        ) : (
+                          <tr>
+                            <td colSpan="4" className="md-td-muted">
+                              No telecallers found in the database yet.
+                            </td>
+                          </tr>
+                        )}
                       </tbody>
                     </table>
                   </div>
                 </div>
 
-                {/* 3. Follow-up Summary */}
+                {/* 4. Follow-up Summary */}
                 <div className="md-card">
                   <div className="md-card-header">
                     <h2 className="md-card-title">Follow-up Summary</h2>
@@ -474,9 +661,7 @@ export default function ManagerDashboard({ onLogout }) {
           {activeMenu === 'm-all-leads' && <AllLeadsPage />}
 
           {/* VIEW 4B: REGISTRATION LEADS */}
-          {activeMenu === 'm-registration-leads' && (
-            <RegistrationLeadsPage currentUserRole="Manager Admin" />
-          )}
+          {activeMenu === 'm-registration-leads' && <ManagerRegistrationLeadsPage />}
 
           {/* VIEW 5: ASSIGN LEADS */}
           {activeMenu === 'm-assign-leads' && <AssignLeadsPage />}
@@ -486,25 +671,6 @@ export default function ManagerDashboard({ onLogout }) {
 
           {/* VIEW 7: CALL ACTIVITY */}
           {activeMenu === 'm-call-activity' && <CallActivityPage />}
-
-          {/* FALLBACK */}
-          {activeMenu !== 'm-dashboard' &&
-            activeMenu !== 'm-create-telecaller' &&
-            activeMenu !== 'm-manage-telecallers' &&
-            activeMenu !== 'm-all-leads' &&
-            activeMenu !== 'm-registration-leads' &&
-            activeMenu !== 'm-assign-leads' &&
-            activeMenu !== 'm-follow-ups' &&
-            activeMenu !== 'm-call-activity' && (
-              <div className="md-card md-fallback-card">
-                <h2 className="md-title md-fallback-title">
-                  {activeMenu.replace('m-', '').replace('-', ' ')}
-                </h2>
-                <p className="md-fallback-desc">
-                  This section is ready for backend integration.
-                </p>
-              </div>
-            )}
         </main>
       </div>
     </div>

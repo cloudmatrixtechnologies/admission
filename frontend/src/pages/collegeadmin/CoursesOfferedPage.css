@@ -808,6 +808,106 @@
 .co-icon-btn.delete { color: #ef4444; }
 .co-icon-btn.delete:hover { background-color: #fef2f2; }
 
+/* Placement Academic Year Details (Synced) */
+.co-py-header {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.co-py-title-wrap {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.co-py-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.co-py-pill {
+  height: 34px;
+  padding: 0 14px;
+  border-radius: 999px;
+  border: 1px solid #cbd5e1;
+  background-color: #f8fafc;
+  color: #334155;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.co-py-pill.active {
+  background: linear-gradient(90deg, #0052cc 0%, #0066ff 100%);
+  border-color: #0066ff;
+  color: #ffffff;
+  box-shadow: 0 3px 10px rgba(0, 102, 255, 0.22);
+}
+
+.co-py-body {
+  padding: 18px 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.co-py-metrics-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+@media (max-width: 900px) {
+  .co-py-metrics-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 520px) {
+  .co-py-metrics-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.co-py-metric-box {
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  padding: 12px 14px;
+  background-color: #f8fafc;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.co-py-metric-label {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #64748b;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+}
+
+.co-py-metric-value {
+  font-size: 16px;
+  font-weight: 800;
+  color: #0f172a;
+}
+
+.co-py-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.co-py-subtitle {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 800;
+  color: #0f172a;
+}
+
 /* Bottom Footer */
 .co-footer-nav {
   display: flex;
@@ -927,4 +1027,52 @@
   justify-content: flex-end;
   padding-top: 10px;
   border-top: 1px solid #f1f5f9;
+}
+.co-year-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.co-year-pills-group {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.co-year-pill {
+  height: 36px;
+  padding: 0 16px;
+  border-radius: 10px;
+  border: 1.5px solid #bfdbfe;
+  background-color: #eff6ff;
+  color: #0066ff;
+  font-size: 13px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.co-year-pill.active {
+  background-color: #0066ff;
+  border-color: #0066ff;
+  color: #ffffff;
+}
+
+.co-add-year-dark-btn {
+  height: 36px;
+  padding: 0 16px;
+  border-radius: 10px;
+  border: none;
+  background-color: #061126;
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.co-add-year-dark-btn:hover {
+  background-color: #0f172a;
 }

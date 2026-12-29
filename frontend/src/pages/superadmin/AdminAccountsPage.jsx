@@ -2,14 +2,15 @@ import React, { useEffect, useState } from 'react';
 import './AdminAccounts.css';
 import './CreateAdminAccountPage.css';
 import AdminAccountDetailsPage, { DUMMY_SELECTED_ADMIN } from './AdminAccountDetailsPage';
+import { superAdminApi } from '../../services/apiClient';
 
 async function fetchAdminAccountsFromApi() {
-  const response = await fetch('/api/superadmin/adminaccounts');
-  if (!response.ok) {
-    throw new Error('Failed to fetch admin accounts');
-  }
-  const result = await response.json();
-  return Array.isArray(result) ? result : result.data || [];
+  const result = await superAdminApi.listAdmins();
+  return Array.isArray(result) ? result : result?.data || [];
+}
+
+function getAccountKey(item, index) {
+  return item._id || item.id || item.email || `${item.name || 'admin'}-${index}`;
 }
 
 export default function AdminAccountsPage({
@@ -69,9 +70,11 @@ export default function AdminAccountsPage({
     e.preventDefault();
     if (!editingAccount) return;
 
+    const matchKey = (item) => item._id || item.id || item.email || item.name;
+
     setLocalAccounts((prev) =>
       prev.map((item) =>
-        (item.id || item.name) === (editingAccount.id || editingAccount.name)
+        matchKey(item) === matchKey(editingAccount)
           ? { ...item, ...editingAccount }
           : item
       )
@@ -83,8 +86,7 @@ export default function AdminAccountsPage({
 
     if (
       viewingAccount &&
-      (viewingAccount.id || viewingAccount.name) ===
-        (editingAccount.id || editingAccount.name)
+      matchKey(viewingAccount) === matchKey(editingAccount)
     ) {
       setViewingAccount(editingAccount);
     }
@@ -109,7 +111,7 @@ export default function AdminAccountsPage({
       (item.name || '').toLowerCase().includes(q) ||
       (item.email || '').toLowerCase().includes(q) ||
       (item.assigned || '').toLowerCase().includes(q) ||
-      (item.id || '').toLowerCase().includes(q);
+      (item.id || item._id || '').toLowerCase().includes(q);
     const matchesType =
       typeFilter === 'All' ||
       (item.type || '').toLowerCase() === typeFilter.toLowerCase();
@@ -211,9 +213,9 @@ export default function AdminAccountsPage({
                   </td>
                 </tr>
               ) : filteredAccounts.length > 0 ? (
-                filteredAccounts.map((acc) => (
-                  <tr key={acc.id || acc.name} className="aa-tr">
-                    <td className="aa-td aa-td-id">{acc.id}</td>
+                filteredAccounts.map((acc, index) => (
+                  <tr key={getAccountKey(acc, index)} className="aa-tr">
+                    <td className="aa-td aa-td-id">{acc.id || acc._id}</td>
                     <td className="aa-td aa-td-name">{acc.name}</td>
                     <td className="aa-td">
                       <span className="aad-type-pill">{acc.type}</span>
@@ -285,7 +287,7 @@ export default function AdminAccountsPage({
               <div>
                 <h3 className="aa-modal-title">Edit Admin Account</h3>
                 <p className="aa-modal-sub">
-                  Update details for {editingAccount.id} ({editingAccount.name})
+                  Update details for {editingAccount.id || editingAccount._id} ({editingAccount.name})
                 </p>
               </div>
               <button

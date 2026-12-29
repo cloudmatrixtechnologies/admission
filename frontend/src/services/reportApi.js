@@ -16,9 +16,13 @@ export const setReportUnauthorizedHandler = (fn) => {
 const getStoredToken = () => {
   try {
     return (
+      localStorage.getItem("auth_token") ||
       localStorage.getItem("accessToken") ||
       localStorage.getItem("token") ||
+      localStorage.getItem("admin_token") ||
+      sessionStorage.getItem("auth_token") ||
       sessionStorage.getItem("accessToken") ||
+      sessionStorage.getItem("token") ||
       ""
     );
   } catch {
@@ -66,14 +70,18 @@ const fetchReport = async (endpoint, params = {}) => {
     if (onUnauthorizedHandler) {
       onUnauthorizedHandler(data);
     }
-    const err = new Error(data.message || "Session expired. Please sign in again.");
+    const err = new Error(
+      data.message || "Session expired. Please sign in again."
+    );
     err.status = 401;
     err.code = "UNAUTHORIZED";
     throw err;
   }
 
   if (!res.ok) {
-    const err = new Error(data.message || `Failed to fetch report (${res.status})`);
+    const err = new Error(
+      data.message || `Failed to fetch report (${res.status})`
+    );
     err.status = res.status;
     throw err;
   }
@@ -100,5 +108,14 @@ export const reportApi = {
     fetchReport("/consultationLeads", filters),
   getFollowUpResults: (filters) => fetchReport("/followUpResults", filters),
 };
+
+export const {
+  getSummary,
+  getConversion,
+  getTelecallerPerformance,
+  getCollegeLeads,
+  getConsultationLeads,
+  getFollowUpResults,
+} = reportApi;
 
 export default reportApi;
