@@ -41,8 +41,9 @@ function normalizeCallLog(item, idx = 0) {
 
   return {
     id: item._id || item.id || `CALL-${idx + 1}`,
+    rawId: item._id || item.id,
     studentName: studentObj?.fullName || item.studentName || item.name || '—',
-    leadId: item.leadId || item.lead?.personalId || item.lead?.id || '-',
+    leadId: item.leadId || item.lead?._id || item.lead?.personalId || item.lead?.id || '-',
     mobile: item.mobile || item.phone || studentObj?.mobile || '—',
     telecaller:
       telecallerObj?.fullName ||
@@ -66,6 +67,20 @@ function normalizeCallLog(item, idx = 0) {
   };
 }
 
+async function syncCallNotesToBackend(target, payload) {
+  const callId = target.rawId || target.id;
+  if (typeof managerAdminApi.updateCallNotes === 'function') {
+    return managerAdminApi.updateCallNotes(callId, payload);
+  }
+  if (typeof managerAdminApi.updateCallActivity === 'function') {
+    return managerAdminApi.updateCallActivity(callId, payload);
+  }
+  if (typeof managerAdminApi.updateFollowUpActivity === 'function' && target.leadId && target.leadId !== '-') {
+    return managerAdminApi.updateFollowUpActivity(target.leadId, callId, payload);
+  }
+  return null;
+}
+
 export default function CallActivityPage() {
   const [callLogs, setCallLogs] = useState([]);
   const [summary, setSummary] = useState(null);
@@ -75,6 +90,7 @@ export default function CallActivityPage() {
   const [noteTarget, setNoteTarget] = useState(null);
   const [noteReason, setNoteReason] = useState('');
   const [noteText, setNoteText] = useState('');
+  const [savingNote, setSavingNote] = useState(false);
 
   const [draftSearch, setDraftSearch] = useState('');
   const [draftTelecaller, setDraftTelecaller] = useState('All Telecallers');
@@ -202,7 +218,7 @@ export default function CallActivityPage() {
     setNoteText(log.notes && log.notes !== '-' ? log.notes : '');
   };
 
-  const handleSaveNotes = (e) => {
+  const handleSaveNotes = async (e) => {
     e.preventDefault();
     if (!noteTarget) return;
     const trimmedReason = noteReason.trim();
@@ -211,10 +227,20 @@ export default function CallActivityPage() {
       ? `${trimmedReason}${trimmedNotes ? ` — ${trimmedNotes}` : ''}`
       : trimmedNotes || '-';
 
-    setCallLogs((prev) =>
-      prev.map((row) => (row.id === noteTarget.id ? { ...row, notes: combinedNotes } : row))
-    );
-    setNoteTarget(null);
+    setSavingNote(true);
+    try {
+      await syncCallNotesToBackend(noteTarget, {
+        reason: trimmedReason || undefined,
+        notes: combinedNotes,
+        remarks: combinedNotes,
+      });
+      await fetchCallLogs();
+      setNoteTarget(null);
+    } catch (err) {
+      alert(err?.message || 'Failed to save call notes to backend.');
+    } finally {
+      setSavingNote(false);
+    }
   };
 
   const filteredLogs = callLogs.filter((item) => {
@@ -238,6 +264,41 @@ export default function CallActivityPage() {
 
     return matchesSearch && matchesTelecaller && matchesOutcome && matchesDate;
   });
+
+  const handleExportReport = () => {
+    const headers = [
+      'Call ID',
+      'Student Name',
+      'Lead ID',
+      'Mobile',
+      'Telecaller',
+      'Duration',
+      'Outcome',
+      'Call Notes',
+      'Timestamp',
+    ];
+    const rows = filteredLogs.map((log) => [
+      log.id,
+      log.studentName,
+      log.leadId,
+      log.mobile,
+      log.telecaller,
+      log.duration,
+      log.outcome,
+      log.notes,
+      log.timestamp,
+    ]);
+    const csv = [headers, ...rows]
+      .map((r) => r.map((v) => `"${String(v ?? '').replaceAll('"', '""')}"`).join(','))
+      .join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `call-activity-report-${new Date().toISOString().slice(0, 10)}.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
+  };
 
   const getOutcomeClass = (outcome) => {
     switch (String(outcome || '').toLowerCase()) {
@@ -447,7 +508,7 @@ export default function CallActivityPage() {
             </h2>
           </div>
 
-          <button type="button" onClick={() => alert('Exporting Call Activity Report...')} className="ca-export-btn">
+          <button type="button" onClick={handleExportReport} className="ca-export-btn">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#0066ff" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
               <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
               <polyline points="7 10 12 15 17 10" />
@@ -517,7 +578,7 @@ export default function CallActivityPage() {
       </div>
 
       {noteTarget && (
-        <div className="dn-backdrop" onClick={() => setNoteTarget(null)}>
+        <div className="dn-backdrop" onClick={() => !savingNote && setNoteTarget(null)}>
           <div className="dn-modal" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
             <div className="dn-header">
               <h2 className="dn-title">Discussion Notes — {noteTarget.studentName}</h2>
@@ -525,6 +586,7 @@ export default function CallActivityPage() {
                 type="button"
                 className="dn-close"
                 onClick={() => setNoteTarget(null)}
+                disabled={savingNote}
                 aria-label="Close modal"
               >
                 ×
@@ -539,6 +601,7 @@ export default function CallActivityPage() {
                   onChange={(e) => setNoteReason(e.target.value)}
                   placeholder="e.g. Fee concession inquiry, parent callback..."
                   className="dn-input"
+                  disabled={savingNote}
                 />
               </label>
               <label className="dn-label">
@@ -549,14 +612,20 @@ export default function CallActivityPage() {
                   onChange={(e) => setNoteText(e.target.value)}
                   placeholder="Enter discussion notes..."
                   className="dn-textarea"
+                  disabled={savingNote}
                 />
               </label>
               <div className="dn-actions">
-                <button type="button" className="dn-btn-cancel" onClick={() => setNoteTarget(null)}>
+                <button
+                  type="button"
+                  className="dn-btn-cancel"
+                  onClick={() => setNoteTarget(null)}
+                  disabled={savingNote}
+                >
                   Cancel
                 </button>
-                <button type="submit" className="dn-btn-save">
-                  Save Notes
+                <button type="submit" className="dn-btn-save" disabled={savingNote}>
+                  {savingNote ? 'Saving...' : 'Save Notes'}
                 </button>
               </div>
             </form>

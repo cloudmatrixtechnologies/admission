@@ -142,9 +142,9 @@ export function AuthProvider({ children }) {
     [setUser]
   );
 
-  const handleLogout = useCallback(async () => {
+ const handleLogout = useCallback(async () => {
     try {
-      if (!user?.isDummy) {
+      if (!userRef.current?.isDummy) {
         await logoutSession();
       }
     } catch {
@@ -154,7 +154,7 @@ export function AuthProvider({ children }) {
       setSessionExpiredMessage("");
       clearSessionState("");
     }
-  }, [user, clearSessionState]);
+  }, [clearSessionState]);
 
   // Only show "session expired" for Students & Parents, NOT for Admin panels
   useEffect(() => {

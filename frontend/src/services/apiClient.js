@@ -19,6 +19,12 @@ const ROLE_LOGIN_ENDPOINTS = {
   consultationStaff: "/auth/consultationStaff/login",
 };
 
+const ROLE_ADMIN_ENDPOINTS = {
+  superAdmin: "/superAdmin/admins",
+};
+
+const ADMIN_LIST_ALLOWED_ROLES = new Set(["superAdmin"]);
+
 function getStoredAuthToken() {
   for (const key of TOKEN_STORAGE_KEYS) {
     try {
@@ -100,6 +106,18 @@ function normalizeHeaders(inputHeaders) {
   return { ...inputHeaders };
 }
 
+function extractAdminList(response) {
+  const payload = response?.data ?? response;
+  if (Array.isArray(payload)) return payload;
+  if (Array.isArray(payload?.admins)) return payload.admins;
+  if (Array.isArray(payload?.data)) return payload.data;
+  return [];
+}
+
+export function canListAdmins(role) {
+  return Boolean(role && ADMIN_LIST_ALLOWED_ROLES.has(role));
+}
+
 export async function request(endpoint, options = {}) {
   const { headers: rawHeaders, body: rawBody, method: rawMethod, ...rest } =
     options;
@@ -151,7 +169,8 @@ export async function request(endpoint, options = {}) {
       data?.message || `Request failed with status ${response.status}`
     );
     error.status = response.status;
-    error.isUnauthorized = response.status === 401 || response.status === 403;
+    error.isUnauthorized = response.status === 401;
+    error.isForbidden = response.status === 403;
     error.data = data;
     error.errors = Array.isArray(data?.errors) ? data.errors : [];
     throw error;
@@ -234,16 +253,21 @@ export const apiClient = {
 };
 
 export const superAdminApi = {
-  listAdmins: async (params = {}) => {
+  listAdmins: async (params = {}, { role } = {}) => {
+    if (role !== undefined && !canListAdmins(role)) {
+      return [];
+    }
+
+    const endpoint = ROLE_ADMIN_ENDPOINTS.superAdmin;
     try {
       const response = await apiClient.get(
-        `/superAdmin/admins${buildQueryString(params)}`
+        `${endpoint}${buildQueryString(params)}`
       );
-      const payload = response?.data ?? response;
-      if (Array.isArray(payload)) return payload;
-      return payload?.admins ?? payload?.data ?? [];
+      return extractAdminList(response);
     } catch (err) {
-      if (err?.status === 404 || err?.status === 401) return [];
+      if (err?.status === 401 || err?.status === 403 || err?.status === 404) {
+        return [];
+      }
       throw err;
     }
   },
