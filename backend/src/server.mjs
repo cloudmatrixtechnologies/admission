@@ -62,7 +62,7 @@ app.use(
 
 // CORS: allow only configured frontend origins.
 const allowedOrigins = (
-  process.env.FRONTEND_URLS || "http://localhost:5173"
+  process.env.FRONTEND_URLS 
 )
   .split(",")
   .map((origin) => origin.trim())
