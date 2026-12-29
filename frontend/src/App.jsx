@@ -132,6 +132,24 @@ function ProtectedAdminRoute({ children, allowedRoles = [] }) {
   return children;
 }
 
+function ProtectedStudentRoute({ children }) {
+  const { user, isAuthenticated, loadingAuth } = useAuth();
+
+  if (loadingAuth) {
+    return (
+      <div style={{ padding: '40px', textAlign: 'center', fontWeight: 600 }}>
+        Checking session...
+      </div>
+    );
+  }
+
+  if (!isAuthenticated || !user) {
+    return <Navigate to="/" replace />;
+  }
+
+  return children;
+}
+
 // ==========================================
 // Role Wrappers with Full Session Logout
 // ==========================================
@@ -442,13 +460,15 @@ export default function App() {
           <Route
             path="/student/profile"
             element={
-              <div className="app-shell">
-                <Navbar wishlistCount={wishlistCount} />
-                <main className="main-content">
-                  <StudentProfilePage wishlistCount={wishlistCount} />
-                </main>
-                <Footer />
-              </div>
+              <ProtectedStudentRoute>
+                <div className="app-shell">
+                  <Navbar wishlistCount={wishlistCount} />
+                  <main className="main-content">
+                    <StudentProfilePage wishlistCount={wishlistCount} />
+                  </main>
+                  <Footer />
+                </div>
+              </ProtectedStudentRoute>
             }
           />
 

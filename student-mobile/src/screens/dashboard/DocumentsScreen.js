@@ -23,6 +23,7 @@ import { Ionicons } from '@expo/vector-icons';
 import DashboardSidebarDrawer from '../../components/dashboard/DashboardSidebarDrawer';
 import ProfileCompletionCard from '../../components/dashboard/ProfileCompletionCard';
 import { useMobileAuth } from '../../context/MobileAuthContext';
+import AccountDeletionModal from '../../components/dashboard/AccountDeletionModal';
 import {
   apiRequest,
   API_BASE_URL,
@@ -125,6 +126,7 @@ export default function DocumentsScreen({ navigation }) {
   const insets = useSafeAreaInsets();
   const { user, setUser, logout, signOut } = useMobileAuth();
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [deleteModalVisible, setDeleteModalVisible] = useState(false);
   const [documents, setDocuments] = useState({});
   const [resolvedStudentId, setResolvedStudentId] = useState('');
   const [educationHistory, setEducationHistory] = useState(
@@ -850,20 +852,7 @@ const uploadDocumentToBackend = async ({
   }
 };
 
-  const handleDeleteAccount = () => {
-    Alert.alert(
-      'Delete Account',
-      'Are you sure you want to permanently delete your student account?',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Delete',
-          style: 'destructive',
-          onPress: handleLogout,
-        },
-      ]
-    );
-  };
+  const handleDeleteAccount = () => setDeleteModalVisible(true);
 
   const defaultTitleKeys = new Set(
   DEFAULT_DOCUMENT_SLOTS.map((s) => canonicalDocKey(s.title))
@@ -1165,7 +1154,7 @@ const extraSlots = (
                   </View>
                   <Text style={styles.sourceCardTitle}>Upload from Device</Text>
                   <Text style={styles.sourceCardSub}>
-                    PDF, JPG, JPEG, PNG & WebP (Max 25MB)
+                    PDF, JPG, JPEG, PNG & WebP (Max 5MB)
                   </Text>
                 </TouchableOpacity>
               </View>
@@ -1323,6 +1312,13 @@ const extraSlots = (
         }}
         onLogout={handleLogout}
         onDeleteAccount={handleDeleteAccount}
+      />
+
+      <AccountDeletionModal
+        visible={deleteModalVisible}
+        role={user?.role === 'parent' ? 'parent' : 'student'}
+        onClose={() => setDeleteModalVisible(false)}
+        onConfirmed={handleLogout}
       />
     </SafeAreaView>
   );

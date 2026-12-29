@@ -15,7 +15,7 @@ import {
   Modal,
   FlatList,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import AdmizanBrandHeader from '../../components/common/AdmizanBrandHeader';
 import {
@@ -27,6 +27,7 @@ import {
   requestRegistrationOtp,
   verifyRegistrationOtp,
 } from '../../services/authService';
+import { apiRequest, USE_MOCK_AUTH } from '../../services/mobileApiClient';
 import { useMobileAuth } from '../../context/MobileAuthContext';
 import { useMobileWishlist } from '../../context/MobileWishlistContext';
 
@@ -42,8 +43,12 @@ const GENDER_OPTIONS = [
   { label: 'Other', value: 'other' },
 ];
 
-const COMMUNITY_OPTIONS = ['OC', 'BC', 'MBC', 'SC', 'ST'];
-const BLOOD_GROUP_OPTIONS = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];
+const COMMUNITY_OPTIONS = ['OC', 'BC', 'MBC', 'SC', 'ST', 'BCM', 'SCA'];
+const BLOOD_GROUP_OPTIONS = [
+  'A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-',
+  'A1+', 'A1-', 'A2+', 'A2-', 'A1B+', 'A1B-', 'A2B+',
+  'A2B-', 'Bombay oh',
+];
 
 const TAMIL_NADU_DISTRICTS = [
   'Ariyalur', 'Chengalpattu', 'Chennai', 'Coimbatore', 'Cuddalore',
@@ -89,7 +94,23 @@ function normalizeDateOfBirth(raw) {
   return trimmed;
 }
 
+function extractRegisteredStudentId(result, registeredUser) {
+  return String(
+    result?.studentProfileId ||
+      result?.student?.id ||
+      result?.student?._id ||
+      result?.data?.studentProfileId ||
+      result?.data?.student?.id ||
+      result?.data?.student?._id ||
+      registeredUser?.studentProfileId ||
+      registeredUser?.student?.id ||
+      registeredUser?.student?._id ||
+      ''
+  ).trim();
+}
+
 export default function RegisterScreen({ navigation }) {
+  const insets = useSafeAreaInsets();
   const { completeRegistration } = useMobileAuth();
   const { commitPendingWishlistItem } = useMobileWishlist();
   const scrollRef = useRef(null);
@@ -118,23 +139,19 @@ export default function RegisterScreen({ navigation }) {
   const [email, setEmail] = useState('');
   const [parentRelationship, setParentRelationship] = useState('father');
   const [dateOfBirthInput, setDateOfBirthInput] = useState('');
-  const [gender, setGender] = useState('male');
+  const [gender, setGender] = useState('');
   const [community, setCommunity] = useState('');
   const [bloodGroup, setBloodGroup] = useState('');
   const [motherTongue, setMotherTongue] = useState('');
   const [religion, setReligion] = useState('');
   const [caste, setCaste] = useState('');
 
-  // Step 4: Address Details (collected locally / skipped on register; not sent to /auth/register)
+  // Step 4: Single Residential Address (matches Family model: residentialAddress, district, state, pincode)
   const [addressLine1, setAddressLine1] = useState('');
   const [addressLine2, setAddressLine2] = useState('');
   const [district, setDistrict] = useState('');
+  const [stateName, setStateName] = useState('Tamil Nadu');
   const [pincode, setPincode] = useState('');
-  const [isSameAsPermanent, setIsSameAsPermanent] = useState(true);
-  const [permAddressLine1, setPermAddressLine1] = useState('');
-  const [permAddressLine2, setPermAddressLine2] = useState('');
-  const [permDistrict, setPermDistrict] = useState('');
-  const [permPincode, setPermPincode] = useState('');
 
   // Step 5: Password
   const [password, setPassword] = useState('');
@@ -171,11 +188,11 @@ export default function RegisterScreen({ navigation }) {
     return `${dd} - ${mm} - ${yyyy}`;
   };
 
-  const handleDobChange = (event, selectedDate) => {
+  const handleDobChange = (_, selectedDate) => {
     if (Platform.OS === 'android') {
       setShowDobPicker(false);
     }
-    if (event?.type === 'dismissed' || !selectedDate) return;
+    if (!selectedDate) return;
     const yyyy = selectedDate.getFullYear();
     const mm = String(selectedDate.getMonth() + 1).padStart(2, '0');
     const dd = String(selectedDate.getDate()).padStart(2, '0');
@@ -356,13 +373,13 @@ export default function RegisterScreen({ navigation }) {
         fullName: fullName.trim(),
         email: email.trim(),
         dateOfBirth: formattedDob,
-        gender,
         password,
         confirmPassword,
         mobileVerificationToken,
         ...(!isSameNumber && guardianVerificationToken
           ? { guardianVerificationToken }
           : {}),
+        ...(gender ? { gender } : {}),
         ...(religion.trim() ? { religion: religion.trim() } : {}),
         ...(caste.trim() ? { caste: caste.trim() } : {}),
         ...(community ? { community } : {}),
@@ -374,6 +391,37 @@ export default function RegisterScreen({ navigation }) {
       const registeredUser =
         result?.user || result?.data?.user || result?.student || payload;
 
+      const residentialAddress = [addressLine1.trim(), addressLine2.trim()]
+        .filter(Boolean)
+        .join(', ');
+
+      const familyAddress =
+        residentialAddress || district || stateName.trim() || pincode.trim()
+          ? {
+              ...(residentialAddress ? { residentialAddress } : {}),
+              ...(district ? { district } : {}),
+              ...(stateName.trim() ? { state: stateName.trim() } : {}),
+              ...(pincode.trim() ? { pincode: pincode.trim() } : {}),
+            }
+          : null;
+
+      // Option B: Automatically save Step 4 residential address to the shared Family document
+      let familyAddressSaved = false;
+      if (!USE_MOCK_AUTH && familyAddress) {
+        const studentId = extractRegisteredStudentId(result, registeredUser);
+        if (studentId) {
+          try {
+            await apiRequest(`/students/${studentId}/family`, {
+              method: 'PUT',
+              body: familyAddress,
+            });
+            familyAddressSaved = true;
+          } catch {
+            // Keep pendingFamilyAddress as fallback so user can save it in ParentDashboard
+          }
+        }
+      }
+
       await commitPendingWishlistItem?.();
 
       navigation.reset({
@@ -381,7 +429,12 @@ export default function RegisterScreen({ navigation }) {
         routes: [
           {
             name: 'DashboardOverviewScreen',
-            params: { registeredProfile: registeredUser },
+            params: {
+              registeredProfile: registeredUser,
+              ...(familyAddress && !familyAddressSaved
+                ? { pendingFamilyAddress: familyAddress }
+                : {}),
+            },
           },
         ],
       });
@@ -670,24 +723,31 @@ export default function RegisterScreen({ navigation }) {
                         value={
                           /^\d{4}-\d{2}-\d{2}$/.test(dateOfBirthInput)
                             ? new Date(`${dateOfBirthInput}T00:00:00`)
-                            : new Date(2008, 0, 1)
+                            : new Date()
                         }
                         mode="date"
                         display={Platform.OS === 'ios' ? 'spinner' : 'default'}
                         maximumDate={new Date()}
-                        onChange={handleDobChange}
+                        onValueChange={handleDobChange}
+                        onDismiss={() => setShowDobPicker(false)}
                       />
                     )}
                   </>
                 )}
 
-                <Text style={styles.label}>Gender *</Text>
+                <Text style={styles.label}>Gender</Text>
                 <TouchableOpacity
                   activeOpacity={0.8}
                   style={styles.curvedDropdownBox}
                   onPress={() => setActiveDropdown('gender')}
                 >
-                  <Text style={styles.curvedDropdownText} numberOfLines={1}>
+                  <Text
+                    style={[
+                      styles.curvedDropdownText,
+                      !gender && styles.curvedPlaceholderText,
+                    ]}
+                    numberOfLines={1}
+                  >
                     {GENDER_OPTIONS.find((g) => g.value === gender)?.label ||
                       'Select gender'}
                   </Text>
@@ -778,9 +838,9 @@ export default function RegisterScreen({ navigation }) {
 
             {step === 4 && (
               <>
-                <Text style={styles.heading}>Address Details</Text>
+                <Text style={styles.heading}>Residential Address</Text>
                 <Text style={styles.subtext}>
-                  Optional — you can skip and update address details in your profile after signup.
+                  Optional — you can skip and update this in your family profile anytime.
                 </Text>
 
                 <Text style={styles.label}>Address Line 1</Text>
@@ -795,7 +855,7 @@ export default function RegisterScreen({ navigation }) {
                 <Text style={styles.label}>Address Line 2</Text>
                 <TextInput
                   style={styles.input}
-                  placeholder="Area, Landmark, Locality"
+                  placeholder="Area, Landmark, Locality (optional)"
                   placeholderTextColor="#94A3B8"
                   value={addressLine2}
                   onChangeText={setAddressLine2}
@@ -818,6 +878,15 @@ export default function RegisterScreen({ navigation }) {
                   <Ionicons name="chevron-down" size={18} color="#475569" />
                 </TouchableOpacity>
 
+                <Text style={styles.label}>State</Text>
+                <TextInput
+                  style={styles.input}
+                  placeholder="State"
+                  placeholderTextColor="#94A3B8"
+                  value={stateName}
+                  onChangeText={setStateName}
+                />
+
                 <Text style={styles.label}>Pincode</Text>
                 <TextInput
                   style={styles.input}
@@ -828,72 +897,6 @@ export default function RegisterScreen({ navigation }) {
                   value={pincode}
                   onChangeText={(t) => setPincode(t.replace(/\D/g, ''))}
                 />
-
-                <TouchableOpacity
-                  style={styles.checkboxRow}
-                  onPress={() => setIsSameAsPermanent((prev) => !prev)}
-                >
-                  <Ionicons
-                    name={isSameAsPermanent ? 'checkbox' : 'square-outline'}
-                    size={20}
-                    color="#2563EB"
-                  />
-                  <Text style={styles.checkboxLabel}>
-                    Permanent address is same as current address
-                  </Text>
-                </TouchableOpacity>
-
-                {!isSameAsPermanent && (
-                  <>
-                    <Text style={styles.label}>Permanent Address Line 1</Text>
-                    <TextInput
-                      style={styles.input}
-                      placeholder="Permanent house / street"
-                      placeholderTextColor="#94A3B8"
-                      value={permAddressLine1}
-                      onChangeText={setPermAddressLine1}
-                    />
-
-                    <Text style={styles.label}>Permanent Address Line 2</Text>
-                    <TextInput
-                      style={styles.input}
-                      placeholder="Area, landmark (optional)"
-                      placeholderTextColor="#94A3B8"
-                      value={permAddressLine2}
-                      onChangeText={setPermAddressLine2}
-                    />
-
-                    <Text style={styles.label}>Permanent District</Text>
-                    <TouchableOpacity
-                      activeOpacity={0.8}
-                      style={styles.curvedDropdownToggle}
-                      onPress={() => setActiveDropdown('permDistrict')}
-                    >
-                      <Text
-                        style={[
-                          styles.curvedDropdownValue,
-                          !permDistrict && styles.curvedPlaceholderText,
-                        ]}
-                      >
-                        {permDistrict || 'Select district'}
-                      </Text>
-                      <Ionicons name="chevron-down" size={18} color="#475569" />
-                    </TouchableOpacity>
-
-                    <Text style={styles.label}>Permanent Pincode</Text>
-                    <TextInput
-                      style={styles.input}
-                      placeholder="6-digit pincode"
-                      placeholderTextColor="#94A3B8"
-                      keyboardType="number-pad"
-                      maxLength={6}
-                      value={permPincode}
-                      onChangeText={(t) =>
-                        setPermPincode(t.replace(/\D/g, ''))
-                      }
-                    />
-                  </>
-                )}
 
                 <View style={styles.actionRow}>
                   <TouchableOpacity
@@ -922,7 +925,7 @@ export default function RegisterScreen({ navigation }) {
               <>
                 <Text style={styles.heading}>Create Password</Text>
                 <Text style={styles.subtext}>
-                  Use 8–128 characters with uppercase, lowercase, a number, and a special character (e.g., TestPass@123).
+                  Use 8–128 characters with uppercase, lowercase, a number, and a special character.
                 </Text>
 
                 <Text style={styles.label}>Password *</Text>
@@ -1011,7 +1014,12 @@ export default function RegisterScreen({ navigation }) {
         }}
       >
         <View style={styles.modalOverlay}>
-          <View style={styles.modalCard}>
+          <View
+            style={[
+              styles.modalCard,
+              { paddingBottom: Math.max(insets.bottom, 16) },
+            ]}
+          >
             <View style={styles.modalHeader}>
               <Text style={styles.modalTitle}>Select Country</Text>
               <TouchableOpacity
@@ -1071,8 +1079,6 @@ export default function RegisterScreen({ navigation }) {
             ? 'Select Blood Group'
             : activeDropdown === 'district'
             ? 'Select District'
-            : activeDropdown === 'permDistrict'
-            ? 'Select Permanent District'
             : 'Select Option'
         }
         options={
@@ -1084,7 +1090,7 @@ export default function RegisterScreen({ navigation }) {
             ? COMMUNITY_OPTIONS.map((item) => ({ label: item, value: item }))
             : activeDropdown === 'bloodGroup'
             ? BLOOD_GROUP_OPTIONS.map((item) => ({ label: item, value: item }))
-            : activeDropdown === 'district' || activeDropdown === 'permDistrict'
+            : activeDropdown === 'district'
             ? TAMIL_NADU_DISTRICTS.map((item) => ({ label: item, value: item }))
             : []
         }
@@ -1097,23 +1103,19 @@ export default function RegisterScreen({ navigation }) {
             ? community
             : activeDropdown === 'bloodGroup'
             ? bloodGroup
-            : activeDropdown === 'permDistrict'
-            ? permDistrict
             : district
         }
         onSelect={(val) => {
           if (activeDropdown === 'relationship') {
             setParentRelationship(val);
           } else if (activeDropdown === 'gender') {
-            setGender(val);
+            setGender((prev) => (prev === val ? '' : val));
           } else if (activeDropdown === 'community') {
             setCommunity((prev) => (prev === val ? '' : val));
           } else if (activeDropdown === 'bloodGroup') {
             setBloodGroup((prev) => (prev === val ? '' : val));
           } else if (activeDropdown === 'district') {
             setDistrict((prev) => (prev === val ? '' : val));
-          } else if (activeDropdown === 'permDistrict') {
-            setPermDistrict((prev) => (prev === val ? '' : val));
           }
         }}
         onClose={() => setActiveDropdown(null)}
@@ -1295,8 +1297,6 @@ const styles = StyleSheet.create({
     marginTop: 12,
   },
   greenBadgeText: { flex: 1, fontSize: 12.5, color: '#15803D', fontWeight: '600' },
-  checkboxRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 14 },
-  checkboxLabel: { fontSize: 13, fontWeight: '600', color: '#1E293B', flex: 1 },
   actionRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 18 },
   flexBtn: { flex: 1, marginTop: 0 },
   primaryBtn: {

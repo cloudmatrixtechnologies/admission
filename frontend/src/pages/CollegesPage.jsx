@@ -1,15 +1,21 @@
 // src/pages/CollegesPage.jsx
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { searchCollegesSmart } from '../services/smartCollegeSearch';
 import CollegeCard from '../components/home/CollegeCard';
 import WishlistAuthModal from '../components/auth/WishlistAuthModal';
-import { getHomeFeedColleges } from '../services/collegeService';
+import { useAuth } from '../context/AuthContext';
+import { getPublishedColleges } from '../services/collegeService';
+import {
+  getStudentWishlist,
+  addCollegeToWishlist,
+  removeCollegeFromWishlist,
+} from '../services/wishlistService';
 import './CollegesPage.css';
-import { useSearchParams } from 'react-router-dom';
 
 const DICTIONARY = [
   'Engineering',
-  'Medical',
+  'Paramedical',
   'Arts & Science',
   'Diploma',
   'ITI',
@@ -20,7 +26,7 @@ const DICTIONARY = [
   'Sarada',
   'Vinayaka',
   'Sona',
-  'PSG'
+  'PSG',
 ];
 
 const SORT_OPTIONS = [
@@ -29,6 +35,123 @@ const SORT_OPTIONS = [
   { id: 'fee-low', label: 'Fees: Low to High' },
   { id: 'fee-high', label: 'Fees: High to Low' },
 ];
+
+const STREAM_ITEMS = [
+  {
+    id: 'Engineering',
+    label: 'Engineering',
+    accentColor: '#2563eb',
+    bgColor: '#eff6ff',
+    icon: (
+      <svg
+        width="20"
+        height="20"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        aria-hidden="true"
+      >
+        <circle cx="12" cy="12" r="3" />
+        <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+      </svg>
+    ),
+  },
+  {
+    id: 'Arts & Science',
+    label: 'Arts & Science',
+    accentColor: '#7c3aed',
+    bgColor: '#f5f3ff',
+    icon: (
+      <svg
+        width="20"
+        height="20"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        aria-hidden="true"
+      >
+        <path d="M3 21h18M3 10h18M5 10v11M19 10v11M9 10v11M15 10v11M12 2L2 7h20L12 2z" />
+      </svg>
+    ),
+  },
+  {
+    id: 'Paramedical',
+    label: 'Paramedical',
+    accentColor: '#059669',
+    bgColor: '#ecfdf5',
+    icon: (
+      <svg
+        width="20"
+        height="20"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        aria-hidden="true"
+      >
+        <path d="M12 5v14M5 12h14" />
+      </svg>
+    ),
+  },
+  {
+    id: 'Diploma',
+    label: 'Diploma',
+    accentColor: '#0284c7',
+    bgColor: '#f0f9ff',
+    icon: (
+      <svg
+        width="20"
+        height="20"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        aria-hidden="true"
+      >
+        <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" />
+        <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" />
+        <line x1="12" y1="6" x2="16" y2="6" />
+        <line x1="12" y1="10" x2="16" y2="10" />
+      </svg>
+    ),
+  },
+  {
+    id: 'ITI',
+    label: 'ITI',
+    accentColor: '#ea580c',
+    bgColor: '#fff7ed',
+    icon: (
+      <svg
+        width="20"
+        height="20"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        aria-hidden="true"
+      >
+        <path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z" />
+      </svg>
+    ),
+  },
+];
+
+const ITEMS_PER_PAGE = 9;
+
+const getCollegeId = (college) =>
+  college?._id || college?.collegeId || college?.id || '';
 
 function getLevenshteinDistance(a, b) {
   const s1 = a.toLowerCase();
@@ -54,270 +177,28 @@ function getLevenshteinDistance(a, b) {
   return matrix[s2.length][s1.length];
 }
 
-const STREAM_ITEMS = [
-  { id: 'Engineering', label: 'Engineering', icon: '⚙️' },
-  { id: 'Arts & Science', label: 'Arts & Science', icon: '🎓' },
-  { id: 'Diploma', label: 'Diploma', icon: '📜' },
-  { id: 'ITI', label: 'ITI', icon: '🔧' },
-  { id: 'Medical', label: 'Medical', icon: '🩺' },
-];
-
-const TEMPORARY_COLLEGES = [
-  {
-    collegeId: 'col_001',
-    collegeName: 'Government College of Engineering',
-    thumbnailImage: 'https://images.unsplash.com/photo-1562774053-701939374585?auto=format&fit=crop&w=800&q=80',
-    collegeType: 'Engineering',
-    institutionType: 'Government',
-    accreditations: ['Autonomous', 'AICTE Approved', 'NAAC A+'],
-    courseLevels: ['UG', 'PG'],
-    establishedYear: 1966,
-    rating: 4.6,
-    reviewCount: 1240,
-    featuredBadge: 'Top Rated',
-    totalSeats: 1200,
-    city: 'Salem',
-    state: 'Tamil Nadu',
-    feeRange: { minFee: 45000, maxFee: 85000 },
-    isWishlisted: false,
-  },
-  {
-    collegeId: 'col_002',
-    collegeName: 'Sona College of Technology',
-    thumbnailImage: 'https://images.unsplash.com/photo-1541829070764-84a7d30dd3f3?auto=format&fit=crop&w=800&q=80',
-    collegeType: 'Engineering',
-    institutionType: 'Private',
-    accreditations: ['Autonomous', 'NBA Accredited', 'NAAC A'],
-    courseLevels: ['UG', 'PG'],
-    establishedYear: 1997,
-    rating: 4.4,
-    reviewCount: 890,
-    featuredBadge: null,
-    totalSeats: 1800,
-    city: 'Salem',
-    state: 'Tamil Nadu',
-    feeRange: { minFee: 65000, maxFee: 125000 },
-    isWishlisted: false,
-  },
-  {
-    collegeId: 'col_003',
-    collegeName: 'Sri Sarada College for Women',
-    thumbnailImage: 'https://images.unsplash.com/photo-1541339907198-e08756dedf3f?auto=format&fit=crop&w=800&q=80',
-    collegeType: 'Arts & Science',
-    institutionType: 'Autonomous',
-    accreditations: ['Autonomous', 'UGC Recognized', 'NAAC A++'],
-    courseLevels: ['UG', 'PG'],
-    establishedYear: 1961,
-    rating: 4.5,
-    reviewCount: 650,
-    featuredBadge: 'Popular',
-    totalSeats: 1100,
-    city: 'Salem',
-    state: 'Tamil Nadu',
-    feeRange: { minFee: 20000, maxFee: 50000 },
-    isWishlisted: false,
-  },
-  {
-    collegeId: 'col_004',
-    collegeName: 'Government Polytechnic College',
-    thumbnailImage: 'https://images.unsplash.com/photo-1592280771190-3e2e4d571952?auto=format&fit=crop&w=800&q=80',
-    collegeType: 'Diploma',
-    institutionType: 'Government',
-    accreditations: ['Government', 'AICTE Approved', 'DOTE'],
-    courseLevels: ['Diploma'],
-    establishedYear: 1962,
-    rating: 4.3,
-    reviewCount: 410,
-    featuredBadge: null,
-    totalSeats: 750,
-    city: 'Salem',
-    state: 'Tamil Nadu',
-    feeRange: { minFee: 12000, maxFee: 28000 },
-    isWishlisted: false,
-  },
-  {
-    collegeId: 'col_005',
-    collegeName: 'Government ITI College',
-    thumbnailImage: 'https://images.unsplash.com/photo-1581092160607-ee22621dd758?auto=format&fit=crop&w=800&q=80',
-    collegeType: 'ITI',
-    institutionType: 'Government',
-    accreditations: ['NCVT Approved', 'Government Certified'],
-    courseLevels: ['ITI'],
-    establishedYear: 1978,
-    rating: 4.2,
-    reviewCount: 320,
-    featuredBadge: null,
-    totalSeats: 500,
-    city: 'Salem',
-    state: 'Tamil Nadu',
-    feeRange: { minFee: 8000, maxFee: 18000 },
-    isWishlisted: false,
-  },
-  {
-    collegeId: 'col_006',
-    collegeName: "Vinayaka Mission's Medical College",
-    thumbnailImage: 'https://images.unsplash.com/photo-1519494026892-80bbd2d6fd0d?auto=format&fit=crop&w=800&q=80',
-    collegeType: 'Medical',
-    institutionType: 'Private',
-    accreditations: ['NMC Approved', 'NABH Accredited'],
-    courseLevels: ['UG', 'PG'],
-    establishedYear: 1995,
-    rating: 4.7,
-    reviewCount: 980,
-    featuredBadge: 'Verified',
-    totalSeats: 250,
-    city: 'Salem',
-    state: 'Tamil Nadu',
-    feeRange: { minFee: 150000, maxFee: 450000 },
-    isWishlisted: false,
-  },
-  {
-    collegeId: 'col_007',
-    collegeName: 'Thiagarajar College of Engineering',
-    thumbnailImage: 'https://images.unsplash.com/photo-1525921429624-479b6a26d84d?auto=format&fit=crop&w=800&q=80',
-    collegeType: 'Engineering',
-    institutionType: 'Government-Aided',
-    accreditations: ['Autonomous', 'NAAC A++', 'NIRF Ranked'],
-    courseLevels: ['UG', 'PG'],
-    establishedYear: 1957,
-    rating: 4.6,
-    reviewCount: 1100,
-    featuredBadge: 'Top Tier',
-    totalSeats: 1400,
-    city: 'Madurai',
-    state: 'Tamil Nadu',
-    feeRange: { minFee: 55000, maxFee: 95000 },
-    isWishlisted: false,
-  },
-  {
-    collegeId: 'col_008',
-    collegeName: 'PSG College of Technology',
-    thumbnailImage: 'https://images.unsplash.com/photo-1498243691581-b145c3f54a5a?auto=format&fit=crop&w=800&q=80',
-    collegeType: 'Engineering',
-    institutionType: 'Government-Aided',
-    accreditations: ['Autonomous', 'AICTE Approved', 'NBA'],
-    courseLevels: ['UG', 'PG'],
-    establishedYear: 1951,
-    rating: 4.8,
-    reviewCount: 2100,
-    featuredBadge: 'Premier',
-    totalSeats: 2200,
-    city: 'Coimbatore',
-    state: 'Tamil Nadu',
-    feeRange: { minFee: 70000, maxFee: 140000 },
-    isWishlisted: false,
-  },
-  {
-    collegeId: 'col_009',
-    collegeName: 'Loyola College',
-    thumbnailImage: 'https://images.unsplash.com/photo-1580582932707-520aed937b7b?auto=format&fit=crop&w=800&q=80',
-    collegeType: 'Arts & Science',
-    institutionType: 'Private',
-    accreditations: ['Autonomous', 'UGC Recognized', 'NAAC A++'],
-    courseLevels: ['UG', 'PG'],
-    establishedYear: 1925,
-    rating: 4.7,
-    reviewCount: 1850,
-    featuredBadge: 'Renowned',
-    totalSeats: 1500,
-    city: 'Chennai',
-    state: 'Tamil Nadu',
-    feeRange: { minFee: 35000, maxFee: 75000 },
-    isWishlisted: false,
-  },
-  {
-    collegeId: 'col_010',
-    collegeName: 'Madras Medical College',
-    thumbnailImage: 'https://images.unsplash.com/photo-1519494026892-80bbd2d6fd0d?auto=format&fit=crop&w=800&q=80',
-    collegeType: 'Medical',
-    institutionType: 'Government',
-    accreditations: ['Government', 'NMC Approved'],
-    courseLevels: ['UG', 'PG'],
-    establishedYear: 1835,
-    rating: 4.9,
-    reviewCount: 3100,
-    featuredBadge: 'Historic',
-    totalSeats: 500,
-    city: 'Chennai',
-    state: 'Tamil Nadu',
-    feeRange: { minFee: 25000, maxFee: 60000 },
-    isWishlisted: false,
-  },
-  {
-    collegeId: 'col_011',
-    collegeName: 'Central Polytechnic College',
-    thumbnailImage: 'https://images.unsplash.com/photo-1592280771190-3e2e4d571952?auto=format&fit=crop&w=800&q=80',
-    collegeType: 'Diploma',
-    institutionType: 'Government',
-    accreditations: ['Government', 'AICTE Approved'],
-    courseLevels: ['Diploma'],
-    establishedYear: 1946,
-    rating: 4.3,
-    reviewCount: 520,
-    featuredBadge: null,
-    totalSeats: 900,
-    city: 'Chennai',
-    state: 'Tamil Nadu',
-    feeRange: { minFee: 10000, maxFee: 22000 },
-    isWishlisted: false,
-  },
-  {
-    collegeId: 'col_012',
-    collegeName: 'Government ITI Guindy',
-    thumbnailImage: 'https://images.unsplash.com/photo-1581092160607-ee22621dd758?auto=format&fit=crop&w=800&q=80',
-    collegeType: 'ITI',
-    institutionType: 'Government',
-    accreditations: ['NCVT Approved', 'Government Certified'],
-    courseLevels: ['ITI'],
-    establishedYear: 1960,
-    rating: 4.2,
-    reviewCount: 380,
-    featuredBadge: null,
-    totalSeats: 650,
-    city: 'Chennai',
-    state: 'Tamil Nadu',
-    feeRange: { minFee: 6000, maxFee: 15000 },
-    isWishlisted: false,
-  }
-];
-
-const ITEMS_PER_PAGE = 9;
-
-
-const COURSE_COLLEGE_MAP = {
-  'b.e. computer science and engineering': ['col_001', 'col_002'],
-  'b.e. mechanical engineering': ['col_001'],
-  'b.sc. biotechnology': ['col_003'],
-  'b.e. electronics & communication': ['col_001'],
-  'b.e. civil engineering': ['col_001'],
-  'b.sc. nursing': [],
-  'b.tech information technology': ['col_002'],
-  'b.sc. computer science': ['col_003'],
-  'b.com (general & computer applications)': ['col_003'],
-  'm.e. computer science and engineering': ['col_001'],
-  'master of business administration (mba)': ['col_002'],
-  'master of computer applications (mca)': ['col_003'],
-  'diploma in mechanical engineering': ['col_004', 'col_011'],
-  'diploma in electrical & electronics (deee)': ['col_004', 'col_011'],
-  'iti electrician trade (ncvt)': ['col_005', 'col_012'],
-  'b.pharm (Bachelor of Pharmacy)': ['col_006'],
-
-};
-
 export default function CollegesPage({ onWishlistUpdate }) {
-  const [searchParams] = useSearchParams(); 
+  const [searchParams] = useSearchParams();
   const courseFilter = (searchParams.get('course') || '').trim();
-  const [colleges, setColleges] = useState(TEMPORARY_COLLEGES);
 
-  // Wishlist Auth Interception State
-  const [pendingCollege, setPendingCollege] = useState(() => {
-    try {
-      const saved = sessionStorage.getItem('pendingWishlistCollege');
-      return saved ? JSON.parse(saved) : null;
-    } catch {
-      return null;
-    }
-  });
+  const { user, isAuthenticated, loadingAuth } = useAuth();
+
+  const studentId =
+    user?.studentId ||
+    user?.student?._id ||
+    user?.studentProfileId ||
+    user?.studentProfile?._id ||
+    user?._id ||
+    user?.id ||
+    '';
+
+  const [colleges, setColleges] = useState([]);
+  const [wishlistIds, setWishlistIds] = useState(() => new Set());
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+
+  // React state only (no sessionStorage) for guest wishlist handoff
+  const [pendingCollege, setPendingCollege] = useState(null);
   const [isWishlistAuthOpen, setIsWishlistAuthOpen] = useState(false);
 
   // Staged filter state (typing doesn't filter colleges immediately)
@@ -354,43 +235,76 @@ export default function CollegesPage({ onWishlistUpdate }) {
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
-  const fetchColleges = useCallback(async () => {
-    try {
-      const response = await getHomeFeedColleges({});
-      const liveList = response?.data?.topColleges || response?.data || [];
-      if (Array.isArray(liveList) && liveList.length > 0) {
-        setColleges(liveList);
-      }
-    } catch {
-      // Retains TEMPORARY_COLLEGES while backend is offline
+  const fetchWishlistIds = useCallback(async () => {
+    if (!isAuthenticated || !studentId) {
+      setWishlistIds(new Set());
+      if (onWishlistUpdate) onWishlistUpdate(0);
+      return new Set();
     }
-  }, []);
+
+    try {
+      const response = await getStudentWishlist(studentId);
+      const rawList = Array.isArray(response?.wishlist) ? response.wishlist : [];
+      const ids = new Set(
+        rawList
+          .filter((item) => item?.college)
+          .map((item) => getCollegeId(item.college))
+          .filter(Boolean)
+      );
+      setWishlistIds(ids);
+      if (onWishlistUpdate) onWishlistUpdate(ids.size);
+      return ids;
+    } catch {
+      setWishlistIds(new Set());
+      return new Set();
+    }
+  }, [isAuthenticated, studentId, onWishlistUpdate]);
+
+  const fetchColleges = useCallback(async () => {
+    setLoading(true);
+    setError('');
+    try {
+      const [collegeResponse, savedIds] = await Promise.all([
+        getPublishedColleges({}),
+        !loadingAuth ? fetchWishlistIds() : Promise.resolve(new Set()),
+      ]);
+
+      const liveList = Array.isArray(collegeResponse?.data)
+        ? collegeResponse.data
+        : collegeResponse?.data?.topColleges || [];
+
+      setColleges(
+        liveList.map((c) => {
+          const id = getCollegeId(c);
+          return {
+            ...c,
+            collegeId: id,
+            thumbnailImage: c.thumbnailImageUrl || c.thumbnailImage || null,
+            coverImage: c.coverImageUrl || c.coverImage || null,
+            isWishlisted: savedIds.has(id),
+          };
+        })
+      );
+    } catch (err) {
+      setColleges([]);
+      setError(err?.message || 'Failed to load colleges from server.');
+    } finally {
+      setLoading(false);
+    }
+  }, [loadingAuth, fetchWishlistIds]);
 
   useEffect(() => {
     fetchColleges();
   }, [fetchColleges]);
 
-  // Sync saved wishlist hearts & navbar count on load
   useEffect(() => {
-    try {
-      const raw = localStorage.getItem('admizan_wishlist');
-      const saved = raw ? JSON.parse(raw) : [];
-      const savedIds = new Set(saved.map((item) => item.collegeId || item.id));
-
-      setColleges((prev) =>
-        prev.map((c) => ({
-          ...c,
-          isWishlisted: savedIds.has(c.collegeId || c.id),
-        }))
-      );
-
-      if (onWishlistUpdate) {
-        onWishlistUpdate(saved.length);
-      }
-    } catch (e) {
-      console.error(e);
-    }
-  }, [onWishlistUpdate]);
+    setColleges((prev) =>
+      prev.map((c) => ({
+        ...c,
+        isWishlisted: wishlistIds.has(getCollegeId(c)),
+      }))
+    );
+  }, [wishlistIds]);
 
   // Spell-check suggestion logic
   useEffect(() => {
@@ -414,7 +328,6 @@ export default function CollegesPage({ onWishlistUpdate }) {
     setSuggestedWord(bestMatch);
   }, [searchQuery]);
 
-  // Trigger search on button click or Enter key
   const handleSearchSubmit = (e) => {
     if (e) e.preventDefault();
     const query = searchQuery.trim();
@@ -500,144 +413,61 @@ export default function CollegesPage({ onWishlistUpdate }) {
     setIsSortOpen(false);
   };
 
-  // Commits add/remove to wishlist without overwriting existing saved colleges
-  const commitWishlistToggle = (collegeId, forceAdd = false) => {
-    let currentList = [];
+  const commitWishlistToggle = async (collegeId, forceAdd = false) => {
+    if (!studentId || !collegeId) return;
+
+    const isAlreadySaved = wishlistIds.has(collegeId);
+    if (isAlreadySaved && forceAdd) return;
+
     try {
-      const raw = localStorage.getItem('admizan_wishlist');
-      currentList = raw ? JSON.parse(raw) : [];
-    } catch {
-      currentList = [];
-    }
-
-    const isAlreadySaved = currentList.some(
-      (item) => (item.collegeId || item.id) === collegeId
-    );
-
-    let updatedList;
-    if (isAlreadySaved && !forceAdd) {
-      updatedList = currentList.filter(
-        (item) => (item.collegeId || item.id) !== collegeId
-      );
-    } else if (!isAlreadySaved) {
-      const target = colleges.find(
-        (item) => (item.collegeId || item.id) === collegeId
-      );
-      if (target) {
-        updatedList = [
-          ...currentList,
-          {
-            ...target,
-            isWishlisted: true,
-            savedAt: new Date().toLocaleDateString('en-GB', {
-              day: 'numeric',
-              month: 'short',
-              year: 'numeric',
-            }),
-          },
-        ];
+      if (isAlreadySaved && !forceAdd) {
+        await removeCollegeFromWishlist(studentId, collegeId);
+        setWishlistIds((prev) => {
+          const next = new Set(prev);
+          next.delete(collegeId);
+          if (onWishlistUpdate) onWishlistUpdate(next.size);
+          return next;
+        });
       } else {
-        updatedList = currentList;
+        await addCollegeToWishlist(studentId, collegeId);
+        setWishlistIds((prev) => {
+          const next = new Set(prev);
+          next.add(collegeId);
+          if (onWishlistUpdate) onWishlistUpdate(next.size);
+          return next;
+        });
       }
-    } else {
-      updatedList = currentList;
-    }
-
-    try {
-      localStorage.setItem('admizan_wishlist', JSON.stringify(updatedList));
-    } catch (e) {
-      console.error(e);
-    }
-
-    const nextWishlistedState = forceAdd ? true : !isAlreadySaved;
-
-    setColleges((prev) =>
-      prev.map((c) =>
-        (c.collegeId || c.id) === collegeId
-          ? { ...c, isWishlisted: nextWishlistedState }
-          : c
-      )
-    );
-
-    if (onWishlistUpdate) {
-      onWishlistUpdate(updatedList.length);
+    } catch (err) {
+      setError(err?.message || 'Unable to update wishlist.');
     }
   };
 
-  // Heart Click Interception: opens WishlistAuthModal only if student hasn't registered/logged in yet
   const handleToggleWishlist = (collegeId) => {
-    const isAuthenticatedOrRegistered = Boolean(
-      localStorage.getItem('auth_token') ||
-        localStorage.getItem('token') ||
-        localStorage.getItem('admizan_student_session')
-    );
+    if (!collegeId) return;
 
-    let currentList = [];
-    try {
-      const raw = localStorage.getItem('admizan_wishlist');
-      currentList = raw ? JSON.parse(raw) : [];
-    } catch {
-      currentList = [];
-    }
-
-    const isAlreadySaved = currentList.some(
-      (item) => (item.collegeId || item.id) === collegeId
-    );
-
-    // Only intercept first-time guests who have not registered yet
-    if (!isAuthenticatedOrRegistered && !isAlreadySaved) {
-      const targetCollege = colleges.find(
-        (item) => (item.collegeId || item.id) === collegeId
-      );
+    if (!isAuthenticated || !studentId) {
+      const targetCollege = colleges.find((c) => getCollegeId(c) === collegeId);
       if (targetCollege) {
-        try {
-          sessionStorage.setItem(
-            'pendingWishlistCollege',
-            JSON.stringify(targetCollege)
-          );
-        } catch {
-          // Ignore storage quota errors
-        }
         setPendingCollege(targetCollege);
         setIsWishlistAuthOpen(true);
       }
       return;
     }
 
-    // Already registered or logged in -> toggle directly without repeating OTP/registration
     commitWishlistToggle(collegeId);
   };
 
-  // Triggered automatically once OTP + Registration completes in WishlistAuthModal
-  const handleWishlistRegistrationComplete = ({
-    college,
-    registrationResponse,
-    studentSummary,
-  }) => {
-    try {
-      sessionStorage.removeItem('pendingWishlistCollege');
-      // Save non-sensitive session flag (NO passwords, OTPs, or verification tokens)
-      localStorage.setItem(
-        'admizan_student_session',
-        JSON.stringify({
-          isRegistered: true,
-          fullName: studentSummary?.fullName || 'Student',
-          accountType: registrationResponse?.accountType || 'parentOnly',
-          registeredAt: new Date().toISOString(),
-        })
-      );
-    } catch {
-      // Ignore storage errors
-    }
-
-    const targetId = college?.collegeId || college?.id;
+  const handleWishlistRegistrationComplete = async ({ college }) => {
+    const targetId = getCollegeId(college) || getCollegeId(pendingCollege);
+    setIsWishlistAuthOpen(false);
     setPendingCollege(null);
-    if (targetId) {
-      commitWishlistToggle(targetId, true);
+
+    const savedIds = await fetchWishlistIds();
+    if (targetId && !savedIds.has(targetId)) {
+      await commitWishlistToggle(targetId, true);
     }
   };
 
-  // Inside filteredColleges useMemo in src/pages/CollegesPage.jsx
   const filteredColleges = useMemo(() => {
     const baseList = appliedFilters.search
       ? searchCollegesSmart(appliedFilters.search, colleges).results
@@ -660,22 +490,25 @@ export default function CollegesPage({ onWishlistUpdate }) {
           return false;
         }
 
-if (courseFilter) {
-  const q = courseFilter.toLowerCase();
-  const mappedIds = COURSE_COLLEGE_MAP[q];
-  const matchesCourse = mappedIds ? mappedIds.includes(college.collegeId) : true;
-  if (!matchesCourse) return false;
-}
+        if (courseFilter) {
+          const q = courseFilter.toLowerCase();
+          const hasCourse =
+            Array.isArray(college.coursesOffered) &&
+            college.coursesOffered.some((c) =>
+              String(c?.courseName || c?.name || '').toLowerCase().includes(q)
+            );
+          if (!hasCourse) return false;
+        }
 
         return true;
       })
       .sort((a, b) => {
-        if (sortBy === 'rating') return b.rating - a.rating;
-        if (sortBy === 'fee-low') return a.feeRange.minFee - b.feeRange.minFee;
-        if (sortBy === 'fee-high') return b.feeRange.maxFee - a.feeRange.maxFee;
+        if (sortBy === 'rating') return (Number(b.rating) || 0) - (Number(a.rating) || 0);
+        if (sortBy === 'fee-low') return (a.feeRange?.minFee || 0) - (b.feeRange?.minFee || 0);
+        if (sortBy === 'fee-high') return (b.feeRange?.maxFee || 0) - (a.feeRange?.maxFee || 0);
         return 0;
       });
-  }, [colleges, appliedFilters, sortBy]);
+  }, [colleges, appliedFilters, sortBy, courseFilter]);
 
   const totalItems = filteredColleges.length;
   const totalPages = Math.ceil(totalItems / ITEMS_PER_PAGE) || 1;
@@ -708,6 +541,7 @@ if (courseFilter) {
         <div className="stream-strip-inner">
           {STREAM_ITEMS.map((item) => {
             const isSelected = appliedFilters.types.includes(item.id);
+            const streamCount = colleges.filter((c) => c.collegeType === item.id).length;
             return (
               <button
                 key={item.id}
@@ -715,10 +549,23 @@ if (courseFilter) {
                 className={`stream-strip-pill ${isSelected ? 'active' : ''}`}
                 onClick={() => handleQuickStreamClick(item.id)}
               >
-                <span className="stream-pill-icon">{item.icon}</span>
+                <span
+                  className="stream-pill-icon"
+                  style={{
+                    backgroundColor: isSelected ? 'rgba(255, 255, 255, 0.2)' : item.bgColor,
+                    color: isSelected ? '#ffffff' : item.accentColor,
+                    borderRadius: '8px',
+                    width: '36px',
+                    height: '36px',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  }}
+                >
+                  {item.icon}
+                </span>
                 <div className="stream-pill-text">
                   <span className="stream-pill-title">{item.label}</span>
-                  <span className="stream-pill-count">{item.count}</span>
                 </div>
               </button>
             );
@@ -737,7 +584,6 @@ if (courseFilter) {
             </button>
           </div>
 
-          {/* Search Box with Dedicated Search Action Button */}
           <div className="filter-group">
             <label className="filter-title">Search College</label>
             <form className="search-field-wrap" onSubmit={handleSearchSubmit}>
@@ -774,11 +620,10 @@ if (courseFilter) {
             )}
           </div>
 
-          {/* College Types */}
           <div className="filter-group">
             <label className="filter-title">College Type</label>
             <div className="checkbox-list">
-              {['Engineering', 'Arts & Science', 'Diploma', 'ITI', 'Medical'].map((type) => (
+              {['Engineering', 'Arts & Science', 'Paramedical', 'Diploma', 'ITI'].map((type) => (
                 <label key={type} className="checkbox-item">
                   <input
                     type="checkbox"
@@ -791,7 +636,6 @@ if (courseFilter) {
             </div>
           </div>
 
-          {/* Course Levels */}
           <div className="filter-group">
             <label className="filter-title">Course Level</label>
             <div className="checkbox-list">
@@ -808,7 +652,6 @@ if (courseFilter) {
             </div>
           </div>
 
-          {/* Max Annual Fee Slider */}
           <div className="filter-group">
             <div className="fee-label-row">
               <label className="filter-title">Max Annual Tuition</label>
@@ -830,7 +673,6 @@ if (courseFilter) {
             </div>
           </div>
 
-          {/* Apply Filters Action Button */}
           <div className="filter-bottom-actions">
             <button
               type="button"
@@ -844,7 +686,6 @@ if (courseFilter) {
 
         {/* Right College Cards Workspace */}
         <main className="catalog-main">
-          {/* Toolbar with Grid/List Toggle & Custom Dropdown */}
           <div className="catalog-toolbar">
             <div className="view-mode-selector">
               <span className="view-label">View:</span>
@@ -877,7 +718,6 @@ if (courseFilter) {
               </div>
             </div>
 
-            {/* Custom Interactive Dropdown Menu */}
             <div className="custom-sort-wrapper" ref={sortRef}>
               <span className="sort-label">Sort By:</span>
               <div className="custom-dropdown-container">
@@ -922,7 +762,20 @@ if (courseFilter) {
 
           {/* Dynamic Grid / List Display */}
           <div className={viewMode === 'list' ? 'catalog-list' : 'catalog-grid'}>
-            {currentSlotItems.length > 0 ? (
+            {loading ? (
+              <div className="no-colleges-found-box">
+                <p>Loading colleges...</p>
+              </div>
+            ) : error ? (
+              <div className="no-colleges-found-box">
+                <span className="no-colleges-icon">!</span>
+                <h4>Unable to load colleges</h4>
+                <p>{error}</p>
+                <button type="button" className="btn-reset-search" onClick={fetchColleges}>
+                  Retry
+                </button>
+              </div>
+            ) : currentSlotItems.length > 0 ? (
               currentSlotItems.map((college) => (
                 <CollegeCard
                   key={college.collegeId}
@@ -933,8 +786,7 @@ if (courseFilter) {
               ))
             ) : (
               <div className="no-colleges-found-box">
-                <span className="no-colleges-icon">🔍</span>
-                <h4>No colleges found matching "{appliedFilters.search || 'your filters'}"</h4>
+                <h4>No colleges found matching "{appliedFilters.search || courseFilter || 'your filters'}"</h4>
                 <p>Try resetting the filters or searching with a different keyword.</p>
                 <button type="button" className="btn-reset-search" onClick={handleResetFilters}>
                   Clear All Filters
@@ -944,7 +796,7 @@ if (courseFilter) {
           </div>
 
           {/* Bottom Pagination */}
-          {totalPages > 1 && (
+          {!loading && !error && totalPages > 1 && (
             <div className="pagination-bar">
               <button
                 type="button"
@@ -984,10 +836,12 @@ if (courseFilter) {
         </main>
       </div>
 
-      {/* Wishlist OTP & Registration Interception Modal */}
       <WishlistAuthModal
         isOpen={isWishlistAuthOpen}
-        onClose={() => setIsWishlistAuthOpen(false)}
+        onClose={() => {
+          setIsWishlistAuthOpen(false);
+          setPendingCollege(null);
+        }}
         pendingCollege={pendingCollege}
         onRegistrationComplete={handleWishlistRegistrationComplete}
       />

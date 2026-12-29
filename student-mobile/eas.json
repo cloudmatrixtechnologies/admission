@@ -14,10 +14,18 @@
       "distribution": "internal",
       "android": {
         "buildType": "apk"
+      },
+      "env": {
+        "EXPO_PUBLIC_API_URL": "https://YOUR_LIVE_BACKEND_DOMAIN/api",
+        "EXPO_PUBLIC_MOCK_AUTH": "false"
       }
     },
     "production": {
-      "autoIncrement": true
+      "autoIncrement": true,
+      "env": {
+        "EXPO_PUBLIC_API_URL": "https://YOUR_LIVE_BACKEND_DOMAIN/api",
+        "EXPO_PUBLIC_MOCK_AUTH": "false"
+      }
     }
   }
 }

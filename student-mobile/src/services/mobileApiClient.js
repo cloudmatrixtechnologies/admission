@@ -3,7 +3,7 @@ import * as SecureStore from 'expo-secure-store';
 
 function getDefaultApiBaseUrl() {
   if (!__DEV__) {
-    return 'https://api.yourdomain.com/api';
+    return 'https://YOUR_LIVE_BACKEND_DOMAIN/api';
   }
   if (Platform.OS === 'android') {
     return 'http://10.0.2.2:8000/api';

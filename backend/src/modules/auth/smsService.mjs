@@ -1,4 +1,3 @@
-
 function maskMobile(mobile) {
   if (typeof mobile !== "string" || mobile.length < 4) {
     return "[hidden]";

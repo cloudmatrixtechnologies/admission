@@ -32,15 +32,18 @@ import AppNavigator from './src/navigation/AppNavigator';
 function ActivityTracker({ children }) {
   const { recordMeaningfulActivity, showSessionWarning } = useMobileAuth();
 
+  const touch = () => {
+    if (!showSessionWarning) {
+      recordMeaningfulActivity();
+    }
+    return false; // never block child buttons, scrolls, or inputs
+  };
+
   return (
     <View
       style={{ flex: 1 }}
-      onStartShouldSetResponderCapture={() => {
-        if (!showSessionWarning) {
-          recordMeaningfulActivity();
-        }
-        return false; // never block child buttons, scrolls, or inputs
-      }}
+      onStartShouldSetResponderCapture={touch}
+      onMoveShouldSetResponderCapture={touch}
     >
       {children}
     </View>

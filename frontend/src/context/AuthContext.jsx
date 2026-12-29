@@ -56,6 +56,11 @@ const STUDENT_STORAGE_KEYS = [
   "admizan_student_session",
   "admizan_student_applications",
   "admizan_admin_session",
+  "admizan_auth_user_v1",
+  "adminUser",
+  "authUser",
+  "currentUser",
+  "user",
   DUMMY_USER_KEY,
   "auth_token",
   "token",
@@ -287,6 +292,9 @@ export function AuthProvider({ children }) {
     if (!isAuthenticated || !user || isAdminRole(user.role)) {
       return;
     }
+
+    lastActivityRef.current = Date.now();
+    setShowSessionWarning(false);
 
     const timer = setInterval(async () => {
       const inactiveMs = Date.now() - lastActivityRef.current;

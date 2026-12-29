@@ -1,189 +1,194 @@
 // src/pages/WishlistPage.jsx
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { Link } from 'react-router-dom';
+import { useAuth } from '../context/AuthContext';
+import {
+  getStudentWishlist,
+  removeCollegeFromWishlist,
+} from '../services/wishlistService';
 import './WishlistPage.css';
 
 const MAX_COMPARE = 5;
 
-const FALLBACK_COLLEGE_IMAGE =
-  'https://images.unsplash.com/photo-1562774053-701939374585?auto=format&fit=crop&w=800&q=80';
+const getCollegeId = (college) =>
+  college?._id || college?.collegeId || college?.id || '';
 
-const FALLBACK_COURSE_IMAGE =
-  'https://images.unsplash.com/photo-1523050854058-8df90110c9f1?auto=format&fit=crop&w=800&q=80';
+const getCollegeImage = (college) =>
+  college?.thumbnailImageUrl ||
+  college?.thumbnailImage ||
+  college?.coverImageUrl ||
+  college?.coverImage ||
+  null;
 
-const isCourseItem = (item) => {
-  if (!item || typeof item !== 'object') return false;
-  if (item.itemType === 'course' || item.type === 'course' || item.category === 'course') {
-    return true;
-  }
-  return Boolean(
-    item.courseId ||
-      item.courseName ||
-      item.courseTitle ||
-      item.duration ||
-      item.eligibility ||
-      item.courseFee ||
-      item.courseFees
-  );
+const formatSavedDate = (isoDate) => {
+  if (!isoDate) return '';
+  const date = new Date(isoDate);
+  if (Number.isNaN(date.getTime())) return '';
+  return date.toLocaleDateString('en-GB', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  });
 };
 
-const getItemId = (item) =>
-  item?.collegeId || item?.courseId || item?.id || item?._id;
-
-const getCourseImage = (course) =>
-  course?.thumbnailImage ||
-  course?.courseImage ||
-  course?.image ||
-  course?.img ||
-  course?.bannerImage ||
-  FALLBACK_COURSE_IMAGE;
-
-const getCourseTitle = (course) =>
-  course?.courseName ||
-  course?.courseTitle ||
-  course?.name ||
-  course?.title ||
-  'Course';
-
-const getCourseCollegeName = (course) =>
-  course?.collegeName ||
-  course?.institutionName ||
-  course?.college?.collegeName ||
-  course?.college?.name ||
-  '';
-
-const getCourseFeeText = (course) => {
-  if (course?.fees) return course.fees;
-  if (course?.courseFee) return course.courseFee;
-  if (course?.courseFees) return course.courseFees;
-  if (course?.annualFee) return course.annualFee;
-  if (course?.feeRange?.minFee) {
-    const min = `₹${Number(course.feeRange.minFee).toLocaleString()}`;
-    const max = course.feeRange?.maxFee
-      ? ` - ₹${Number(course.feeRange.maxFee).toLocaleString()}`
-      : '';
-    return `${min}${max}`;
-  }
-  return 'Contact College';
+const formatFeeRange = (college) => {
+  if (!college?.feeRange?.minFee) return '—';
+  const min = `₹${Number(college.feeRange.minFee).toLocaleString()}`;
+  const max = college.feeRange?.maxFee
+    ? ` - ₹${Number(college.feeRange.maxFee).toLocaleString()}`
+    : '';
+  return `${min}${max}`;
 };
 
 export default function WishlistPage({ onWishlistUpdate }) {
-  // Start with real localStorage items only (starts as empty array [] if none added)
-  const [wishlistItems, setWishlistItems] = useState(() => {
-    try {
-      const stored = localStorage.getItem('admizan_wishlist');
-      return stored ? JSON.parse(stored) : [];
-    } catch {
-      return [];
-    }
-  });
+  const { user, isAuthenticated, loadingAuth } = useAuth();
+
+  // Resolve the active student profile ID from the authenticated user object
+  const studentId =
+    user?.studentId ||
+    user?.student?._id ||
+    user?.studentProfileId ||
+    user?.studentProfile?._id ||
+    user?._id ||
+    user?.id ||
+    '';
+
+  const [wishlistItems, setWishlistItems] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [removingId, setRemovingId] = useState('');
+  const [isClearingAll, setIsClearingAll] = useState(false);
 
   const [selectedCompareIds, setSelectedCompareIds] = useState([]);
   const [isCompareView, setIsCompareView] = useState(false);
   const [showClearConfirm, setShowClearConfirm] = useState(false);
 
-  const collegeItems = useMemo(
-    () => wishlistItems.filter((item) => !isCourseItem(item)),
-    [wishlistItems]
-  );
+  const fetchWishlist = useCallback(async () => {
+    if (!isAuthenticated || !studentId) {
+      setWishlistItems([]);
+      setLoading(false);
+      if (onWishlistUpdate) onWishlistUpdate(0);
+      return;
+    }
+
+    setLoading(true);
+    setError('');
+    try {
+      const response = await getStudentWishlist(studentId);
+      const rawList = Array.isArray(response?.wishlist) ? response.wishlist : [];
+
+      const normalized = rawList
+        .filter((item) => item?.college)
+        .map((item) => ({
+          wishlistId: item.id || item._id,
+          savedAt: formatSavedDate(item.createdAt),
+          ...item.college,
+          collegeId: getCollegeId(item.college),
+        }));
+
+      setWishlistItems(normalized);
+      if (onWishlistUpdate) onWishlistUpdate(normalized.length);
+    } catch (err) {
+      setWishlistItems([]);
+      setError(err?.message || 'Unable to load your wishlist from server.');
+    } finally {
+      setLoading(false);
+    }
+  }, [isAuthenticated, studentId, onWishlistUpdate]);
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'smooth' });
-
-    // Sync state and navbar count on mount
-    try {
-      const stored = localStorage.getItem('admizan_wishlist');
-      const items = stored ? JSON.parse(stored) : [];
-      setWishlistItems(items);
-      if (onWishlistUpdate) onWishlistUpdate(items.length);
-    } catch {
-      setWishlistItems([]);
-      if (onWishlistUpdate) onWishlistUpdate(0);
+    if (!loadingAuth) {
+      fetchWishlist();
     }
-  }, []);
+  }, [loadingAuth, fetchWishlist]);
 
   // Keep selectedCompareIds strictly to colleges currently in wishlist
   useEffect(() => {
-    const validCollegeIds = new Set(collegeItems.map((c) => getItemId(c)));
+    const validIds = new Set(wishlistItems.map((c) => getCollegeId(c)));
     setSelectedCompareIds((prev) => {
-      const filtered = prev.filter((id) => validCollegeIds.has(id));
+      const filtered = prev.filter((id) => validIds.has(id));
       if (filtered.length < 2) {
         setIsCompareView(false);
       }
       return filtered.length === prev.length ? prev : filtered;
     });
-  }, [collegeItems]);
+  }, [wishlistItems]);
 
-  // Remove an item directly from wishlist and localStorage
-  const handleRemoveItem = (itemId) => {
-    const updated = wishlistItems.filter((item) => getItemId(item) !== itemId);
-    setWishlistItems(updated);
-    setSelectedCompareIds((prev) => prev.filter((id) => id !== itemId));
+  // Remove a single college from MongoDB
+  const handleRemoveItem = async (collegeId) => {
+    if (!studentId || !collegeId || removingId) return;
 
+    setRemovingId(collegeId);
+    setError('');
     try {
-      localStorage.setItem('admizan_wishlist', JSON.stringify(updated));
-    } catch (e) {
-      console.error(e);
-    }
-
-    if (onWishlistUpdate) {
-      onWishlistUpdate(updated.length);
+      await removeCollegeFromWishlist(studentId, collegeId);
+      setWishlistItems((prev) => {
+        const updated = prev.filter((c) => getCollegeId(c) !== collegeId);
+        if (onWishlistUpdate) onWishlistUpdate(updated.length);
+        return updated;
+      });
+      setSelectedCompareIds((prev) => prev.filter((id) => id !== collegeId));
+    } catch (err) {
+      setError(err?.message || 'Failed to remove college from wishlist.');
+    } finally {
+      setRemovingId('');
     }
   };
 
-  // Clear all saved items
-  const handleClearAllClick = () => {
-    setShowClearConfirm(true);
-  };
+  // Clear all saved colleges from MongoDB
+  const handleConfirmClearAll = async () => {
+    if (!studentId || wishlistItems.length === 0) return;
 
-  const handleConfirmClearAll = () => {
-    setWishlistItems([]);
-    setSelectedCompareIds([]);
-    setIsCompareView(false);
-    setShowClearConfirm(false);
+    setIsClearingAll(true);
+    setError('');
     try {
-      localStorage.removeItem('admizan_wishlist');
-    } catch (e) {
-      console.error(e);
-    }
-    if (onWishlistUpdate) {
-      onWishlistUpdate(0);
+      await Promise.all(
+        wishlistItems.map((c) =>
+          removeCollegeFromWishlist(studentId, getCollegeId(c))
+        )
+      );
+      setWishlistItems([]);
+      setSelectedCompareIds([]);
+      setIsCompareView(false);
+      setShowClearConfirm(false);
+      if (onWishlistUpdate) onWishlistUpdate(0);
+    } catch (err) {
+      setError(err?.message || 'Failed to clear wishlist. Please try again.');
+      await fetchWishlist();
+    } finally {
+      setIsClearingAll(false);
     }
   };
 
-  // Toggle single college selection for comparison (max 5; courses are excluded)
   const handleToggleCompare = (collegeId) => {
-    const isCollege = collegeItems.some((c) => getItemId(c) === collegeId);
-    if (!isCollege) return;
-
     setSelectedCompareIds((prev) => {
       if (prev.includes(collegeId)) {
         return prev.filter((id) => id !== collegeId);
       }
-      if (prev.length >= MAX_COMPARE) {
-        return prev;
-      }
+      if (prev.length >= MAX_COMPARE) return prev;
       return [...prev, collegeId];
     });
   };
 
-  // Toggle top checkbox: selects up to 5 colleges only or clears selection
   const handleToggleSelectAllCompare = () => {
     if (selectedCompareIds.length > 0) {
       setSelectedCompareIds([]);
       return;
     }
-    const firstFiveCollegeIds = collegeItems
+    const firstFiveIds = wishlistItems
       .slice(0, MAX_COMPARE)
-      .map((item) => getItemId(item));
-    setSelectedCompareIds(firstFiveCollegeIds);
+      .map((item) => getCollegeId(item));
+    setSelectedCompareIds(firstFiveIds);
   };
 
-  const comparedColleges = useMemo(() => {
-    return collegeItems.filter((item) =>
-      selectedCompareIds.includes(getItemId(item))
-    );
-  }, [collegeItems, selectedCompareIds]);
+  const comparedColleges = useMemo(
+    () =>
+      wishlistItems.filter((item) =>
+        selectedCompareIds.includes(getCollegeId(item))
+      ),
+    [wishlistItems, selectedCompareIds]
+  );
 
   const handleOpenCompareView = () => {
     if (comparedColleges.length < 2) return;
@@ -199,7 +204,6 @@ export default function WishlistPage({ onWishlistUpdate }) {
     }
   };
 
-  // Build dynamic Key Takeaways for the Compare view
   const keyTakeaways = useMemo(() => {
     if (comparedColleges.length < 2) return [];
     const notes = [];
@@ -213,13 +217,17 @@ export default function WishlistPage({ onWishlistUpdate }) {
       );
     }
 
-    const withMinFee = comparedColleges.filter((c) => c.feeRange?.minFee != null);
+    const withMinFee = comparedColleges.filter(
+      (c) => c.feeRange?.minFee != null
+    );
     if (withMinFee.length >= 2) {
       const lowestFee = [...withMinFee].sort(
         (a, b) => a.feeRange.minFee - b.feeRange.minFee
       )[0];
       notes.push(
-        `${lowestFee.collegeName} has the lowest starting tuition (₹${lowestFee.feeRange.minFee.toLocaleString()}/yr)`
+        `${lowestFee.collegeName} has the lowest starting tuition (₹${Number(
+          lowestFee.feeRange.minFee
+        ).toLocaleString()}/yr)`
       );
     }
 
@@ -234,15 +242,6 @@ export default function WishlistPage({ onWishlistUpdate }) {
 
     return notes.slice(0, 3);
   }, [comparedColleges]);
-
-  const formatFeeRange = (college) => {
-    if (!college.feeRange?.minFee) return 'Contact College';
-    const min = `₹${college.feeRange.minFee.toLocaleString()}`;
-    const max = college.feeRange?.maxFee
-      ? ` - ₹${college.feeRange.maxFee.toLocaleString()}`
-      : '';
-    return `${min}${max}`;
-  };
 
   return (
     <div className="wishlist-page-wrapper">
@@ -272,12 +271,12 @@ export default function WishlistPage({ onWishlistUpdate }) {
           <div className="wishlist-title-strip">
             <div>
               <h1 className="wishlist-heading">
-                {isCompareView ? 'Compare Colleges' : 'Shortlisted Items'}
+                {isCompareView ? 'Compare Colleges' : 'Shortlisted Colleges'}
               </h1>
               <p className="wishlist-subheading">
                 {isCompareView
                   ? 'Detailed side-by-side comparison of your selected colleges.'
-                  : 'Compare your saved colleges, review courses, and plan your admission applications.'}
+                  : 'Compare your saved colleges and plan your admission applications.'}
               </p>
             </div>
 
@@ -290,8 +289,14 @@ export default function WishlistPage({ onWishlistUpdate }) {
                 ← Back to Wishlist
               </button>
             ) : (
+              isAuthenticated &&
               wishlistItems.length > 0 && (
-                <button type="button" className="btn-clear-wishlist" onClick={handleClearAllClick}>
+                <button
+                  type="button"
+                  className="btn-clear-wishlist"
+                  onClick={() => setShowClearConfirm(true)}
+                  disabled={isClearingAll}
+                >
                   Clear All ({wishlistItems.length})
                 </button>
               )
@@ -300,30 +305,28 @@ export default function WishlistPage({ onWishlistUpdate }) {
         </div>
       </section>
 
-      {/* 2. Control Bar: Saved Count (Left) & College Compare Option (Right) */}
-      {!isCompareView && wishlistItems.length > 0 && (
+      {/* 2. Control Bar */}
+      {!isCompareView && isAuthenticated && !loading && wishlistItems.length > 0 && (
         <section className="wishlist-controls-strip">
           <div className="wishlist-controls-container">
             <div className="wishlist-bar-left">
               <div className="saved-colleges-pill">
                 <span className="saved-heart-icon" aria-hidden="true">♥</span>
-                <span>Saved Items</span>
+                <span>Saved Colleges</span>
                 <span className="saved-pill-count">{wishlistItems.length}</span>
               </div>
 
-              {collegeItems.length > 0 && (
-                <label className="compare-master-check">
-                  <input
-                    type="checkbox"
-                    checked={selectedCompareIds.length > 0}
-                    onChange={handleToggleSelectAllCompare}
-                  />
-                  <span className="compare-master-title">Compare Colleges</span>
-                  <span className="compare-master-hint">
-                    Select colleges only (up to 5 at a time)
-                  </span>
-                </label>
-              )}
+              <label className="compare-master-check">
+                <input
+                  type="checkbox"
+                  checked={selectedCompareIds.length > 0}
+                  onChange={handleToggleSelectAllCompare}
+                />
+                <span className="compare-master-title">Compare Colleges</span>
+                <span className="compare-master-hint">
+                  Select up to {MAX_COMPARE} at a time
+                </span>
+              </label>
             </div>
 
             <div className="wishlist-bar-right">
@@ -361,10 +364,35 @@ export default function WishlistPage({ onWishlistUpdate }) {
         </section>
       )}
 
-      {/* 3. Main Workspace: Comparison Table OR Wishlist Grid */}
+      {/* 3. Main Workspace */}
       <main className="wishlist-main-workspace">
         <div className="wishlist-workspace-container">
-          {isCompareView && comparedColleges.length >= 2 ? (
+          {loadingAuth || loading ? (
+            <div className="wishlist-empty-state">
+              <h2>Loading your wishlist...</h2>
+              <p>Fetching your shortlisted colleges from the server.</p>
+            </div>
+          ) : !isAuthenticated ? (
+            <div className="wishlist-empty-state">
+              <h2>Sign in to view your wishlist</h2>
+              <p>Your shortlisted colleges are saved securely to your student account.</p>
+              <Link to="/login" className="btn-explore-colleges">
+                Sign In →
+              </Link>
+            </div>
+          ) : error && wishlistItems.length === 0 ? (
+            <div className="wishlist-empty-state">
+              <h2>Unable to load wishlist</h2>
+              <p>{error}</p>
+              <button
+                type="button"
+                className="btn-explore-colleges"
+                onClick={fetchWishlist}
+              >
+                Retry
+              </button>
+            </div>
+          ) : isCompareView && comparedColleges.length >= 2 ? (
             <div className="compare-workspace-section">
               <div className="compare-table-card">
                 <div className="compare-table-scroll">
@@ -378,19 +406,27 @@ export default function WishlistPage({ onWishlistUpdate }) {
                           </div>
                         </th>
                         {comparedColleges.map((college) => {
-                          const targetId = getItemId(college);
+                          const targetId = getCollegeId(college);
+                          const collegeImg = getCollegeImage(college);
+                          const locText = [
+                            college.district || college.city,
+                            college.state,
+                          ]
+                            .filter(Boolean)
+                            .join(', ');
                           return (
                             <th key={targetId} className="compare-college-header-cell">
                               <div className="compare-col-card-inner">
                                 <div className="compare-col-media">
-                                  <img
-                                    src={college.thumbnailImage || FALLBACK_COLLEGE_IMAGE}
-                                    alt={college.collegeName}
-                                    onError={(e) => {
-                                      e.currentTarget.onerror = null;
-                                      e.currentTarget.src = FALLBACK_COLLEGE_IMAGE;
-                                    }}
-                                  />
+                                  {collegeImg && (
+                                    <img
+                                      src={collegeImg}
+                                      alt={college.collegeName}
+                                      onError={(e) => {
+                                        e.currentTarget.style.display = 'none';
+                                      }}
+                                    />
+                                  )}
                                   <button
                                     type="button"
                                     className="btn-compare-col-remove"
@@ -401,14 +437,14 @@ export default function WishlistPage({ onWishlistUpdate }) {
                                 </div>
 
                                 <h3 className="compare-col-name">{college.collegeName}</h3>
-                                <div className="compare-col-loc">
-                                  📍 {college.city}, {college.state}
-                                </div>
+                                {locText && (
+                                  <div className="compare-col-loc">📍 {locText}</div>
+                                )}
 
                                 <div className="compare-col-tags">
-                                  {(college.institutionType || college.collegeType) && (
+                                  {(college.category || college.collegeType) && (
                                     <span className="cmp-tag cmp-tag-green">
-                                      {college.institutionType || college.collegeType}
+                                      {college.category || college.collegeType}
                                     </span>
                                   )}
                                   {college.naacGrade && (
@@ -441,78 +477,61 @@ export default function WishlistPage({ onWishlistUpdate }) {
 
                     <tbody>
                       <tr>
-                        <td className="compare-row-label">🏛️ College Type</td>
+                        <td className="compare-row-label">🏛️ Category</td>
                         {comparedColleges.map((c) => (
-                          <td key={getItemId(c)}>
-                            {c.institutionType || c.collegeType || '—'}
+                          <td key={getCollegeId(c)}>
+                            {c.category || c.institutionType || c.collegeType || '—'}
                           </td>
                         ))}
                       </tr>
                       <tr>
                         <td className="compare-row-label">🎓 Affiliation</td>
                         {comparedColleges.map((c) => (
-                          <td key={getItemId(c)}>
-                            {c.affiliation || 'Anna University'}
+                          <td key={getCollegeId(c)}>
+                            {c.affiliation || c.affiliatedUniversity || '—'}
                           </td>
                         ))}
                       </tr>
                       <tr>
-                        <td className="compare-row-label">🏅 NAAC Accreditation</td>
+                        <td className="compare-row-label">📍 District / State</td>
                         {comparedColleges.map((c) => (
-                          <td key={getItemId(c)}>{c.naacGrade || '—'}</td>
-                        ))}
-                      </tr>
-                      <tr>
-                        <td className="compare-row-label">✅ Approved By</td>
-                        {comparedColleges.map((c) => (
-                          <td key={getItemId(c)}>{c.approvedBy || 'AICTE'}</td>
-                        ))}
-                      </tr>
-                      <tr>
-                        <td className="compare-row-label">📅 Established Year</td>
-                        {comparedColleges.map((c) => (
-                          <td key={getItemId(c)}>{c.establishedYear || '—'}</td>
-                        ))}
-                      </tr>
-                      <tr>
-                        <td className="compare-row-label">📚 Total Courses</td>
-                        {comparedColleges.map((c) => (
-                          <td key={getItemId(c)}>
-                            {c.totalCourses || c.coursesCount || '—'}
+                          <td key={getCollegeId(c)}>
+                            {[c.district || c.city, c.state]
+                              .filter(Boolean)
+                              .join(', ') || '—'}
                           </td>
                         ))}
                       </tr>
                       <tr>
-                        <td className="compare-row-label">👥 Student Intake</td>
+                        <td className="compare-row-label">🌐 Website</td>
                         {comparedColleges.map((c) => (
-                          <td key={getItemId(c)}>
-                            {c.totalSeats ? `${c.totalSeats}+` : '—'}
+                          <td key={getCollegeId(c)}>
+                            {c.website ? (
+                              <a
+                                href={c.website}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="b-link"
+                              >
+                                Visit Site ↗
+                              </a>
+                            ) : (
+                              '—'
+                            )}
                           </td>
-                        ))}
-                      </tr>
-                      <tr>
-                        <td className="compare-row-label">💼 Average Placement</td>
-                        {comparedColleges.map((c) => (
-                          <td key={getItemId(c)}>{c.averagePackage || '—'}</td>
-                        ))}
-                      </tr>
-                      <tr>
-                        <td className="compare-row-label">🏆 Highest Package</td>
-                        {comparedColleges.map((c) => (
-                          <td key={getItemId(c)}>{c.highestPackage || '—'}</td>
                         ))}
                       </tr>
                       <tr>
                         <td className="compare-row-label">💰 Annual Tuition</td>
                         {comparedColleges.map((c) => (
-                          <td key={getItemId(c)}>{formatFeeRange(c)}</td>
+                          <td key={getCollegeId(c)}>{formatFeeRange(c)}</td>
                         ))}
                       </tr>
                       <tr>
                         <td className="compare-row-label">⭐ Review Rating</td>
                         {comparedColleges.map((c) => (
-                          <td key={getItemId(c)}>
-                            <strong>★ {c.rating || 'N/A'}</strong> ({c.reviewCount || 0} Reviews)
+                          <td key={getCollegeId(c)}>
+                            <strong>★ {c.rating || '—'}</strong> ({c.reviewCount || 0} Reviews)
                           </td>
                         ))}
                       </tr>
@@ -547,53 +566,93 @@ export default function WishlistPage({ onWishlistUpdate }) {
                     strokeWidth="2"
                     fill="#f1f5f9"
                   />
-                  <line x1="16.5" y1="4.8" x2="16.5" y2="8.6" stroke="#94a3b8" strokeWidth="2" strokeLinecap="round" />
+                  <line
+                    x1="16.5"
+                    y1="4.8"
+                    x2="16.5"
+                    y2="8.6"
+                    stroke="#94a3b8"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                  />
                 </svg>
               </div>
               <h2>Your wishlist is empty</h2>
-              <p>You haven’t saved any colleges or courses yet. Click the heart icon on any card to shortlist it here.</p>
+              <p>You haven’t saved any colleges yet. Click the heart icon on any college to shortlist it here.</p>
               <Link to="/colleges" className="btn-explore-colleges">
                 Explore Colleges →
               </Link>
             </div>
           ) : (
-            <div className="wishlist-cards-grid">
-              {wishlistItems.map((item, idx) => {
-                const targetId = getItemId(item) || `wl_item_${idx}`;
-                const course = isCourseItem(item);
-
-                if (course) {
-                  const courseTitle = getCourseTitle(item);
-                  const courseCollege = getCourseCollegeName(item);
-                  const courseImg = getCourseImage(item);
-                  const courseFee = getCourseFeeText(item);
-                  const parentCollegeId = item.collegeId || item.parentCollegeId || '';
+            <>
+              {error && (
+                <p style={{ color: '#e11d48', marginBottom: '12px', fontWeight: 600 }}>
+                  {error}
+                </p>
+              )}
+              <div className="wishlist-cards-grid">
+                {wishlistItems.map((college) => {
+                  const targetId = getCollegeId(college);
+                  const collegeImg = getCollegeImage(college);
+                  const locText = [
+                    college.district || college.city,
+                    college.state,
+                  ]
+                    .filter(Boolean)
+                    .join(', ');
+                  const isSelected = selectedCompareIds.includes(targetId);
+                  const isSelectionMaxed =
+                    !isSelected && selectedCompareIds.length >= MAX_COMPARE;
 
                   return (
-                    <div key={targetId} className="wishlist-card-item">
+                    <div
+                      key={targetId}
+                      className={`wishlist-card-item ${isSelected ? 'is-compare-selected' : ''}`}
+                    >
                       <div className="card-media-wrapper">
-                        <img
-                          src={courseImg}
-                          alt={courseTitle}
-                          className="card-media-img"
-                          loading="lazy"
-                          onError={(e) => {
-                            e.currentTarget.onerror = null;
-                            e.currentTarget.src = FALLBACK_COURSE_IMAGE;
-                          }}
-                        />
+                        {collegeImg && (
+                          <img
+                            src={collegeImg}
+                            alt={college.collegeName}
+                            className="card-media-img"
+                            loading="lazy"
+                            onError={(e) => {
+                              e.currentTarget.style.display = 'none';
+                            }}
+                          />
+                        )}
                         <div className="card-media-overlay">
                           <div className="card-overlay-left">
-                            <span className="inst-badge-floating">COURSE</span>
+                            <label
+                              className={`card-compare-checkbox ${isSelectionMaxed ? 'is-disabled' : ''}`}
+                              title={
+                                isSelectionMaxed
+                                  ? `Compare up to ${MAX_COMPARE} colleges at a time`
+                                  : 'Select college to compare'
+                              }
+                            >
+                              <input
+                                type="checkbox"
+                                checked={isSelected}
+                                disabled={isSelectionMaxed}
+                                onChange={() => handleToggleCompare(targetId)}
+                              />
+                            </label>
+                            {(college.category || college.institutionType || college.collegeType) && (
+                              <span className="inst-badge-floating">
+                                {college.category || college.institutionType || college.collegeType}
+                              </span>
+                            )}
                           </div>
 
                           <button
                             type="button"
                             className="btn-remove-bookmark"
-                            onClick={() => handleRemoveItem(getItemId(item))}
+                            disabled={removingId === targetId}
+                            onClick={() => handleRemoveItem(targetId)}
                             title="Remove from Wishlist"
                           >
-                            ✕
+                            {removingId === targetId ? '…' : '✕'}
                           </button>
                         </div>
                       </div>
@@ -601,168 +660,73 @@ export default function WishlistPage({ onWishlistUpdate }) {
                       <div className="card-details-body">
                         <div className="card-meta-line">
                           <span className="loc-text">
-                            {courseCollege ? `🏛️ ${courseCollege}` : '📚 Course'}
+                            {locText ? `📍 ${locText}` : ''}
                           </span>
-                          <span className="saved-date-tag">Saved {item.savedAt || 'Recently'}</span>
+                          {college.savedAt && (
+                            <span className="saved-date-tag">Saved {college.savedAt}</span>
+                          )}
                         </div>
 
-                        <h3 className="card-college-name">{courseTitle}</h3>
+                        <h3 className="card-college-name">{college.collegeName}</h3>
 
                         <div className="card-badges-strip">
-                          {item.duration && (
-                            <span className="seats-badge">⏱️ {item.duration}</span>
+                          {college.affiliation && (
+                            <span className="estd-badge">{college.affiliation}</span>
                           )}
-                          {(item.degree || item.level || item.stream) && (
-                            <span className="estd-badge">
-                              {item.degree || item.level || item.stream}
-                            </span>
+                          {college.pincode && (
+                            <span className="seats-badge">PIN {college.pincode}</span>
                           )}
                         </div>
 
-                        <div className="card-fee-divider">
-                          <div className="fee-stacked">
-                            <span className="fee-lbl">COURSE FEE</span>
-                            <span className="fee-amt">{courseFee}</span>
+                        {college.description && (
+                          <div className="card-fee-divider">
+                            <p
+                              style={{
+                                fontSize: '13px',
+                                color: '#475569',
+                                margin: 0,
+                                display: '-webkit-box',
+                                WebkitLineClamp: 2,
+                                WebkitBoxOrient: 'vertical',
+                                overflow: 'hidden',
+                              }}
+                            >
+                              {college.description}
+                            </p>
                           </div>
-                        </div>
+                        )}
 
                         <div className="card-action-dual">
                           <Link
-                            to={parentCollegeId ? `/colleges/${parentCollegeId}` : '/courses'}
-                            state={{ course: item }}
+                            to={`/colleges/${targetId}`}
+                            state={{ college }}
                             className="btn-card-details"
                           >
-                            {parentCollegeId ? 'College Info' : 'View Course'}
+                            View Details
                           </Link>
                           <Link
-                            to="/courses"
-                            state={{ course: item }}
+                            to={`/colleges/${targetId}/courses`}
+                            state={{ college }}
                             className="btn-card-courses"
                           >
-                            All Courses
+                            View Courses
                           </Link>
                         </div>
                       </div>
                     </div>
                   );
-                }
-
-                // College card (supports Compare Colleges checkbox up to MAX_COMPARE)
-                const college = item;
-                const isSelected = selectedCompareIds.includes(targetId);
-                const isSelectionMaxed =
-                  !isSelected && selectedCompareIds.length >= MAX_COMPARE;
-
-                return (
-                  <div
-                    key={targetId}
-                    className={`wishlist-card-item ${isSelected ? 'is-compare-selected' : ''}`}
-                  >
-                    <div className="card-media-wrapper">
-                      <img
-                        src={college.thumbnailImage || FALLBACK_COLLEGE_IMAGE}
-                        alt={college.collegeName}
-                        className="card-media-img"
-                        loading="lazy"
-                        onError={(e) => {
-                          e.currentTarget.onerror = null;
-                          e.currentTarget.src = FALLBACK_COLLEGE_IMAGE;
-                        }}
-                      />
-                      <div className="card-media-overlay">
-                        <div className="card-overlay-left">
-                          <label
-                            className={`card-compare-checkbox ${isSelectionMaxed ? 'is-disabled' : ''}`}
-                            title={
-                              isSelectionMaxed
-                                ? 'Compare up to 5 colleges at a time'
-                                : 'Select college to compare'
-                            }
-                          >
-                            <input
-                              type="checkbox"
-                              checked={isSelected}
-                              disabled={isSelectionMaxed}
-                              onChange={() => handleToggleCompare(targetId)}
-                            />
-                          </label>
-                          {(college.institutionType || college.collegeType) && (
-                            <span className="inst-badge-floating">
-                              {college.institutionType || college.collegeType}
-                            </span>
-                          )}
-                        </div>
-
-                        <button
-                          type="button"
-                          className="btn-remove-bookmark"
-                          onClick={() => handleRemoveItem(targetId)}
-                          title="Remove from Wishlist"
-                        >
-                          ✕
-                        </button>
-                      </div>
-                    </div>
-
-                    <div className="card-details-body">
-                      <div className="card-meta-line">
-                        <span className="loc-text">
-                          📍 {[college.city, college.state].filter(Boolean).join(', ') || 'India'}
-                        </span>
-                        <span className="saved-date-tag">Saved {college.savedAt || 'Recently'}</span>
-                      </div>
-
-                      <h3 className="card-college-name">{college.collegeName}</h3>
-
-                      <div className="card-badges-strip">
-                        <span className="rating-badge">
-                          ★ {college.rating || 'N/A'} ({college.reviewCount || 0})
-                        </span>
-                        {college.totalSeats && (
-                          <span className="seats-badge">👥 {college.totalSeats}+ Seats</span>
-                        )}
-                        {college.establishedYear && (
-                          <span className="estd-badge">Estd {college.establishedYear}</span>
-                        )}
-                      </div>
-
-                      <div className="card-fee-divider">
-                        <div className="fee-stacked">
-                          <span className="fee-lbl">ANNUAL TUITION</span>
-                          <span className="fee-amt">{formatFeeRange(college)}</span>
-                        </div>
-                      </div>
-
-                      <div className="card-action-dual">
-                        <Link
-                          to={`/colleges/${targetId}`}
-                          state={{ college }}
-                          className="btn-card-details"
-                        >
-                          View Details
-                        </Link>
-                        <Link
-                          to={`/colleges/${targetId}/courses`}
-                          state={{ college }}
-                          className="btn-card-courses"
-                        >
-                          View Courses
-                        </Link>
-                      </div>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
+                })}
+              </div>
+            </>
           )}
         </div>
       </main>
 
-      {/* Custom Clear All Confirmation Modal */}
+      {/* Clear All Confirmation Modal */}
       {showClearConfirm && (
         <div
           className="wl-confirm-overlay"
-          onClick={() => setShowClearConfirm(false)}
+          onClick={() => !isClearingAll && setShowClearConfirm(false)}
           role="dialog"
           aria-modal="true"
           aria-labelledby="wl-confirm-title"
@@ -772,17 +736,17 @@ export default function WishlistPage({ onWishlistUpdate }) {
               🗑️
             </div>
             <h3 id="wl-confirm-title" className="wl-confirm-title">
-              Clear All Shortlisted Items?
+              Clear All Shortlisted Colleges?
             </h3>
             <p className="wl-confirm-desc">
               This will remove all <strong>{wishlistItems.length}</strong> saved{' '}
-              {wishlistItems.length === 1 ? 'item' : 'items'} from your wishlist. You can
-              always shortlist them again later.
+              {wishlistItems.length === 1 ? 'college' : 'colleges'} from your account wishlist.
             </p>
             <div className="wl-confirm-actions">
               <button
                 type="button"
                 className="btn-wl-confirm-cancel"
+                disabled={isClearingAll}
                 onClick={() => setShowClearConfirm(false)}
               >
                 Cancel
@@ -790,9 +754,10 @@ export default function WishlistPage({ onWishlistUpdate }) {
               <button
                 type="button"
                 className="btn-wl-confirm-danger"
+                disabled={isClearingAll}
                 onClick={handleConfirmClearAll}
               >
-                Yes, Clear All
+                {isClearingAll ? 'Clearing...' : 'Yes, Clear All'}
               </button>
             </div>
           </div>

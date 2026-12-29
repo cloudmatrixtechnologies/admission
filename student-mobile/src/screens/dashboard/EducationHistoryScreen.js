@@ -19,6 +19,7 @@ import DashboardSidebarDrawer from '../../components/dashboard/DashboardSidebarD
 import ProfileCompletionCard from '../../components/dashboard/ProfileCompletionCard';
 import { useMobileAuth } from '../../context/MobileAuthContext';
 import { apiRequest, USE_MOCK_AUTH } from '../../services/mobileApiClient';
+import AccountDeletionModal from '../../components/dashboard/AccountDeletionModal';
 
 const BRAND_LOGO = require('../../../assets/brand_icon.png');
 
@@ -49,6 +50,7 @@ function parseOptionalNumber(raw) {
 export default function EducationHistoryScreen({ navigation }) {
   const { user, logout, signOut } = useMobileAuth();
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [deleteModalVisible, setDeleteModalVisible] = useState(false);
   const [records, setRecords] = useState([]);
   const [modalVisible, setModalVisible] = useState(false);
   const [editingRecord, setEditingRecord] = useState(null);
@@ -412,20 +414,7 @@ export default function EducationHistoryScreen({ navigation }) {
     }
   };
 
-  const handleDeleteAccount = () => {
-    Alert.alert(
-      'Delete Account',
-      'Are you sure you want to permanently delete your student account?',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Delete',
-          style: 'destructive',
-          onPress: handleLogout,
-        },
-      ]
-    );
-  };
+const handleDeleteAccount = () => setDeleteModalVisible(true);
 
   const isSchool = educationLevel === 'school';
   const showMarksInputs = !isSchool || schoolClass !== 'below9th';
@@ -961,15 +950,21 @@ export default function EducationHistoryScreen({ navigation }) {
       <DashboardSidebarDrawer
         visible={drawerOpen}
         onClose={() => setDrawerOpen(false)}
-        activeKey="EducationHistoryScreen"
+        activeKey="EducationHistoryScreen" // keep each screen's own activeKey
         studentName={user?.fullName || 'Student Profile'}
-        studentSubtitle={user?.studentIdDisplay || user?.studentId || ''}
+        studentSubtitle={user?.mobileNumber || ''}
         onSelectRoute={(routeKey) => {
-          if (routeKey === 'EducationHistoryScreen') return;
           navigation.navigate(routeKey);
         }}
         onLogout={handleLogout}
         onDeleteAccount={handleDeleteAccount}
+      />
+
+      <AccountDeletionModal
+        visible={deleteModalVisible}
+        role={user?.role === 'parent' ? 'parent' : 'student'}
+        onClose={() => setDeleteModalVisible(false)}
+        onConfirmed={handleLogout}
       />
     </SafeAreaView>
   );

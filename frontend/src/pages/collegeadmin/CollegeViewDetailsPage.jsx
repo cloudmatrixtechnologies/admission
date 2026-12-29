@@ -223,7 +223,25 @@ export default function CollegeViewDetailsPage({
 
       {/* 4. Facilities & Sports Achievements */}
       <section className="cvd-card">
-        <h2 className="cvd-sec-title">🏫 Facilities &amp; Highlights</h2>
+        <h2 className="cvd-sec-title">
+  <span className="cvd-sec-icon" aria-hidden="true">
+    <svg
+      width="18"
+      height="18"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.9"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M3 21h18" />
+      <path d="M5 21V10l7-5 7 5v11" />
+      <path d="M9 21v-6h6v6" />
+    </svg>
+  </span>
+  Facilities &amp; Highlights
+</h2>
         <div className="cvd-pills-row">
           {activeFacilities.map((f) => (
             <span key={f} className="cvd-pill green">

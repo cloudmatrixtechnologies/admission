@@ -15,7 +15,7 @@ import MobileTopHeader from '../../components/MobileTopHeader';
 import { submitContactInquiry } from '../../services/collegeService';
 import { useMobileAuth } from '../../context/MobileAuthContext';
 
-const SUPPORT_PHONE = '+916369247296'; // Replace with your official Admizan phone
+const SUPPORT_PHONE = '+910000000000'; // Replace with your official Admizan phone
 const SUPPORT_EMAIL = 'support@admizan.com'; // Replace with your official support email
 
 const FAQS = [
@@ -36,7 +36,6 @@ const FAQS = [
 export default function ContactScreen() {
   const { user, isAuthenticated } = useMobileAuth();
 
-  const [inquiryType, setInquiryType] = useState('student');
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [mobileNumber, setMobileNumber] = useState('');
@@ -48,14 +47,14 @@ export default function ContactScreen() {
   const [openFaqIndex, setOpenFaqIndex] = useState(null);
 
   useEffect(() => {
-    if (isAuthenticated && user && inquiryType === 'student') {
+    if (isAuthenticated && user) {
       if (!fullName && user.fullName) setFullName(user.fullName);
       if (!mobileNumber && user.mobileNumber) {
         setMobileNumber(String(user.mobileNumber).replace(/\D/g, '').slice(-10));
       }
       if (!email && user.email) setEmail(user.email);
     }
-  }, [isAuthenticated, user, inquiryType]);
+  }, [isAuthenticated, user]);
 
   const handleSubmit = async () => {
     setStatusMsg('');
@@ -73,25 +72,14 @@ export default function ContactScreen() {
 
     setSubmitting(true);
     try {
-      const payload =
-        inquiryType === 'partner'
-          ? {
-              inquiryType: 'partner',
-              institutionName: fullName.trim(),
-              contactPersonName: fullName.trim(),
-              organizationType: subject.trim() || 'College / University',
-              email: email.trim(),
-              mobileNumber: mobileNumber.trim(),
-              requirementsMessage: message.trim(),
-            }
-          : {
-              inquiryType: 'student',
-              fullName: fullName.trim(),
-              email: email.trim(),
-              mobileNumber: mobileNumber.trim(),
-              subject: subject.trim() || 'Admission Guidance',
-              message: message.trim(),
-            };
+      const payload = {
+        inquiryType: 'student',
+        fullName: fullName.trim(),
+        email: email.trim(),
+        mobileNumber: mobileNumber.trim(),
+        subject: subject.trim() || 'Admission Guidance',
+        message: message.trim(),
+      };
 
       const res = await submitContactInquiry(payload);
       setStatusType('success');
@@ -100,7 +88,7 @@ export default function ContactScreen() {
       );
       setSubject('');
       setMessage('');
-      if (!isAuthenticated || inquiryType === 'partner') {
+      if (!isAuthenticated) {
         setFullName('');
         setEmail('');
         setMobileNumber('');
@@ -125,51 +113,8 @@ export default function ContactScreen() {
       >
         <Text style={styles.title}>Contact & Support</Text>
         <Text style={styles.subtitle}>
-          Reach our Salem counselling desk or register an institution partnership
+          Reach our Salem counselling desk for admission guidance and support
         </Text>
-
-        {/* Inquiry Type Toggle */}
-        <View style={styles.toggleRow}>
-          <TouchableOpacity
-            style={[
-              styles.toggleBtn,
-              inquiryType === 'student' && styles.toggleActive,
-            ]}
-            onPress={() => {
-              setInquiryType('student');
-              setStatusMsg('');
-            }}
-          >
-            <Text
-              style={[
-                styles.toggleText,
-                inquiryType === 'student' && styles.toggleTextActive,
-              ]}
-            >
-              Student Inquiry
-            </Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={[
-              styles.toggleBtn,
-              inquiryType === 'partner' && styles.toggleActive,
-            ]}
-            onPress={() => {
-              setInquiryType('partner');
-              setStatusMsg('');
-            }}
-          >
-            <Text
-              style={[
-                styles.toggleText,
-                inquiryType === 'partner' && styles.toggleTextActive,
-              ]}
-            >
-              College Partnership
-            </Text>
-          </TouchableOpacity>
-        </View>
 
         <View style={styles.card}>
           {statusMsg ? (
@@ -192,16 +137,10 @@ export default function ContactScreen() {
             </View>
           ) : null}
 
-          <Text style={styles.label}>
-            {inquiryType === 'partner' ? 'Institution Name *' : 'Full Name *'}
-          </Text>
+          <Text style={styles.label}>Full Name *</Text>
           <TextInput
             style={styles.input}
-            placeholder={
-              inquiryType === 'partner'
-                ? 'Enter college or institution name'
-                : 'Enter student / parent name'
-            }
+            placeholder="Enter student / parent name"
             placeholderTextColor="#94A3B8"
             value={fullName}
             onChangeText={setFullName}
@@ -229,16 +168,10 @@ export default function ContactScreen() {
             onChangeText={setEmail}
           />
 
-          <Text style={styles.label}>
-            {inquiryType === 'partner' ? 'Institution Type' : 'Subject'}
-          </Text>
+          <Text style={styles.label}>Subject</Text>
           <TextInput
             style={styles.input}
-            placeholder={
-              inquiryType === 'partner'
-                ? 'Engineering / Arts & Science / Medical'
-                : 'Course guidance, fee details, etc.'
-            }
+            placeholder="Course guidance, fee details, etc."
             placeholderTextColor="#94A3B8"
             value={subject}
             onChangeText={setSubject}
@@ -329,22 +262,6 @@ const styles = StyleSheet.create({
   scroll: { padding: 14, paddingBottom: 28 },
   title: { fontSize: 20, fontWeight: '800', color: '#0F172A' },
   subtitle: { fontSize: 12.5, color: '#64748B', marginTop: 3, marginBottom: 14 },
-  toggleRow: {
-    flexDirection: 'row',
-    backgroundColor: '#E2E8F0',
-    borderRadius: 12,
-    padding: 4,
-    marginBottom: 14,
-  },
-  toggleBtn: {
-    flex: 1,
-    paddingVertical: 9,
-    borderRadius: 9,
-    alignItems: 'center',
-  },
-  toggleActive: { backgroundColor: '#FFFFFF' },
-  toggleText: { fontSize: 12.5, fontWeight: '600', color: '#475569' },
-  toggleTextActive: { color: '#1D4ED8', fontWeight: '800' },
   card: {
     backgroundColor: '#FFFFFF',
     borderRadius: 16,

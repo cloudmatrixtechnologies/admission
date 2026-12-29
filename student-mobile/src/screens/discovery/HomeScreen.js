@@ -1,6 +1,8 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import {
+  ActivityIndicator,
   Image,
+  RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
@@ -12,17 +14,15 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import MobileTopHeader from '../../components/MobileTopHeader';
 import CollegeListCard from '../../components/CollegeListCard';
-import { getHomeFeedColleges } from '../../services/collegeService';
+import {
+  getHomeFeedColleges,
+  STREAM_CATEGORIES,
+} from '../../services/collegeService';
 
 const HERO_BG = require('../../../assets/hero-homepage.jpeg');
+const HOME_PAGE_LIMIT = 10;
 
-const STREAM_CHIPS = [
-  'Engineering',
-  'Arts & Science',
-  'Diploma',
-  'ITI',
-  'Medical',
-];
+const STREAM_CHIPS = STREAM_CATEGORIES.map((item) => item.id);
 
 const CATEGORY_ALIASES = {
   Engineering: [
@@ -55,7 +55,9 @@ const CATEGORY_ALIASES = {
     'it',
     'information technology',
   ],
-  Medical: [
+  Paramedical: [
+    'paramedical',
+    'para medical',
     'med',
     'medic',
     'medicl',
@@ -106,6 +108,8 @@ const CATEGORY_ALIASES = {
     'diplma',
     'diploma',
     'diplomaa',
+  ],
+  Polytechnic: [
     'polytechnic',
     'polytecnic',
     'polytech',
@@ -221,6 +225,9 @@ export default function HomeScreen({ navigation }) {
   const [searchInput, setSearchInput] = useState('');
   const [appliedSearch, setAppliedSearch] = useState('');
   const [activeChip, setActiveChip] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [errorMessage, setErrorMessage] = useState('');
   const [searchInfo, setSearchInfo] = useState({
     rawQuery: '',
     cleanedQuery: '',
@@ -229,23 +236,38 @@ export default function HomeScreen({ navigation }) {
     wasTypo: false,
   });
 
+  const loadColleges = useCallback(
+    async ({ isRefresh = false } = {}) => {
+      if (isRefresh) {
+        setRefreshing(true);
+      } else {
+        setLoading(true);
+      }
+      setErrorMessage('');
+
+      try {
+        const params = {};
+        if (activeChip && !searchInfo.matchedCategory) {
+          params.category = activeChip;
+        }
+        const data = await getHomeFeedColleges(params);
+        setColleges(Array.isArray(data) ? data : []);
+      } catch (err) {
+        setColleges([]);
+        setErrorMessage(
+          err?.message || 'Unable to load published colleges right now.'
+        );
+      } finally {
+        setLoading(false);
+        setRefreshing(false);
+      }
+    },
+    [activeChip, searchInfo.matchedCategory]
+  );
+
   useEffect(() => {
-    let active = true;
-    getHomeFeedColleges()
-      .then((data) => {
-        if (active) {
-          setColleges(Array.isArray(data) ? data : []);
-        }
-      })
-      .catch(() => {
-        if (active) {
-          setColleges([]);
-        }
-      });
-    return () => {
-      active = false;
-    };
-  }, []);
+    loadColleges();
+  }, [loadColleges]);
 
   const handleSearch = () => {
     const trimmed = searchInput.trim();
@@ -275,9 +297,13 @@ export default function HomeScreen({ navigation }) {
     const targetCategory = searchInfo.matchedCategory;
 
     return colleges.filter((college) => {
-      const typeLower = String(college.collegeType || '').toLowerCase();
+      const typeLower = String(
+        college.category || college.collegeType || ''
+      ).toLowerCase();
       const nameLower = String(college.collegeName || '').toLowerCase();
-      const cityLower = String(college.city || '').toLowerCase();
+      const cityLower = String(
+        college.city || college.district || ''
+      ).toLowerCase();
 
       if (activeChip && !targetCategory) {
         if (typeLower !== activeChip.toLowerCase()) {
@@ -291,7 +317,9 @@ export default function HomeScreen({ navigation }) {
             nameLower.includes(targetCategory.toLowerCase())
           : false;
         const textMatches =
-          nameLower.includes(q) || typeLower.includes(q) || cityLower.includes(q);
+          nameLower.includes(q) ||
+          typeLower.includes(q) ||
+          cityLower.includes(q);
 
         if (!categoryMatches && !textMatches) return false;
       } else if (activeChip && typeLower !== activeChip.toLowerCase()) {
@@ -302,58 +330,73 @@ export default function HomeScreen({ navigation }) {
     });
   }, [colleges, activeChip, appliedSearch, searchInfo]);
 
+  const visibleColleges = useMemo(
+    () => filteredColleges.slice(0, HOME_PAGE_LIMIT),
+    [filteredColleges]
+  );
+
+  const hasMoreColleges = filteredColleges.length > HOME_PAGE_LIMIT;
+
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
       <MobileTopHeader />
 
-      <ScrollView showsVerticalScrollIndicator={false}>
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={() => loadColleges({ isRefresh: true })}
+          />
+        }
+      >
         {/* Hero Banner with Campus & Students Background */}
-<View style={styles.heroBg}>
-  <Image
-    source={HERO_BG}
-    style={styles.heroBgImage}
-    resizeMode="stretch"
-  />
-  <View style={styles.heroOverlay}>
-    <View style={styles.guidanceBadge}>
-      <Text style={styles.guidanceBadgeText}>ADMISSION GUIDANCE</Text>
-    </View>
+        <View style={styles.heroBg}>
+          <Image
+            source={HERO_BG}
+            style={styles.heroBgImage}
+            resizeMode="stretch"
+          />
+          <View style={styles.heroOverlay}>
+            <View style={styles.guidanceBadge}>
+              <Text style={styles.guidanceBadgeText}>ADMISSION GUIDANCE</Text>
+            </View>
 
-    <Text style={styles.heroTitleWhite}>Choose Degree, Pick Campus</Text>
-    <Text style={styles.heroTitleGold}>Start Your Story</Text>
+            <Text style={styles.heroTitleWhite}>Choose Degree, Pick Campus</Text>
+            <Text style={styles.heroTitleGold}>Start Your Story</Text>
 
-    {/* Unified Search Bar */}
-    <View style={styles.searchPill}>
-      <Ionicons name="search" size={18} color="#475569" />
-      <TextInput
-        style={styles.searchInput}
-        placeholder="Search by college name, course, or specialization..."
-        placeholderTextColor="#64748B"
-        value={searchInput}
-        onChangeText={(txt) => {
-          setSearchInput(txt);
-          if (!txt.trim()) {
-            setAppliedSearch('');
-            setSearchInfo({
-              rawQuery: '',
-              cleanedQuery: '',
-              matchedCategory: null,
-              correctedTerm: null,
-              wasTypo: false,
-            });
-          }
-        }}
-        onSubmitEditing={handleSearch}
-        returnKeyType="search"
-      />
-      <TouchableOpacity style={styles.searchBtn} onPress={handleSearch}>
-        <Text style={styles.searchBtnText}>Search</Text>
-      </TouchableOpacity>
-    </View>
-  </View>
-</View>
+            {/* Unified Search Bar */}
+            <View style={styles.searchPill}>
+              <Ionicons name="search" size={18} color="#475569" />
+              <TextInput
+                style={styles.searchInput}
+                placeholder="Search by college name, course, or specialization..."
+                placeholderTextColor="#64748B"
+                value={searchInput}
+                onChangeText={(txt) => {
+                  setSearchInput(txt);
+                  if (!txt.trim()) {
+                    setAppliedSearch('');
+                    setSearchInfo({
+                      rawQuery: '',
+                      cleanedQuery: '',
+                      matchedCategory: null,
+                      correctedTerm: null,
+                      wasTypo: false,
+                    });
+                  }
+                }}
+                onSubmitEditing={handleSearch}
+                returnKeyType="search"
+              />
+              <TouchableOpacity style={styles.searchBtn} onPress={handleSearch}>
+                <Text style={styles.searchBtnText}>Search</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
 
-        {/* Horizontal Stream Filter Chips (Without 'Popular') */}
+        {/* Horizontal Backend Category Filter Chips */}
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
@@ -381,16 +424,27 @@ export default function HomeScreen({ navigation }) {
             <View style={{ flex: 1 }}>
               <Text style={styles.sectionTitle}>Top Colleges in Tamil Nadu</Text>
               <Text style={styles.sectionSub}>
-                Discover accredited universities, government, and autonomous colleges
+                Discover approved and published institutions
               </Text>
             </View>
             <TouchableOpacity
-              onPress={() => navigation.navigate('Colleges')}
+              onPress={() =>
+                navigation.navigate('Colleges', {
+                  stream: activeChip || undefined,
+                })
+              }
               style={styles.viewAllBtn}
             >
               <Text style={styles.viewAllText}>View All →</Text>
             </TouchableOpacity>
           </View>
+
+          {errorMessage ? (
+            <View style={styles.errorBox}>
+              <Ionicons name="alert-circle-outline" size={18} color="#B91C1C" />
+              <Text style={styles.errorText}>{errorMessage}</Text>
+            </View>
+          ) : null}
 
           {appliedSearch.trim().length > 0 && (
             <View style={styles.typoBanner}>
@@ -421,7 +475,9 @@ export default function HomeScreen({ navigation }) {
                       Search Query: "{appliedSearch.trim()}"
                     </Text>
                     <Text style={styles.typoBannerSub}>
-                      Checking college names, courses & specializations. Try terms like Engineering, Medical, Arts & Science, Diploma, or ITI.
+                      Checking college names, courses & specializations. Try
+                      terms like Engineering, Paramedical, Arts & Science,
+                      Diploma, Polytechnic, or ITI.
                     </Text>
                   </>
                 )}
@@ -429,28 +485,56 @@ export default function HomeScreen({ navigation }) {
             </View>
           )}
 
-          {filteredColleges.length === 0 ? (
+          {loading && colleges.length === 0 ? (
+            <View style={styles.loadingBox}>
+              <ActivityIndicator size="small" color="#1D4ED8" />
+              <Text style={styles.loadingText}>Loading colleges...</Text>
+            </View>
+          ) : visibleColleges.length === 0 ? (
             <View style={styles.emptyBox}>
               <Text style={styles.emptyText}>
-                No colleges matched your filter. Tap the selected stream again or clear search.
+                {activeChip || appliedSearch.trim()
+                  ? 'No colleges matched your filter. Tap the selected stream again or clear search.'
+                  : 'No published colleges yet. Newly added colleges appear here after superAdmin approval.'}
               </Text>
             </View>
           ) : (
-            filteredColleges.map((college) => (
-              <CollegeListCard
-                key={college.collegeId}
-                college={college}
-                onPressDetails={(item) =>
-                  navigation.navigate('CollegeDetail', { college: item })
-                }
-                onPressCourses={(item) =>
-                  navigation.navigate('Courses', {
-                    collegeId: item.collegeId,
-                    collegeName: item.collegeName,
-                  })
-                }
-              />
-            ))
+            <>
+              {visibleColleges.map((college, idx) => {
+                const collegeId =
+                  college._id || college.collegeId || college.id;
+                return (
+                  <CollegeListCard
+                    key={collegeId || `college-${idx}`}
+                    college={college}
+                    onPressDetails={(item) =>
+                      navigation.navigate('CollegeDetail', { college: item })
+                    }
+                    onPressCourses={(item) =>
+                      navigation.navigate('Courses', {
+                        collegeId,
+                        collegeName: item.collegeName,
+                      })
+                    }
+                  />
+                );
+              })}
+
+              {hasMoreColleges ? (
+                <TouchableOpacity
+                  style={styles.viewMoreBtn}
+                  onPress={() =>
+                    navigation.navigate('Colleges', {
+                      stream: activeChip || undefined,
+                    })
+                  }
+                >
+                  <Text style={styles.viewMoreBtnText}>
+                    View All {filteredColleges.length} Colleges →
+                  </Text>
+                </TouchableOpacity>
+              ) : null}
+            </>
           )}
         </View>
       </ScrollView>
@@ -460,33 +544,29 @@ export default function HomeScreen({ navigation }) {
 
 const styles = StyleSheet.create({
   safeArea: { flex: 1, backgroundColor: '#F8FAFC' },
-  heroBanner: {
+  heroBg: {
+    position: 'relative',
+    overflow: 'hidden',
     width: '100%',
-    backgroundColor: '#1E60F2',
+    height: 245,
   },
- heroBg: {
-  position: 'relative',
-  overflow: 'hidden',
-  width: '100%',
-  height: 245,
-},
-heroBgImage: {
-  position: 'absolute',
-  top: 0,
-  left: 0,
-  width: '100%',
-  height: '100%',
-},
-heroOverlay: {
-  position: 'relative',
-  zIndex: 1,
-  width: '100%',
-  height: '100%',
-  paddingHorizontal: 16,
-  paddingVertical: 18,
-  alignItems: 'center',
-  justifyContent: 'center',
-},
+  heroBgImage: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    width: '100%',
+    height: '100%',
+  },
+  heroOverlay: {
+    position: 'relative',
+    zIndex: 1,
+    width: '100%',
+    height: '100%',
+    paddingHorizontal: 16,
+    paddingVertical: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   guidanceBadge: {
     backgroundColor: 'rgba(15, 23, 42, 0.42)',
     borderWidth: 1,
@@ -610,6 +690,26 @@ heroOverlay: {
     fontSize: 12.5,
     fontWeight: '700',
   },
+  errorBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    padding: 12,
+    borderRadius: 10,
+    backgroundColor: '#FEF2F2',
+    borderWidth: 1,
+    borderColor: '#FECACA',
+    marginBottom: 12,
+  },
+  errorText: { flex: 1, fontSize: 12.5, color: '#991B1B', fontWeight: '600' },
+  loadingBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    paddingVertical: 24,
+  },
+  loadingText: { fontSize: 13, color: '#475569', fontWeight: '600' },
   typoBanner: {
     flexDirection: 'row',
     alignItems: 'flex-start',
@@ -644,5 +744,20 @@ heroOverlay: {
     fontSize: 13,
     color: '#64748B',
     textAlign: 'center',
+    lineHeight: 18,
+  },
+  viewMoreBtn: {
+    backgroundColor: '#EFF6FF',
+    borderWidth: 1,
+    borderColor: '#BFDBFE',
+    borderRadius: 12,
+    paddingVertical: 12,
+    alignItems: 'center',
+    marginTop: 4,
+  },
+  viewMoreBtnText: {
+    color: '#1D4ED8',
+    fontSize: 13,
+    fontWeight: '800',
   },
 });

@@ -1,4 +1,3 @@
-
 import "./config/env.mjs";
 import express from "express";
 import cors from "cors";
@@ -22,6 +21,7 @@ import leadRoutes from "./modules/leads/leadRoutes.mjs";
 import { listAdminsController } from "./modules/superAdmin/listAdminsController.mjs";
 import { requireAuth } from "./modules/auth/authMiddleware.mjs";
 import { allowRoles } from "./modules/auth/roleMiddleware.mjs";
+
 
 import applicationRoutes from "./modules/applications/applicationRoutes.mjs";
 import accountDeletionRoutes from "./modules/accountDeletion/accountDeletionRoutes.mjs";
@@ -101,6 +101,7 @@ app.use(cookieParser());
 const generalRateLimitStore =
   process.env.NODE_ENV === "production"
     ? new RedisStore({
+
       prefix: "admizan:ratelimit:",
       sendCommandCluster: ({ key, isReadOnly, command }) =>
         getValkeyClient().sendCommand(
@@ -164,9 +165,8 @@ app.get("/api/health", (req, res) => {
 
 app.use("/api/auth", authRoutes);
 
-app.use("/api/superAdmin", superAdminRoutes);
-app.use("/api/superadmin/leads", leadRoutes);
-
+app.use("/api/superadmin", superAdminRoutes);
+app.use("/api/superAdmin/leads", leadRoutes);
 
 
 app.get(

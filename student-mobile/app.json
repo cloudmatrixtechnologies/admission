@@ -4,19 +4,21 @@
     "slug": "admizan-student",
     "version": "1.0.0",
     "orientation": "portrait",
-    "icon": "./assets/brand-logo.png",
+    "icon": "./assets/app.json_icon.png",
     "ios": {
       "bundleIdentifier": "com.admizan.student",
       "supportsTablet": false,
       "infoPlist": {
         "NSCameraUsageDescription": "Admizan needs camera access to scan marksheets, certificates, and capture your profile photo.",
-        "NSPhotoLibraryUsageDescription": "Admizan needs photo library access so you can upload marksheets, certificates, and your profile photo."
+        "NSPhotoLibraryUsageDescription": "Admizan needs photo library access so you can upload marksheets, certificates, and your profile photo.",
+        "ITSAppUsesNonExemptEncryption": false
       }
     },
     "android": {
+      "versionCode": 1,
       "adaptiveIcon": {
         "backgroundColor": "#FFFFFF",
-        "foregroundImage": "./assets/brand-logo.png"
+        "foregroundImage": "./assets/app.json_icon.png"
       },
       "package": "com.admizan.student",
       "permissions": [
@@ -24,12 +26,15 @@
       ]
     },
     "web": {
-      "favicon": "./assets/brand-logo.png"
+      "favicon": "./assets/app.json_icon.png"
     },
     "extra": {
       "eas": {
         "projectId": "11267176-b538-4446-b1ed-88187f34ce56"
       }
-    }
+    },
+    "plugins": [
+      "react-native-document-scanner-plugin"
+    ]
   }
 }

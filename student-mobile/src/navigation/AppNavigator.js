@@ -44,8 +44,17 @@ function SessionRedirectBridge() {
 }
 
 export default function AppNavigator() {
+  const { recordMeaningfulActivity, showSessionWarning } = useMobileAuth();
+
   return (
-    <NavigationContainer ref={navigationRef}>
+    <NavigationContainer
+      ref={navigationRef}
+      onStateChange={() => {
+        if (!showSessionWarning) {
+          recordMeaningfulActivity();
+        }
+      }}
+    >
       <SessionRedirectBridge />
       <RootStack.Navigator screenOptions={{ headerShown: false }}>
         <RootStack.Screen name="MainTabs" component={StudentTabNavigator} />
