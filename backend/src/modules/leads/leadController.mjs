@@ -37,17 +37,22 @@ export const createLeadController = async (req, res, next) => {
   }
 };
 
+// Get leads with search and pagination.
 export const getLeadsController = async (req, res, next) => {
   try {
     const filters = {
       status: req.query.status,
+      source: req.query.source,
       interestedCollege: req.query.interestedCollege,
       assignedTelecaller: req.query.assignedTelecaller,
       assignedAdmin: req.query.assignedAdmin,
       assignedAdminRole: req.query.assignedAdminRole,
+      search: req.query.search,
+      page: req.query.page,
+      limit: req.query.limit,
     };
 
-    const leads = await getLeads(
+    const data = await getLeads(
       filters,
       req.user.id,
       req.user.role
@@ -55,13 +60,14 @@ export const getLeadsController = async (req, res, next) => {
 
     return res.status(200).json({
       success: true,
-      count: leads.length,
-      data: leads,
+      message: "Leads fetched successfully.",
+      data,
     });
   } catch (error) {
     next(error);
   }
 };
+
 
 export const getLeadByIdController = async (req, res, next) => {
   try {

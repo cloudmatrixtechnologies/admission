@@ -75,7 +75,7 @@ router.get(
 router.patch(
   "/:leadId/assign-telecaller",
   requireAuth,
-  allowRoles("managerAdmin"),
+ allowRoles("superAdmin", "managerAdmin"),
   assignLeadController
 );
 
@@ -83,7 +83,7 @@ router.patch(
 router.patch(
   "/:leadId/share",
   requireAuth,
-  allowRoles("managerAdmin"),
+  allowRoles("superAdmin", "managerAdmin"),
   shareLeadController
 );
 

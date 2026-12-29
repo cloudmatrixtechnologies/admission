@@ -121,16 +121,17 @@ const leadSchema = new mongoose.Schema(
     ],
 
     source: {
-      type: String,
-      enum: [
-        "website",
-        "wishlist",
-        "direct",
-        "telecaller",
-        "other",
-      ],
-      default: "website",
-    },
+  type: String,
+  enum: [
+    "website",
+    "wishlist",
+    "direct",
+    "telecaller",
+    "other",
+    "registration",
+  ],
+  default: "website",
+},
 
     status: {
       type: String,
@@ -271,3 +272,79 @@ leadSchema.index({
 const Lead = mongoose.model("Lead", leadSchema);
 
 export default Lead;
+// Update telecaller lead call status.
+export const updateTelecallerCallStatus = async (
+  telecallerId,
+  leadId,
+  data
+) => {
+  if (!mongoose.isValidObjectId(telecallerId)) {
+    throw createError("Invalid telecaller ID.", 400);
+  }
+
+  if (!mongoose.isValidObjectId(leadId)) {
+    throw createError("Invalid lead ID.", 400);
+  }
+
+  const allowedOutcomes = [
+    "connected",
+    "follow_up",
+    "not_interested",
+    "busy",
+    "no_answer",
+  ];
+
+  if (!allowedOutcomes.includes(data.outcome)) {
+    throw createError("Invalid call outcome.", 400);
+  }
+
+  const callStatusMap = {
+    connected: "connected",
+    follow_up: "follow_up_required",
+    not_interested: "not_interested",
+    busy: "not_connected",
+    no_answer: "not_connected",
+  };
+
+  const lead = await Lead.findOne({
+    _id: leadId,
+    assignedTelecaller: telecallerId,
+    isActive: true,
+  });
+
+  if (!lead) {
+    throw createError("Assigned lead not found.", 404);
+  }
+
+  const previousStatus = lead.status;
+
+  lead.callStatus = callStatusMap[data.outcome];
+
+  if (data.outcome === "connected") {
+    lead.status = "contacted";
+  } else if (data.outcome === "follow_up") {
+    lead.status = "follow_up";
+  } else if (data.outcome === "not_interested") {
+    lead.status = "not_interested";
+  }
+
+  lead.callLogs.push({
+    outcome: data.outcome,
+    remarks: data.remarks || "",
+    calledAt: new Date(),
+    calledBy: telecallerId,
+  });
+
+  lead.history.push({
+    action: "Telecaller updated call status",
+    previousStatus,
+    newStatus: lead.status,
+    remarks: data.remarks || "",
+    performedBy: telecallerId,
+    performedByType: "user",
+  });
+
+  await lead.save();
+
+  return lead;
+};

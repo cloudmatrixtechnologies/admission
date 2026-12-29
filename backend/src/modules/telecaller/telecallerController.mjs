@@ -1,16 +1,17 @@
 
-
-// telecallerController.mjs (top of file)
 import {
   getTelecallerDashboard,
   getTelecallerAssignedLeads,
   getTelecallerFollowUps,
   getTelecallerColleges,
+  getTelecallerLeadDetails,
+  updateTelecallerCallStatus,
+  createTelecallerFollowUp,
+  updateTelecallerFollowUp,
 } from "./telecallerService.mjs";
+
 // Dashboard
-
 // Get telecaller dashboard.
-
 export const getTelecallerDashboardController = async (
   req,
   res,
@@ -29,7 +30,7 @@ export const getTelecallerDashboardController = async (
   }
 };
 
-// Assigned leads
+// Assigned leads with search and pagination
 export const getTelecallerAssignedLeadsController = async (
   req,
   res,
@@ -39,6 +40,9 @@ export const getTelecallerAssignedLeadsController = async (
     const filters = {
       callStatus: req.query.callStatus,
       collegeId: req.query.collegeId,
+      search: req.query.search,
+      page: req.query.page,
+      limit: req.query.limit,
     };
 
     const data = await getTelecallerAssignedLeads(
@@ -95,6 +99,98 @@ export const getTelecallerCollegesController = async (
     return res.status(200).json({
       success: true,
       message: "Colleges fetched successfully.",
+      data,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// Get single assigned lead details.
+export const getTelecallerLeadDetailsController = async (
+  req,
+  res,
+  next
+) => {
+  try {
+    const data = await getTelecallerLeadDetails(
+      req.user.id,
+      req.params.leadId
+    );
+
+    return res.status(200).json({
+      success: true,
+      message: "Lead details fetched successfully.",
+      data,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// Update telecaller call status.
+export const updateTelecallerCallStatusController = async (
+  req,
+  res,
+  next
+) => {
+  try {
+    const data = await updateTelecallerCallStatus(
+      req.user.id,
+      req.params.leadId,
+      req.body
+    );
+
+    return res.status(200).json({
+      success: true,
+      message: "Call status updated successfully.",
+      data,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// Create telecaller follow-up.
+export const createTelecallerFollowUpController = async (
+  req,
+  res,
+  next
+) => {
+  try {
+    const data = await createTelecallerFollowUp(
+      req.user.id,
+      req.params.leadId,
+      req.body
+    );
+
+    return res.status(201).json({
+      success: true,
+      message: "Follow-up created successfully.",
+      data,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// Update telecaller follow-up.
+export const updateTelecallerFollowUpController = async (
+  req,
+  res,
+  next
+) => {
+  try {
+    const data = await updateTelecallerFollowUp(
+      req.user.id,
+      req.params.leadId,
+      req.params.followUpId,
+      req.body
+    );
+
+    return res.status(200).json({
+      success: true,
+      message: "Follow-up updated successfully.",
       data,
     });
   } catch (error) {

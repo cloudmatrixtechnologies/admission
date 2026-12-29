@@ -3,6 +3,8 @@ import mongoose from "mongoose";
 import User from "../users/userModel.mjs";
 import Student from "./studentModel.mjs";
 import Family from "../family/familyModel.mjs";
+import Lead from "../leads/leadModel.mjs";
+
 
 import { addStudentSchema } from "./addStudentSchema.mjs";
 import { consumeVerificationGrant } from "../auth/verificationGrantService.mjs";
@@ -171,6 +173,33 @@ export async function addStudentController(req, res, next) {
         });
 
         await studentProfile.save({ session });
+
+        // Create Registration Lead automatically.
+await Lead.create(
+  [
+    {
+      student: studentProfile._id,
+      interestedColleges: [],
+      interestedCourses: [],
+      source: "registration",
+      status: "new",
+      callStatus: "not_called",
+      createdBy: parentUserId,
+      isActive: true,
+      history: [
+        {
+          action: "Registration lead created",
+          previousStatus: "",
+          newStatus: "new",
+          remarks: "Automatically created during student registration.",
+          performedBy: parentUserId,
+          performedByType: "system",
+        },
+      ],
+    },
+  ],
+  { session }
+);
 
         // 9. Create or update the single Parent-owned Family record.
         // Only update the mobile field for this Student's relationship.

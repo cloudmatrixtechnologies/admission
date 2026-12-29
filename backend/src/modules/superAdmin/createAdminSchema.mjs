@@ -23,7 +23,7 @@ const createAdminSchema = z
       .toUpperCase()
       .optional(),
 
-    role: z.enum([ "managerAdmin","collegeAdmin", "consultationAdmin"]),
+    role: z.enum([  "superAdmin","managerAdmin","collegeAdmin", "consultationAdmin"]),
 
     passwordMode: z.enum(["auto", "manual"]),
 

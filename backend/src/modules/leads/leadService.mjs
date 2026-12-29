@@ -372,12 +372,26 @@ export const createLead = async (
   );
 };
 
-// Get leads with role-based access and filters.
+
+// Get leads with role-based access, search and pagination.
 export const getLeads = async (
   filters = {},
   userId,
   role
 ) => {
+  const page = Number(filters.page) || 1;
+  const limit = Number(filters.limit) || 10;
+
+  if (
+    !Number.isInteger(page) ||
+    page < 1 ||
+    !Number.isInteger(limit) ||
+    limit < 1 ||
+    limit > 100
+  ) {
+    throw createError("Invalid pagination values", 400);
+  }
+
   const staffAccess =
     role === "collegeStaff"
       ? await getCollegeStaffLeadAccess(userId)
@@ -400,15 +414,28 @@ export const getLeads = async (
     if (!validLeadStatuses.includes(filters.status)) {
       throw createError("Invalid lead status", 400);
     }
-
     query.status = filters.status;
   }
 
+  if (filters.source) {
+    const validLeadSources = [
+      "website",
+      "wishlist",
+      "direct",
+      "telecaller",
+      "other",
+      "registration",
+    ];
+
+    if (!validLeadSources.includes(filters.source)) {
+      throw createError("Invalid lead source", 400);
+    }
+
+    query.source = filters.source;
+  }
+
   if (filters.interestedCollege) {
-    validateId(
-      filters.interestedCollege,
-      "College ID"
-    );
+    validateId(filters.interestedCollege, "College ID");
 
     if (
       role === "collegeStaff" &&
@@ -421,40 +448,26 @@ export const getLeads = async (
       );
     }
 
-    query.interestedColleges =
-      filters.interestedCollege;
+    query.interestedColleges = filters.interestedCollege;
   }
 
   if (filters.assignedTelecaller) {
-    validateId(
-      filters.assignedTelecaller,
-      "Telecaller ID"
-    );
+    validateId(filters.assignedTelecaller, "Telecaller ID");
 
-    if (
-      role !== "superAdmin" &&
-      role !== "managerAdmin"
-    ) {
+    if (!["superAdmin", "managerAdmin"].includes(role)) {
       throw createError(
         "You cannot filter leads by another telecaller",
         403
       );
     }
 
-    query.assignedTelecaller =
-      filters.assignedTelecaller;
+    query.assignedTelecaller = filters.assignedTelecaller;
   }
 
   if (filters.assignedAdmin) {
-    validateId(
-      filters.assignedAdmin,
-      "Admin ID"
-    );
+    validateId(filters.assignedAdmin, "Admin ID");
 
-    if (
-      role !== "superAdmin" &&
-      role !== "managerAdmin"
-    ) {
+    if (!["superAdmin", "managerAdmin"].includes(role)) {
       throw createError(
         "You cannot filter leads by another admin",
         403
@@ -466,26 +479,75 @@ export const getLeads = async (
 
   if (filters.assignedAdminRole) {
     if (!adminRoles.includes(filters.assignedAdminRole)) {
-      throw createError(
-        "Invalid assigned admin role",
-        400
-      );
+      throw createError("Invalid assigned admin role", 400);
     }
 
-    query.assignedAdminRole =
-      filters.assignedAdminRole;
+    query.assignedAdminRole = filters.assignedAdminRole;
   }
 
-  const leads = await populateLead(
-    Lead.find(query).sort({ createdAt: -1 })
-  ).lean();
+  // Search student details.
+  if (filters.search?.trim()) {
+    const search = filters.search.trim();
 
-  return applyLeadStudentVisibilityToList(
+    if (search.length > 100) {
+      throw createError("Search text is too long", 400);
+    }
+
+    const escapedSearch = search.replace(
+      /[.*+?^${}()|[\]\\]/g,
+      "\\$&"
+    );
+
+    const searchRegex = new RegExp(escapedSearch, "i");
+
+    const matchingStudents = await Student.find({
+      $or: [
+        { fullName: searchRegex },
+        { studentId: searchRegex },
+        { email: searchRegex },
+        { studentMobile: searchRegex },
+      ],
+    }).select("_id").lean();
+
+    query.student = {
+      $in: matchingStudents.map((student) => student._id),
+    };
+  }
+
+  const skip = (page - 1) * limit;
+
+  const [leads, totalLeads] = await Promise.all([
+    populateLead(
+      Lead.find(query)
+        .sort({ createdAt: -1 })
+        .skip(skip)
+        .limit(limit)
+    ).lean(),
+
+    Lead.countDocuments(query),
+  ]);
+
+  const visibleLeads = applyLeadStudentVisibilityToList(
     leads,
     role,
     staffAccess?.permissions || {}
   );
+
+  return {
+    leads: visibleLeads,
+    pagination: {
+      totalLeads,
+      currentPage: page,
+      limit,
+      totalPages: Math.ceil(totalLeads / limit),
+      hasNextPage: page * limit < totalLeads,
+      hasPreviousPage: page > 1,
+    },
+  };
 };
+
+
+
 
 // Get one lead with role-based access.
 export const getLeadById = async (

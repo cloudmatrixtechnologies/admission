@@ -2,10 +2,14 @@
 import express from "express";
 
 import {
-    getTelecallerDashboardController,
-    getTelecallerAssignedLeadsController,
-    getTelecallerFollowUpsController,
-    getTelecallerCollegesController,
+  getTelecallerDashboardController,
+  getTelecallerAssignedLeadsController,
+  getTelecallerFollowUpsController,
+  getTelecallerCollegesController,
+  getTelecallerLeadDetailsController,
+  updateTelecallerCallStatusController,
+  createTelecallerFollowUpController,
+  updateTelecallerFollowUpController,
 } from "./telecallerController.mjs";
 
 import { requireAuth } from "../auth/authMiddleware.mjs";
@@ -30,6 +34,24 @@ router.get(
     getTelecallerAssignedLeadsController
 );
 
+// Update lead call status.
+router.patch(
+  "/assigned-leads/:leadId/call-status",
+  updateTelecallerCallStatusController
+);
+
+// Create lead follow-up.
+router.post(
+  "/assigned-leads/:leadId/follow-ups",
+  createTelecallerFollowUpController
+);
+
+// Single assigned lead details.
+router.get(
+  "/assigned-leads/:leadId",
+  getTelecallerLeadDetailsController
+);
+
 // Follow-ups.
 router.get(
     "/follow-ups",
@@ -40,6 +62,12 @@ router.get(
 router.get(
     "/colleges",
     getTelecallerCollegesController
+);
+
+// Update lead follow-up.
+router.patch(
+  "/assigned-leads/:leadId/follow-ups/:followUpId",
+  updateTelecallerFollowUpController
 );
 
 export default router;
