@@ -220,6 +220,7 @@ export async function logoutAdmin() {
 }
 
 export const apiClient = {
+  request,
   get: (endpoint, options = {}) =>
     request(endpoint, { ...options, method: "GET" }),
   post: (endpoint, body, options = {}) =>

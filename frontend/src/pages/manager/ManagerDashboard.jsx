@@ -9,11 +9,7 @@ import CallActivityPage from './CallActivityPage';
 import ManagerRegistrationLeadsPage from './ManagerRegistrationLeadsPage';
 import { useAuth } from '../../context/AuthContext';
 import { managerAdminApi } from '../../services/managerAdminApi';
-import {
-  fetchStudentsFromBackend,
-  getRegistrationLeads,
-  subscribeRegistrationLeads,
-} from '../superadmin/RegistrationLeadsPage';
+import { apiClient } from '../../services/apiClient';
 
 const EMPTY_METRICS = {
   totalTelecallers: 0,
@@ -51,9 +47,7 @@ export default function ManagerDashboard({ onLogout }) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [metrics, setMetrics] = useState(EMPTY_METRICS);
   const [leads, setLeads] = useState([]);
-  const [registrationLeads, setRegistrationLeads] = useState(() =>
-    mergeRegistrationLeads(getRegistrationLeads())
-  );
+  const [registrationLeads, setRegistrationLeads] = useState([]);
   const [telecallers, setTelecallers] = useState([]);
   const [followupSummary, setFollowupSummary] = useState(EMPTY_FOLLOWUP_SUMMARY);
   const [loading, setLoading] = useState(true);
@@ -98,7 +92,7 @@ export default function ManagerDashboard({ onLogout }) {
           return;
         }
 
-        // 1. Dashboard Summary Metrics & Follow-up Summary (matches getManagerDashboardService.mjs)
+        // 1. Dashboard Summary Metrics & Follow-up Summary
         if (dashRes.status === 'fulfilled' && dashRes.value) {
           const d = dashRes.value?.data ?? dashRes.value;
           setMetrics({
@@ -224,42 +218,38 @@ export default function ManagerDashboard({ onLogout }) {
     };
   }, [activeMenu, user]);
 
-  // 2. Registration Leads — independent load (won't be blocked by other dashboard APIs)
+  // 2. Registration Leads — independent backend load
   useEffect(() => {
     if (activeMenu !== 'm-dashboard') return;
 
     let active = true;
 
     const loadRegistrationLeads = async () => {
-      const localRegLeads = getRegistrationLeads();
-      // LocalStorage-la irundha udane show pannum
-      if (localRegLeads.length > 0 && active) {
-        setRegistrationLeads((prev) => mergeRegistrationLeads(prev, localRegLeads));
-      }
-
-      if (user?.isDummy || user?.isDefaultFallback) {
+      if (user?.isDummy || user?.isDefaultFallback || authBlockedRef.current) {
         if (active) setRegLoading(false);
         return;
       }
 
       if (active) setRegLoading(true);
       try {
-        const res = await fetchStudentsFromBackend(false);
+        const res = await apiClient.get('/students');
         if (!active) return;
 
-        const backendStudents = Array.isArray(res?.students) ? res.students : [];
-        console.log('Dashboard Registration Leads:', {
-          backendCount: backendStudents.length,
-          localCount: localRegLeads.length,
-          unauthorized: res?.unauthorized,
-          rateLimited: res?.rateLimited,
-        });
+        const backendStudents = Array.isArray(res)
+          ? res
+          : Array.isArray(res?.students)
+            ? res.students
+            : Array.isArray(res?.data?.students)
+              ? res.data.students
+              : Array.isArray(res?.data)
+                ? res.data
+                : [];
 
-        setRegistrationLeads(mergeRegistrationLeads(backendStudents, localRegLeads));
+        setRegistrationLeads(mergeRegistrationLeads(backendStudents));
       } catch (err) {
         console.error('Registration Leads fetch error:', err);
         if (active) {
-          setRegistrationLeads(mergeRegistrationLeads(localRegLeads));
+          setRegistrationLeads([]);
         }
       } finally {
         if (active) setRegLoading(false);
@@ -268,14 +258,8 @@ export default function ManagerDashboard({ onLogout }) {
 
     loadRegistrationLeads();
 
-    const unsubscribe = subscribeRegistrationLeads((updatedLocal) => {
-      if (!active) return;
-      setRegistrationLeads((prev) => mergeRegistrationLeads(prev, updatedLocal));
-    });
-
     return () => {
       active = false;
-      unsubscribe();
     };
   }, [activeMenu, user]);
 
