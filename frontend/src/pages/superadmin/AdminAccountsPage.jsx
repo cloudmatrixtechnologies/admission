@@ -3,9 +3,10 @@ import './AdminAccounts.css';
 import './CreateAdminAccountPage.css';
 import AdminAccountDetailsPage, { DUMMY_SELECTED_ADMIN } from './AdminAccountDetailsPage';
 import { superAdminApi } from '../../services/apiClient';
+import { useAuth } from '../../context/AuthContext';
 
-async function fetchAdminAccountsFromApi() {
-  const result = await superAdminApi.listAdmins();
+async function fetchAdminAccountsFromApi(role) {
+  const result = await superAdminApi.listAdmins({}, { role });
   return Array.isArray(result) ? result : result?.data || [];
 }
 
@@ -19,6 +20,9 @@ export default function AdminAccountsPage({
   setActivePage,
   onViewDetails,
 }) {
+  const { user } = useAuth();
+  const currentRole = user?.role;
+
   const [localAccounts, setLocalAccounts] = useState(
     Array.isArray(accountsList) ? accountsList : []
   );
@@ -36,9 +40,14 @@ export default function AdminAccountsPage({
       return;
     }
 
+    if (!currentRole) {
+      setLoading(false);
+      return;
+    }
+
     let active = true;
     setLoading(true);
-    fetchAdminAccountsFromApi()
+    fetchAdminAccountsFromApi(currentRole)
       .then((list) => {
         if (active) setLocalAccounts(list);
       })
@@ -52,7 +61,7 @@ export default function AdminAccountsPage({
     return () => {
       active = false;
     };
-  }, [accountsList]);
+  }, [accountsList, currentRole]);
 
   const handleOpenDetails = (acc) => {
     if (onViewDetails) {

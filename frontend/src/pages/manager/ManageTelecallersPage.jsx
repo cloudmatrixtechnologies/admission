@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useCallback } from 'react';
 import './ManageTelecallers.css';
 import CreateTelecallerPage from './CreateTelecallerPage';
 import { managerAdminApi } from '../../services/managerAdminApi';
@@ -13,6 +13,7 @@ const WEEK_DAYS = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
 function normalizeTelecaller(tc, idx = 0) {
   return {
     id: tc._id || tc.id || idx + 1,
+    rawId: tc._id || tc.id,
     name: tc.fullName || tc.name || 'Telecaller',
     email: tc.email || '-',
     mobile: tc.mobileNumber || tc.mobile || '-',
@@ -23,6 +24,26 @@ function normalizeTelecaller(tc, idx = 0) {
   };
 }
 
+async function updateTelecallerBackend(id, payload) {
+  if (typeof managerAdminApi.updateTelecaller === 'function') {
+    return managerAdminApi.updateTelecaller(id, payload);
+  }
+  if (typeof managerAdminApi.patchTelecaller === 'function') {
+    return managerAdminApi.patchTelecaller(id, payload);
+  }
+  throw new Error('Backend updateTelecaller endpoint is not configured.');
+}
+
+async function deleteTelecallerBackend(id) {
+  if (typeof managerAdminApi.deleteTelecaller === 'function') {
+    return managerAdminApi.deleteTelecaller(id);
+  }
+  if (typeof managerAdminApi.removeTelecaller === 'function') {
+    return managerAdminApi.removeTelecaller(id);
+  }
+  throw new Error('Backend deleteTelecaller endpoint is not configured.');
+}
+
 export default function ManageTelecallersPage({
   onCreateTelecaller,
   onNavigateCreate,
@@ -30,6 +51,7 @@ export default function ManageTelecallersPage({
 }) {
   const [telecallers, setTelecallers] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [savingEdit, setSavingEdit] = useState(false);
   const [openCreateFormLocally, setOpenCreateFormLocally] = useState(false);
 
   const [viewingTelecaller, setViewingTelecaller] = useState(null);
@@ -59,27 +81,22 @@ export default function ManageTelecallersPage({
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
-  useEffect(() => {
-    let active = true;
-    const fetchTelecallers = async () => {
-      setLoading(true);
-      try {
-        const res = await managerAdminApi.getTelecallers();
-        const list = Array.isArray(res) ? res : res?.telecallers || res?.data || [];
-        if (active) {
-          setTelecallers(list.map((tc, idx) => normalizeTelecaller(tc, idx)));
-        }
-      } catch {
-        if (active) setTelecallers([]);
-      } finally {
-        if (active) setLoading(false);
-      }
-    };
-    fetchTelecallers();
-    return () => {
-      active = false;
-    };
+  const fetchTelecallers = useCallback(async () => {
+    setLoading(true);
+    try {
+      const res = await managerAdminApi.getTelecallers();
+      const list = Array.isArray(res) ? res : res?.telecallers || res?.data || [];
+      setTelecallers(list.map((tc, idx) => normalizeTelecaller(tc, idx)));
+    } catch {
+      setTelecallers([]);
+    } finally {
+      setLoading(false);
+    }
   }, []);
+
+  useEffect(() => {
+    fetchTelecallers();
+  }, [fetchTelecallers]);
 
   const toDateKey = (year, month, day) => {
     const m = String(month + 1).padStart(2, '0');
@@ -135,31 +152,34 @@ export default function ManageTelecallersPage({
     setEditingTelecaller({ ...tc });
   };
 
-  const handleSaveEdit = (e) => {
+  const handleSaveEdit = async (e) => {
     e.preventDefault();
     if (!editingTelecaller) return;
 
-    setTelecallers((prev) =>
-      prev.map((item) =>
-        item.id === editingTelecaller.id
-          ? {
-              ...item,
-              name: (editingTelecaller.name || '').trim(),
-              email: (editingTelecaller.email || '').trim(),
-              mobile: (editingTelecaller.mobile || '').trim(),
-              username: (editingTelecaller.username || '').trim(),
-              status: editingTelecaller.status || 'Active',
-              assignedLeads: Number(editingTelecaller.assignedLeads) || 0,
-            }
-          : item
-      )
-    );
+    const targetId = editingTelecaller.rawId || editingTelecaller.id;
+    const payload = {
+      fullName: (editingTelecaller.name || '').trim(),
+      email: (editingTelecaller.email || '').trim(),
+      mobileNumber: (editingTelecaller.mobile || '').trim(),
+      username: (editingTelecaller.username || '').trim(),
+      status: (editingTelecaller.status || 'Active').toLowerCase(),
+      isActive: (editingTelecaller.status || 'Active') === 'Active',
+      assignedLeads: Number(editingTelecaller.assignedLeads) || 0,
+    };
 
-    if (viewingTelecaller && viewingTelecaller.id === editingTelecaller.id) {
-      setViewingTelecaller({ ...editingTelecaller });
+    setSavingEdit(true);
+    try {
+      await updateTelecallerBackend(targetId, payload);
+      await fetchTelecallers();
+      if (viewingTelecaller && viewingTelecaller.id === editingTelecaller.id) {
+        setViewingTelecaller({ ...editingTelecaller });
+      }
+      setEditingTelecaller(null);
+    } catch (err) {
+      alert(err?.message || 'Failed to update telecaller in backend.');
+    } finally {
+      setSavingEdit(false);
     }
-
-    setEditingTelecaller(null);
   };
 
   if (openCreateFormLocally) {
@@ -175,10 +195,8 @@ export default function ManageTelecallersPage({
           </button>
         </div>
         <CreateTelecallerPage
-          onAccountCreated={(createdAcc) => {
-            if (createdAcc) {
-              setTelecallers((prev) => [normalizeTelecaller(createdAcc, prev.length), ...prev]);
-            }
+          onAccountCreated={async () => {
+            await fetchTelecallers();
             setOpenCreateFormLocally(false);
           }}
         />
@@ -307,12 +325,19 @@ export default function ManageTelecallersPage({
     setShowCalendar(false);
   };
 
-  const handleDelete = (id, name) => {
-    if (window.confirm(`Are you sure you want to delete ${name}?`)) {
-      setTelecallers((prev) => prev.filter((item) => item.id !== id));
-      if (editingTelecaller?.id === id) {
+  const handleDelete = async (tc) => {
+    if (!window.confirm(`Are you sure you want to delete ${tc.name}?`)) {
+      return;
+    }
+    const targetId = tc.rawId || tc.id;
+    try {
+      await deleteTelecallerBackend(targetId);
+      await fetchTelecallers();
+      if (editingTelecaller?.id === tc.id) {
         setEditingTelecaller(null);
       }
+    } catch (err) {
+      alert(err?.message || 'Failed to delete telecaller from backend.');
     }
   };
 
@@ -332,6 +357,39 @@ export default function ManageTelecallersPage({
 
     return matchesSearch && matchesStatus && matchesDate;
   });
+
+  const handleExportCsv = () => {
+    const headers = [
+      'S.No',
+      'Name',
+      'Email ID',
+      'Mobile Number',
+      'Username',
+      'Status',
+      'Assigned Leads',
+      'Created Date',
+    ];
+    const rows = filteredTelecallers.map((tc, idx) => [
+      idx + 1,
+      tc.name,
+      tc.email,
+      tc.mobile,
+      tc.username,
+      tc.status,
+      tc.assignedLeads,
+      tc.createdDate || '-',
+    ]);
+    const csv = [headers, ...rows]
+      .map((r) => r.map((v) => `"${String(v ?? '').replaceAll('"', '""')}"`).join(','))
+      .join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `telecallers-${new Date().toISOString().slice(0, 10)}.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
+  };
 
   const today = new Date();
   const todayKey = toDateKey(today.getFullYear(), today.getMonth(), today.getDate());
@@ -489,7 +547,7 @@ export default function ManageTelecallersPage({
 
           <button
             type="button"
-            onClick={() => alert('Exporting Telecaller Accounts list...')}
+            onClick={handleExportCsv}
             className="mt-export-btn"
           >
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#0066ff" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
@@ -567,7 +625,7 @@ export default function ManageTelecallersPage({
                           <button
                             type="button"
                             title="Delete Telecaller"
-                            onClick={() => handleDelete(tc.id, tc.name)}
+                            onClick={() => handleDelete(tc)}
                             className="mt-icon-btn red"
                           >
                             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -605,7 +663,7 @@ export default function ManageTelecallersPage({
       </div>
 
       {editingTelecaller && (
-        <div className="mt-modal-backdrop" onClick={() => setEditingTelecaller(null)}>
+        <div className="mt-modal-backdrop" onClick={() => !savingEdit && setEditingTelecaller(null)}>
           <div className="mt-modal-card" onClick={(e) => e.stopPropagation()}>
             <div className="mt-modal-header">
               <div>
@@ -618,6 +676,7 @@ export default function ManageTelecallersPage({
                 type="button"
                 className="mt-modal-close"
                 onClick={() => setEditingTelecaller(null)}
+                disabled={savingEdit}
               >
                 ✕
               </button>
@@ -714,11 +773,12 @@ export default function ManageTelecallersPage({
                   type="button"
                   className="mt-reset-btn"
                   onClick={() => setEditingTelecaller(null)}
+                  disabled={savingEdit}
                 >
                   Cancel
                 </button>
-                <button type="submit" className="mt-apply-btn">
-                  Save Changes
+                <button type="submit" className="mt-apply-btn" disabled={savingEdit}>
+                  {savingEdit ? 'Saving...' : 'Save Changes'}
                 </button>
               </div>
             </form>

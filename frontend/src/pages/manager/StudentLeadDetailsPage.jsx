@@ -17,6 +17,16 @@ function buildUrl(path) {
   return `${base}${cleanPath}`;
 }
 
+function getAuthHeaders() {
+  const token =
+    (typeof globalThis !== "undefined" && globalThis.__AUTH_TOKEN__) || "";
+  const headers = { Accept: "application/json" };
+  if (token) {
+    headers.Authorization = `Bearer ${token}`;
+  }
+  return headers;
+}
+
 function formatDate(value) {
   if (!value) return "—";
   const dt = new Date(value);
@@ -98,7 +108,7 @@ export default function StudentLeadDetailsPage({
     const fetchOptions = {
       method: "GET",
       credentials: "include",
-      headers: { Accept: "application/json" },
+      headers: getAuthHeaders(),
     };
 
     Promise.all([

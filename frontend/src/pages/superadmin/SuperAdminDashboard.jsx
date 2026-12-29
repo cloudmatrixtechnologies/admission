@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useRef, useMemo } from 'react';
 import './SuperAdmin.css';
 import AllLeadsPage from './AllLeadsPage';
 import AdminAccountsPage from './AdminAccountsPage';
@@ -12,6 +12,8 @@ import TelecallerActivityPage from './TelecallerActivityPage';
 import FollowUpResultsPage from './FollowUpResultsPage';
 import { superAdminApi } from '../../services/apiClient';
 import { reportApi } from '../../services/reportApi';
+import { useAuth } from '../../context/AuthContext';
+import AdminAccountSecurityModal from '../../components/modals/AdminAccountSecurityModal';
 
 const EMPTY_METRICS = {
   totalLeads: '0',
@@ -28,6 +30,33 @@ const EMPTY_FOLLOWUP_SUMMARY = [
   { label: 'Accepted', count: 0, tone: 'amber' },
   { label: 'Rejected', count: 0, tone: 'indigo' },
 ];
+
+const ROLE_SUBTITLE_MAP = {
+  superadmin: 'Administrator',
+  manageradmin: 'Manager',
+  collegeadmin: 'College Staff',
+  collegestaff: 'College Staff',
+  consultationadmin: 'Consultation Staff',
+  consultationstaff: 'Consultation Staff',
+  telecaller: 'Telecaller',
+};
+
+function normalizeRole(role) {
+  return String(role || '').replace(/[\s_-]+/g, '').toLowerCase();
+}
+
+function getSecurityStorageKey(user) {
+  const id = user?._id || user?.id || user?.mobileNumber || user?.mobile || 'default';
+  return `sa_security_credentials_updated_${id}`;
+}
+
+function readSecurityCompleted(user) {
+  try {
+    return localStorage.getItem(getSecurityStorageKey(user)) === '1';
+  } catch {
+    return false;
+  }
+}
 
 function dedupeRegistrationLeads(backendStudents = []) {
   const merged = new Map();
@@ -46,6 +75,9 @@ function dedupeRegistrationLeads(backendStudents = []) {
 }
 
 export default function SuperAdminDashboard({ onLogout }) {
+  const { user, setUser } = useAuth();
+  const currentRole = user?.role;
+
   const [activeMenu, setActiveMenu] = useState('dashboard');
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [adminAccounts, setAdminAccounts] = useState([]);
@@ -58,6 +90,38 @@ export default function SuperAdminDashboard({ onLogout }) {
   const [telecallerPreview, setTelecallerPreview] = useState([]);
   const [followupSummary, setFollowupSummary] = useState(EMPTY_FOLLOWUP_SUMMARY);
   const [authBlocked, setAuthBlocked] = useState(false);
+
+  const [profileMenuOpen, setProfileMenuOpen] = useState(false);
+  const [securityModalMode, setSecurityModalMode] = useState(null); // null | 'mobile' | 'password'
+  const profileMenuRef = useRef(null);
+
+  const securityStorageKey = useMemo(() => getSecurityStorageKey(user), [user]);
+  const [showSecuritySuggestion, setShowSecuritySuggestion] = useState(
+    () => !readSecurityCompleted(user)
+  );
+
+  useEffect(() => {
+    setShowSecuritySuggestion(!readSecurityCompleted(user));
+  }, [securityStorageKey, user]);
+
+  const markSecurityCredentialsUpdated = () => {
+    setShowSecuritySuggestion(false);
+    try {
+      localStorage.setItem(securityStorageKey, '1');
+    } catch {
+      // ignore storage errors
+    }
+  };
+
+  useEffect(() => {
+    const handleClickOutside = (event) => {
+      if (profileMenuRef.current && !profileMenuRef.current.contains(event.target)) {
+        setProfileMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
 
   // Load registration leads from backend only
   useEffect(() => {
@@ -90,11 +154,11 @@ export default function SuperAdminDashboard({ onLogout }) {
 
   // Load admin accounts safely
   useEffect(() => {
-    if (authBlocked) return;
+    if (authBlocked || !currentRole) return;
     let active = true;
 
     superAdminApi
-      .listAdmins()
+      .listAdmins({}, { role: currentRole })
       .then((list) => {
         if (!active || !Array.isArray(list)) return;
         setAdminAccounts(list);
@@ -112,7 +176,7 @@ export default function SuperAdminDashboard({ onLogout }) {
     return () => {
       active = false;
     };
-  }, [authBlocked]);
+  }, [authBlocked, currentRole]);
 
   // Load reports safely (prevents duplicate 401 spam)
   useEffect(() => {
@@ -246,6 +310,10 @@ export default function SuperAdminDashboard({ onLogout }) {
   };
 
   const dashboardRegistrationLeads = registrationLeadsList.slice(0, 5);
+  const roleKey = normalizeRole(currentRole);
+  const profileTitle =
+    roleKey === 'superadmin' ? 'Super Admin' : user?.fullName || user?.name || 'Super Admin';
+  const profileSubtitle = ROLE_SUBTITLE_MAP[roleKey] || 'Administrator';
 
   return (
     <div className="sa-container">
@@ -342,11 +410,54 @@ export default function SuperAdminDashboard({ onLogout }) {
           </button>
 
           <div className="sa-header-right">
-            <div className="sa-profile-pill">
-              <div className="sa-profile-text">
-                <p className="sa-profile-name">Super Admin</p>
-                <p className="sa-profile-role">Administrator</p>
-              </div>
+            <div ref={profileMenuRef} className="sa-profile-menu-wrap">
+              <button
+                type="button"
+                onClick={() => setProfileMenuOpen((prev) => !prev)}
+                className="sa-profile-pill"
+              >
+                <div className="sa-profile-text">
+                  <p className="sa-profile-name">{profileTitle}</p>
+                  <p className="sa-profile-role">{profileSubtitle}</p>
+                </div>
+              </button>
+
+              {profileMenuOpen && (
+                <div className="sa-profile-popover">
+                  <div className="sa-profile-popover-head">
+                    <div className="sa-profile-popover-name">
+                      {user?.fullName || user?.name || 'Super Admin'}
+                    </div>
+                    <div className="sa-profile-popover-meta">
+                      {user?.mobileNumber
+                        ? `+91 ${String(user.mobileNumber).replace(/^\+?91/, '')}`
+                        : 'Account Security'}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    className="sa-profile-popover-item"
+                    onClick={() => {
+                      setProfileMenuOpen(false);
+                      setSecurityModalMode('mobile');
+                    }}
+                  >
+                    <span>Change Mobile Number</span>
+                    <span>→</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="sa-profile-popover-item"
+                    onClick={() => {
+                      setProfileMenuOpen(false);
+                      setSecurityModalMode('password');
+                    }}
+                  >
+                    <span>Change Password</span>
+                    <span>→</span>
+                  </button>
+                </div>
+              )}
             </div>
             <button type="button" onClick={onLogout} className="sa-logout-btn">
               <span>Logout</span>
@@ -363,6 +474,39 @@ export default function SuperAdminDashboard({ onLogout }) {
                   Admizan Panel / Super Admin / Dashboard
                 </p>
               </div>
+
+              {showSecuritySuggestion && (
+                <div className="sa-security-suggestion">
+                  <div>
+                    <p className="sa-security-suggestion-title">
+                      Security Suggestion: Update your credentials
+                    </p>
+                    <p className="sa-security-suggestion-sub">
+                      Change your registered mobile number or password anytime for safer admin access.
+                    </p>
+                  </div>
+                  <div className="sa-security-suggestion-actions">
+                    <button
+                      type="button"
+                      className="sa-suggestion-btn secondary"
+                      onClick={() => {
+                        setSecurityModalMode('mobile');
+                      }}
+                    >
+                      Change Number
+                    </button>
+                    <button
+                      type="button"
+                      className="sa-suggestion-btn"
+                      onClick={() => {
+                        setSecurityModalMode('password');
+                      }}
+                    >
+                      Change Password
+                    </button>
+                  </div>
+                </div>
+              )}
 
               {authBlocked && (
                 <div className="sa-card" style={{ marginBottom: '16px', padding: '12px 16px' }}>
@@ -618,7 +762,7 @@ export default function SuperAdminDashboard({ onLogout }) {
                           </tr>
                         ) : (
                           adminAccounts.map((acc, idx) => (
-                            <tr key={acc.id || idx}>
+                            <tr key={acc.id || acc._id || idx}>
                               <td className="sa-td-bold">{acc.name}</td>
                               <td>
                                 <span
@@ -740,6 +884,27 @@ export default function SuperAdminDashboard({ onLogout }) {
           {activeMenu === 'follow-up-results' && <FollowUpResultsPage />}
         </main>
       </div>
+
+      {securityModalMode && (
+        <AdminAccountSecurityModal
+          mode={securityModalMode}
+          user={user}
+          onClose={() => setSecurityModalMode(null)}
+          onMobileUpdated={(updated) => {
+            markSecurityCredentialsUpdated();
+            if (typeof setUser === 'function') {
+              setUser((prev) => ({ ...(prev || {}), ...(updated || {}) }));
+            }
+          }}
+          onPasswordChangedLogout={async () => {
+            markSecurityCredentialsUpdated();
+            setSecurityModalMode(null);
+            if (typeof onLogout === 'function') {
+              await onLogout();
+            }
+          }}
+        />
+      )}
     </div>
   );
 }

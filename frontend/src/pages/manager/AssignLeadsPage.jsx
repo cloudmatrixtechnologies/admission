@@ -1,7 +1,8 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import './AssignLeads.css';
 import { managerAdminApi } from '../../services/managerAdminApi';
-import { request } from '../../services/apiClient';
+import { superAdminApi } from '../../services/apiClient';
+import { useAuth } from '../../context/AuthContext';
 
 const extractLeads = (res) => {
   if (!res) return [];
@@ -81,26 +82,10 @@ function normalizeLead(lead, idx = 0) {
   };
 }
 
-async function fetchAdminsFromApi() {
-  const endpoints = [
-    '/managerAdmin/admins',
-    '/superAdmin/admins',
-    '/admins',
-  ];
-
-  for (const path of endpoints) {
-    try {
-      const res = await request(path, { method: 'GET' });
-      const list = extractUsers(res, ['admins', 'users', 'staff', 'items']);
-      if (list.length > 0) return list;
-    } catch {
-      // Try next endpoint if this one is not present
-    }
-  }
-  return [];
-}
-
 export default function AssignLeadsPage() {
+  const { user } = useAuth();
+  const currentRole = user?.role;
+
   const [leads, setLeads] = useState([]);
   const [telecallerOptions, setTelecallerOptions] = useState([]);
   const [adminOptions, setAdminOptions] = useState([]);
@@ -120,7 +105,7 @@ export default function AssignLeadsPage() {
         managerAdminApi.getUnassignedLeads(),
         managerAdminApi.getAssignedLeads(),
         managerAdminApi.getTelecallers(),
-        fetchAdminsFromApi(),
+        superAdminApi.listAdmins({}, { role: currentRole }),
       ]);
 
       const unassignedList =
@@ -187,7 +172,7 @@ export default function AssignLeadsPage() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [currentRole]);
 
   useEffect(() => {
     loadAssignmentData();

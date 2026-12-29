@@ -47,6 +47,26 @@ function normalizeTelecaller(tc, idx = 0) {
   };
 }
 
+async function updateTelecallerBackend(id, payload) {
+  if (typeof managerAdminApi.updateTelecaller === 'function') {
+    return managerAdminApi.updateTelecaller(id, payload);
+  }
+  if (typeof managerAdminApi.patchTelecaller === 'function') {
+    return managerAdminApi.patchTelecaller(id, payload);
+  }
+  throw new Error('Backend updateTelecaller endpoint is not configured.');
+}
+
+async function deleteTelecallerBackend(id) {
+  if (typeof managerAdminApi.deleteTelecaller === 'function') {
+    return managerAdminApi.deleteTelecaller(id);
+  }
+  if (typeof managerAdminApi.removeTelecaller === 'function') {
+    return managerAdminApi.removeTelecaller(id);
+  }
+  throw new Error('Backend deleteTelecaller endpoint is not configured.');
+}
+
 export default function CreateTelecallerPage({ onAccountCreated }) {
   const [editingTarget, setEditingTarget] = useState(null);
   const [fullDetailsAccount, setFullDetailsAccount] = useState(null);
@@ -163,33 +183,30 @@ export default function CreateTelecallerPage({ onAccountCreated }) {
       }
     }
 
-    if (editingTarget) {
-      setTelecallers((prev) =>
-        prev.map((item) =>
-          item.sNo === editingTarget.sNo
-            ? {
-                ...item,
-                name: fullName.trim(),
-                email: email.trim() || '-',
-                mobile: mobile.trim(),
-                username: username.trim() || '-',
-                status,
-                permissions,
-              }
-            : item
-        )
-      );
-      alert(`Updated "${fullName.trim()}" successfully!`);
-      handleClear();
-      return;
-    }
-
     setSubmitting(true);
     try {
       const submittedName = fullName.trim();
       const submittedEmail = email.trim();
       const submittedMobile = mobile.trim();
       const submittedUsername = username.trim();
+
+      if (editingTarget) {
+        const targetId = editingTarget.rawId || editingTarget.sNo;
+        await updateTelecallerBackend(targetId, {
+          fullName: submittedName,
+          email: submittedEmail || undefined,
+          mobileNumber: submittedMobile,
+          username: submittedUsername || undefined,
+          status: status.toLowerCase(),
+          isActive: status === 'Active',
+          permissions,
+          ...(password ? { password } : {}),
+        });
+        await loadTelecallers();
+        alert(`Updated "${submittedName}" successfully!`);
+        handleClear();
+        return;
+      }
 
       const res = await managerAdminApi.createTelecaller({
         fullName: submittedName,
@@ -204,55 +221,11 @@ export default function CreateTelecallerPage({ onAccountCreated }) {
         console.log('Temporary Password:', created.temporaryPassword);
       }
 
-      const newAccount = normalizeTelecaller(
-        {
-          ...(typeof created === 'object' ? created : {}),
-          fullName: created?.fullName || submittedName,
-          mobileNumber: created?.mobileNumber || submittedMobile,
-          email: submittedEmail || created?.email || '-',
-          username: submittedUsername || created?.username || '-',
-          permissions,
-        },
-        0
-      );
-      newAccount.sNo = newAccount.rawId || Date.now();
-      newAccount.date =
-        newAccount.date !== '-'
-          ? newAccount.date
-          : new Date().toLocaleDateString('en-GB', {
-              day: '2-digit',
-              month: 'short',
-              year: 'numeric',
-            });
-
-      // Add immediately so the newly created account always appears in the table
-      setTelecallers((prev) => {
-        const exists = prev.some(
-          (item) =>
-            (newAccount.rawId && item.rawId === newAccount.rawId) ||
-            (newAccount.mobile !== '-' && item.mobile === newAccount.mobile)
-        );
-        return exists ? prev : [newAccount, ...prev];
-      });
-
-      // Sync with DB only if a non-empty list is returned
-      try {
-        const listRes = await managerAdminApi.getTelecallers();
-        const list = Array.isArray(listRes)
-          ? listRes
-          : listRes?.telecallers || listRes?.data || [];
-        if (list.length > 0) {
-          setTelecallers(list.map((tc, idx) => normalizeTelecaller(tc, idx)));
-        }
-      } catch {
-        // Keep the newly added row visible if refresh fails
-      }
-
+      await loadTelecallers();
       handleClear();
-      setSubmitting(false);
 
       if (typeof onAccountCreated === 'function') {
-        onAccountCreated(newAccount);
+        onAccountCreated(created);
       } else if (created?.temporaryPassword) {
         alert(
           `Telecaller "${submittedName}" created successfully!\n\nTemporary Password: ${created.temporaryPassword}`
@@ -261,22 +234,29 @@ export default function CreateTelecallerPage({ onAccountCreated }) {
         alert(`Telecaller account "${submittedName}" created successfully!`);
       }
     } catch (err) {
-      setSubmitting(false);
-      alert(err?.message || 'Failed to create telecaller account.');
+      alert(err?.message || 'Failed to save telecaller account.');
     } finally {
       setSubmitting(false);
     }
   };
 
-  const handleDelete = (sNo) => {
-    if (window.confirm('Are you sure you want to delete this telecaller?')) {
-      setTelecallers((prev) => prev.filter((item) => item.sNo !== sNo));
-      if (editingTarget?.sNo === sNo) {
+  const handleDelete = async (account) => {
+    const targetId = account?.rawId || account?.sNo;
+    if (!window.confirm('Are you sure you want to delete this telecaller?')) {
+      return;
+    }
+
+    try {
+      await deleteTelecallerBackend(targetId);
+      await loadTelecallers();
+      if (editingTarget?.sNo === account.sNo) {
         handleClear();
       }
-      if (fullDetailsAccount?.sNo === sNo) {
+      if (fullDetailsAccount?.sNo === account.sNo) {
         setFullDetailsAccount(null);
       }
+    } catch (err) {
+      alert(err?.message || 'Failed to delete telecaller from backend.');
     }
   };
 
@@ -781,7 +761,7 @@ export default function CreateTelecallerPage({ onAccountCreated }) {
                           </button>
                           <button
                             type="button"
-                            onClick={() => handleDelete(a.sNo)}
+                            onClick={() => handleDelete(a)}
                             title="Delete Telecaller"
                             className="ct-icon-action red"
                           >

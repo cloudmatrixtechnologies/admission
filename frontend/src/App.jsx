@@ -12,6 +12,7 @@ import {
 // Session Context & Warning Modal
 import { AuthProvider, useAuth } from './context/AuthContext';
 import SessionWarningModal from './components/auth/SessionWarningModal';
+import ForcePasswordChangeGate from './components/auth/ForcePasswordChangeGate';
 
 // 1. Prabhu: Student Public Website Components
 import Navbar from './components/common/Navbar';
@@ -106,7 +107,8 @@ function clearCachedUser() {
 // Protected Wrapper for Admin Portals
 // ==========================================
 function ProtectedAdminRoute({ children, allowedRoles = [] }) {
-  const { user, isAuthenticated, loadingAuth } = useAuth();
+  const navigate = useNavigate();
+  const { user, setUser, handleLogout, isAuthenticated, loadingAuth } = useAuth();
 
   if (loadingAuth) {
     return (
@@ -129,7 +131,38 @@ function ProtectedAdminRoute({ children, allowedRoles = [] }) {
     return <Navigate to="/login" replace />;
   }
 
-  return children;
+  const onForceLogout = async () => {
+    if (typeof handleLogout === 'function') {
+      await handleLogout();
+    }
+    clearCachedUser();
+    navigate('/login', { replace: true });
+  };
+
+  return (
+    <ForcePasswordChangeGate
+      user={activeUser}
+      onLogout={onForceLogout}
+      onPasswordChanged={() => {
+        if (typeof setUser === 'function') {
+          setUser((prev) => (prev ? { ...prev, mustChangePassword: false } : prev));
+        }
+        try {
+          const cached = readCachedUser();
+          if (cached) {
+            localStorage.setItem(
+              'admizan_auth_user_v1',
+              JSON.stringify({ ...cached, mustChangePassword: false })
+            );
+          }
+        } catch {
+          // Ignore storage errors
+        }
+      }}
+    >
+      {children}
+    </ForcePasswordChangeGate>
+  );
 }
 
 function ProtectedStudentRoute({ children }) {
