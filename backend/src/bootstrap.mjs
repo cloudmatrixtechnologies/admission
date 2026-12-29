@@ -26,6 +26,9 @@ const ALLOWED_PARAMETERS = new Set([
     "JWT_SECRET",
     "OTP_HMAC_SECRET",
     "FRONTEND_URLS",
+    "CLOUDINARY_CLOUD_NAME",
+    "CLOUDINARY_API_KEY",
+    "CLOUDINARY_API_SECRET",
 ]);
 
 const REQUIRED_PARAMETERS = new Set([
@@ -44,6 +47,9 @@ const REQUIRED_PARAMETERS = new Set([
     "VALKEY_HOST",
     "VALKEY_CACHE_NAME",
     "VALKEY_USER_ID",
+    "CLOUDINARY_CLOUD_NAME",
+    "CLOUDINARY_API_KEY",
+    "CLOUDINARY_API_SECRET",
 ]);
 
 async function loadProductionParameters() {
@@ -161,8 +167,12 @@ async function loadProductionParameters() {
 try {
     await loadProductionParameters();
 
-    // Import the application only after SSM loading.
-    // This allows env.mjs to validate the loaded variables.
+    // Connect Valkey before importing routes that initialize RedisStore.
+    const { connectValkey } = await import("./config/valkey.mjs");
+    await connectValkey();
+
+    // Import the application only after SSM loading and Valkey connection.
+    // This allows env.mjs and RedisStore to initialize safely.
     await import("./server.mjs");
 } catch (error) {
     console.error(
