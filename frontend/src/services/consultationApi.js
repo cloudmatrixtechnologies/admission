@@ -1,18 +1,45 @@
 import { request } from "./apiClient";
 
+const BASE = import.meta.env?.VITE_CONSULTATION_BASE || "/consultationAdmin";
+const FALLBACK_BASE = BASE === "/consultationAdmin" ? "/consultation" : null;
+
+async function requestWithPrefixFallback(path, options = {}) {
+  try {
+    return await request(`${BASE}${path}`, options);
+  } catch (err) {
+    if (err?.status === 404 && FALLBACK_BASE) {
+      return request(`${FALLBACK_BASE}${path}`, options);
+    }
+    throw err;
+  }
+}
+
 export const consultationApi = {
-  getDashboard: () => request("/consultation/dashboard"),
-
-  // Consultation Staff management (Consultation Admin)
+  getDashboard: () => requestWithPrefixFallback("/dashboard", { method: "GET" }),
   createStaff: (payload) =>
-    request("/consultation/staff", { method: "POST", body: JSON.stringify(payload) }),
-  getStaff: () => request("/consultation/staff"),
+    requestWithPrefixFallback("/staff", { method: "POST", body: payload }),
+  getStaff: () => requestWithPrefixFallback("/staff", { method: "GET" }),
   updateStaff: (staffId, payload) =>
-    request(`/consultation/staff/${staffId}`, { method: "PATCH", body: JSON.stringify(payload) }),
+    requestWithPrefixFallback(`/staff/${staffId}`, {
+      method: "PATCH",
+      body: payload,
+    }),
   deleteStaff: (staffId) =>
-    request(`/consultation/staff/${staffId}`, { method: "DELETE" }),
-
-  // Consultation Staff activation (OTP)
+    requestWithPrefixFallback(`/staff/${staffId}`, { method: "DELETE" }),
   activateStaff: (payload) =>
-    request("/consultation/staff/activate", { method: "POST", body: JSON.stringify(payload) }),
+    requestWithPrefixFallback("/staff/activate", {
+      method: "POST",
+      body: payload,
+    }),
 };
+
+export const {
+  getDashboard,
+  createStaff,
+  getStaff,
+  updateStaff,
+  deleteStaff,
+  activateStaff,
+} = consultationApi;
+
+export default consultationApi;

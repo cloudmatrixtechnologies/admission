@@ -1,17 +1,253 @@
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import './StudentFullDetailsPage.css';
+import { documentsApi } from '../../services/apiClient';
+
+const DEFAULT_DOCUMENT_SLOTS = [
+  {
+    key: 'tenthMarksheet',
+    title: '10th Marksheet',
+    sub: 'SSLC Original / Scanned Copy',
+  },
+  {
+    key: 'twelfthMarksheet',
+    title: '12th Marksheet',
+    sub: 'HSC Original / Scanned Copy',
+  },
+  {
+    key: 'aadhaarCard',
+    title: 'Aadhaar Card',
+    sub: 'Government ID Proof',
+  },
+  {
+    key: 'communityCertificate',
+    title: 'Community Certificate',
+    sub: 'Category / Caste Proof',
+  },
+  {
+    key: 'transferCertificate',
+    title: 'Transfer Certificate (TC)',
+    sub: 'Last Attended Institution',
+  },
+];
+
+function canonicalDocKey(str = '') {
+  return String(str).trim().toLowerCase().replace(/[^a-z0-9]/g, '');
+}
+
+function isImageDoc(doc) {
+  const mime = String(doc?.originalMimeType || doc?.mimeType || '').toLowerCase();
+  const name = String(doc?.originalFileName || doc?.fileName || '').toLowerCase();
+  return mime.startsWith('image/') || /\.(jpg|jpeg|png|webp)$/.test(name);
+}
+
+function formatDate(val) {
+  if (!val) return '—';
+  const d = new Date(val);
+  if (Number.isNaN(d.getTime())) return String(val);
+  return d.toLocaleDateString('en-GB', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+  });
+}
 
 export default function StudentFullDetailsPage({
   student,
   admittedLeads = [],
+  currentUserRole = 'College Admin',
   onBack,
   onSelectStudent,
 }) {
   const [showAdmittedTable, setShowAdmittedTable] = useState(false);
 
+  const [backendDocuments, setBackendDocuments] = useState([]);
+  const [loadingDocs, setLoadingDocs] = useState(false);
+  const [docActionKey, setDocActionKey] = useState('');
+  const [previewDoc, setPreviewDoc] = useState(null);
+  const [isScreenBlurred, setIsScreenBlurred] = useState(false);
+
+  const studentId = student?.id || student?._id || student?.studentId;
+
+  const closePreview = () => {
+    setPreviewDoc((prev) => {
+      if (prev?.isObjectUrl && prev?.url) {
+        URL.revokeObjectURL(prev.url);
+      }
+      return null;
+    });
+  };
+
+  useEffect(() => {
+    if (!studentId || showAdmittedTable) {
+      return;
+    }
+
+    let active = true;
+    setLoadingDocs(true);
+
+    documentsApi
+      .listDocuments(studentId)
+      .then((list) => {
+        if (!active) return;
+        setBackendDocuments(Array.isArray(list) ? list : []);
+      })
+      .catch(() => {
+        if (!active) return;
+        setBackendDocuments([]);
+      })
+      .finally(() => {
+        if (active) setLoadingDocs(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [studentId, showAdmittedTable]);
+
+  // Deterrent protections active only while preview modal is open
+  useEffect(() => {
+    if (!previewDoc) {
+      setIsScreenBlurred(false);
+      return;
+    }
+
+    const handleKeyDown = (e) => {
+      const key = String(e.key || '').toLowerCase();
+      const ctrlOrMeta = e.ctrlKey || e.metaKey;
+
+      if (e.key === 'PrintScreen') {
+        e.preventDefault();
+        setIsScreenBlurred(true);
+        try {
+          navigator.clipboard?.writeText('');
+        } catch {
+          // Ignore clipboard errors
+        }
+        setTimeout(() => setIsScreenBlurred(false), 1500);
+        return;
+      }
+
+      if (ctrlOrMeta && ['s', 'p', 'c', 'u', 'x'].includes(key)) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    };
+
+    const handleBlur = () => setIsScreenBlurred(true);
+    const handleFocus = () => setIsScreenBlurred(false);
+    const handleVisibilityChange = () => {
+      setIsScreenBlurred(document.hidden);
+    };
+
+    window.addEventListener('keydown', handleKeyDown, true);
+    window.addEventListener('blur', handleBlur);
+    window.addEventListener('focus', handleFocus);
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown, true);
+      window.removeEventListener('blur', handleBlur);
+      window.removeEventListener('focus', handleFocus);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
+  }, [previewDoc]);
+
+  const documentSlots = useMemo(() => {
+    const defaultByKey = new Map(
+      DEFAULT_DOCUMENT_SLOTS.map((s) => [canonicalDocKey(s.title), s])
+    );
+
+    const slotMap = new Map(
+      DEFAULT_DOCUMENT_SLOTS.map((s) => [
+        s.key,
+        { ...s, isCustom: false, doc: null },
+      ])
+    );
+    const customDocs = [];
+
+    const ordered = [...backendDocuments].reverse();
+    for (const doc of ordered) {
+      const docId = doc?.id || doc?._id;
+      const canonicalType = canonicalDocKey(doc?.documentType || doc?.title || '');
+      const matchedDefault = defaultByKey.get(canonicalType);
+
+      if (matchedDefault) {
+        slotMap.set(matchedDefault.key, {
+          ...matchedDefault,
+          isCustom: false,
+          doc: { ...doc, id: docId },
+        });
+      } else {
+        const existingIdx = customDocs.findIndex(
+          (item) =>
+            (item.doc?.id && item.doc.id === docId) ||
+            canonicalDocKey(item.title) === canonicalType
+        );
+        const mapped = {
+          key: `custom_${docId || customDocs.length}`,
+          title: doc?.documentType || 'Additional Certificate',
+          sub: 'Additional / Extra-Curricular Certificate',
+          isCustom: true,
+          doc: { ...doc, id: docId },
+        };
+        if (existingIdx >= 0) {
+          customDocs[existingIdx] = mapped;
+        } else {
+          customDocs.push(mapped);
+        }
+      }
+    }
+
+    return [...Array.from(slotMap.values()), ...customDocs];
+  }, [backendDocuments]);
+
+  const handlePreviewDoc = async (slot) => {
+    const doc = slot?.doc;
+    const docId = doc?.id || doc?._id;
+    if (!doc || !studentId || !docId) return;
+
+    const actionId = `view_${docId}`;
+    setDocActionKey(actionId);
+    try {
+      const result = await documentsApi.getViewBlobUrl(studentId, docId);
+      if (!result?.url) {
+        window.alert(
+          result?.status === 403
+            ? 'You do not have permission to view this document.'
+            : 'Document preview is not available right now.'
+        );
+        return;
+      }
+
+      const resolvedMime =
+        result.mimeType || doc.originalMimeType || doc.mimeType || '';
+      setPreviewDoc({
+        title: slot.title,
+        fileName: doc.originalFileName || doc.fileName || slot.title,
+        mimeType: resolvedMime,
+        url: result.url,
+        isObjectUrl: Boolean(result.isObjectUrl),
+        isImage:
+          String(resolvedMime).toLowerCase().startsWith('image/') ||
+          isImageDoc(doc),
+        doc,
+      });
+    } catch (err) {
+      window.alert(err?.message || 'Unable to load document preview.');
+    } finally {
+      setDocActionKey('');
+    }
+  };
+
   if (!student) return null;
 
-  // View after Accept: Admitted Leads Table matching the screenshot ("accept the leads after admitted")
+  const uploadedDocsCount = documentSlots.filter((s) => Boolean(s.doc)).length;
+  const watermarkText = `${currentUserRole} • VIEW ONLY • ${student.studentId || student.id || ''}`;
+  const pdfViewerUrl = previewDoc?.url
+    ? `${previewDoc.url}${previewDoc.url.includes('#') ? '&' : '#'}toolbar=0&navpanes=0&scrollbar=0`
+    : '';
+
+  // View after Accept: Admitted Leads Table
   if (showAdmittedTable) {
     return (
       <div className="sfd-container">
@@ -94,7 +330,7 @@ export default function StudentFullDetailsPage({
                       <div style={{ fontSize: '11px', color: '#64748b' }}>({row.percentage12}%)</div>
                     </td>
                     <td style={{ fontWeight: 600, color: '#334155' }}>
-                      {row.allInterestedCourses.join(', ')}
+                      {(row.allInterestedCourses || []).join(', ')}
                     </td>
                     <td className="center">
                       <span
@@ -285,7 +521,7 @@ export default function StudentFullDetailsPage({
                   </tr>
                 </thead>
                 <tbody>
-                  {student.marks10.map((m, idx) => (
+                  {(student.marks10 || []).map((m, idx) => (
                     <tr key={idx}>
                       <td>{m.subject}</td>
                       <td className="score">
@@ -312,7 +548,7 @@ export default function StudentFullDetailsPage({
                   </tr>
                 </thead>
                 <tbody>
-                  {student.marks12.map((m, idx) => (
+                  {(student.marks12 || []).map((m, idx) => (
                     <tr key={idx}>
                       <td>{m.subject}</td>
                       <td className="score">
@@ -331,7 +567,7 @@ export default function StudentFullDetailsPage({
               <h4 className="sfd-box-title">Interested Courses</h4>
             </div>
             <div className="sfd-chips">
-              {student.allInterestedCourses.map((c, idx) => (
+              {(student.allInterestedCourses || []).map((c, idx) => (
                 <span key={idx} className={`sfd-chip ${idx === 0 ? 'primary' : ''}`}>
                   {c}
                 </span>
@@ -343,10 +579,12 @@ export default function StudentFullDetailsPage({
           <div className="sfd-box">
             <div className="sfd-box-header">
               <h4 className="sfd-box-title">Other Certificates</h4>
-              <span className="sfd-cert-badge">{student.certificates.length} Certificates</span>
+              <span className="sfd-cert-badge">
+                {(student.certificates || []).length} Certificates
+              </span>
             </div>
 
-            {student.certificates.length > 0 ? (
+            {(student.certificates || []).length > 0 ? (
               <div className="sfd-certs-grid">
                 {student.certificates.map((cert, idx) => (
                   <div key={idx} className="sfd-cert-card">
@@ -368,8 +606,144 @@ export default function StudentFullDetailsPage({
               </p>
             )}
           </div>
+
+          {/* Uploaded Documents (View-Only Desktop Grid) */}
+          <div className="sfd-box">
+            <div className="sfd-box-header">
+              <div>
+                <h4 className="sfd-box-title" style={{ marginBottom: '2px' }}>
+                  Documents ({uploadedDocsCount} / {documentSlots.length} Uploaded)
+                </h4>
+                <p style={{ fontSize: '12px', color: '#64748b', margin: 0 }}>
+                  View-only mode — downloads and saving are disabled.
+                </p>
+              </div>
+            </div>
+
+            {loadingDocs ? (
+              <p style={{ fontSize: '12.5px', color: '#64748b', margin: 0 }}>
+                Loading documents...
+              </p>
+            ) : (
+              <div className="sfd-docs-grid">
+                {documentSlots.map((slot) => {
+                  const doc = slot.doc;
+                  const isViewing = docActionKey === `view_${doc?.id || slot.key}`;
+
+                  return (
+                    <div key={slot.key} className="sfd-doc-card">
+                      <div className="sfd-doc-top">
+                        <div>
+                          <p className="sfd-doc-title">{slot.title}</p>
+                          <p className="sfd-doc-sub">
+                            {doc?.originalFileName || doc?.fileName || slot.sub}
+                          </p>
+                        </div>
+                        <span
+                          className={`sfd-doc-badge ${doc ? 'uploaded' : 'pending'}`}
+                        >
+                          {doc ? 'Uploaded' : 'Pending'}
+                        </span>
+                      </div>
+
+                      {doc?.createdAt && (
+                        <p className="sfd-doc-meta">
+                          Uploaded: {formatDate(doc.createdAt)}
+                          {doc.originalFormat
+                            ? ` • ${String(doc.originalFormat).toUpperCase()}`
+                            : ''}
+                        </p>
+                      )}
+
+                      {doc ? (
+                        <button
+                          type="button"
+                          className="sfd-doc-btn"
+                          disabled={isViewing}
+                          onClick={() => handlePreviewDoc(slot)}
+                        >
+                          {isViewing ? 'Opening...' : 'View Document'}
+                        </button>
+                      ) : (
+                        <p className="sfd-doc-meta">Not uploaded yet</p>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
         </div>
       </div>
+
+      {/* Protected View-Only Preview Modal */}
+      {previewDoc && (
+        <div
+          className="sfd-preview-backdrop sfd-no-capture"
+          onClick={closePreview}
+          onContextMenu={(e) => e.preventDefault()}
+          onDragStart={(e) => e.preventDefault()}
+        >
+          <div
+            className="sfd-preview-modal"
+            onClick={(e) => e.stopPropagation()}
+            onContextMenu={(e) => e.preventDefault()}
+          >
+            <div className="sfd-preview-head">
+              <div>
+                <h3 className="sfd-preview-title">
+                  {previewDoc.title} (View Only)
+                </h3>
+                <p className="sfd-doc-sub">{previewDoc.fileName}</p>
+              </div>
+              <button
+                type="button"
+                className="sfd-preview-close"
+                onClick={closePreview}
+              >
+                ✕
+              </button>
+            </div>
+
+            <div
+              className={`sfd-preview-body sfd-protected-surface ${
+                isScreenBlurred ? 'sfd-blurred' : ''
+              }`}
+              onContextMenu={(e) => e.preventDefault()}
+              onDragStart={(e) => e.preventDefault()}
+            >
+              {previewDoc.isImage && previewDoc.url ? (
+                <img
+                  src={previewDoc.url}
+                  alt={previewDoc.title}
+                  className="sfd-preview-img"
+                  draggable={false}
+                  onContextMenu={(e) => e.preventDefault()}
+                />
+              ) : previewDoc.url ? (
+                <iframe
+                  src={pdfViewerUrl}
+                  title={previewDoc.title}
+                  className="sfd-preview-iframe"
+                />
+              ) : (
+                <div className="sfd-preview-fallback">
+                  <p className="sfd-doc-title">{previewDoc.fileName}</p>
+                  <p className="sfd-doc-sub">Preview is unavailable.</p>
+                </div>
+              )}
+
+              <div className="sfd-watermark-overlay" aria-hidden="true">
+                {Array.from({ length: 12 }).map((_, i) => (
+                  <span key={i} className="sfd-watermark-text">
+                    {watermarkText}
+                  </span>
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

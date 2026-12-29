@@ -1,14 +1,20 @@
+// reportService.mjs (top of file)
+import mongoose from "mongoose";
 import Lead from "../leads/leadModel.mjs";
 
 const buildMatchFilter = (filters = {}) => {
   const match = {};
 
   if (filters.assignedTelecaller) {
-    match.assignedTelecaller = filters.assignedTelecaller;
+    match.assignedTelecaller = new mongoose.Types.ObjectId(
+      filters.assignedTelecaller
+    );
   }
 
   if (filters.assignedAdmin) {
-    match.assignedAdmin = filters.assignedAdmin;
+    match.assignedAdmin = new mongoose.Types.ObjectId(
+      filters.assignedAdmin
+    );
   }
 
   if (filters.assignedAdminRole) {

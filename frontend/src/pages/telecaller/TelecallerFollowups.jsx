@@ -1,59 +1,173 @@
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import './TelecallerFollowups.css';
+import { telecallerApi } from '../../services/telecallerApi';
+import { leadApi } from '../../services/apiClient';
 
-const INITIAL_FOLLOWUPS = [
-  { id: 'FU-301', leadId: 'AP-1001', studentName: 'Arun Kumar', mobile: '9876543210', scheduledTime: 'Today, 10:30 AM', timeSlot: 'Morning', notes: 'Need fee concession details for B.E CSE; ', status: 'Pending' },
-  { id: 'FU-302', leadId: 'AP-1004', studentName: 'Kavya M', mobile: '9876501234', scheduledTime: 'Today, 11:45 AM', timeSlot: 'Morning', notes: 'Parent consultation discussion regardi', status: 'Completed' },
-  { id: 'FU-303', leadId: 'AP-1006', studentName: 'Divya S', mobile: '9567812345', scheduledTime: 'Today, 01:15 PM', timeSlot: 'Afternoon', notes: 'B.Sc CS scholarship percentage verified; ', status: 'Completed' },
-  { id: 'FU-304', leadId: 'AP-1008', studentName: 'Hari Prasath', mobile: '9156784321', scheduledTime: 'Today, 02:30 PM', timeSlot: 'Afternoon', notes: 'Seat reservation confirmation call for B.Tech IT', status: 'Pending' },
-  { id: 'FU-305', leadId: 'AP-1009', studentName: 'Keerthana S', mobile: '9443218765', scheduledTime: 'Today, 04:00 PM', timeSlot: 'Evening', notes: 'Hostel accommodation and bus route clarity requested', status: 'Pending' },
-  { id: 'FU-306', leadId: 'AP-1011', studentName: 'Surya R', mobile: '9123451122', scheduledTime: 'Yesterday, 04:30 PM', timeSlot: 'Evening', notes: 'Ringing not answered; reschedule ', status: 'Overdue' },
-  { id: 'FU-307', leadId: 'AP-1012', studentName: 'Sneha P', mobile: '9988776655', scheduledTime: 'Yesterday, 05:00 PM', timeSlot: 'Evening', notes: 'Comparing with Anna University affiliated ', status: 'Overdue' },
-];
+const STATUS_LABELS = {
+  pending: 'Pending',
+  completed: 'Completed',
+  missed: 'Overdue',
+};
+
+const getBadgeClass = (status) => {
+  if (status === 'completed') return 'completed';
+  if (status === 'missed') return 'overdue';
+  return 'pending';
+};
 
 export default function TelecallerFollowups() {
-  const [followups, setFollowups] = useState(INITIAL_FOLLOWUPS);
+  const [followups, setFollowups] = useState([]);
   const [searchTerm, setSearchTerm] = useState('');
-  const [statusFilter, setStatusFilter] = useState('All');
-  const [slotFilter, setSlotFilter] = useState('All');
+  const [statusFilter, setStatusFilter] = useState('');
+  const [slotFilter, setSlotFilter] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [updatingId, setUpdatingId] = useState('');
+  const [error, setError] = useState('');
+  const [successMsg, setSuccessMsg] = useState('');
 
-  // Toggle Pending <-> Completed
-  const handleToggleStatus = (id) => {
-    setFollowups((prev) =>
-      prev.map((item) => {
-        if (item.id === id) {
-          const nextStatus = item.status === 'Completed' ? 'Pending' : 'Completed';
-          return { ...item, status: nextStatus };
-        }
-        return item;
-      })
-    );
+  // Discussion Notes / Reason modal state
+  const [noteItem, setNoteItem] = useState(null);
+  const [noteReason, setNoteReason] = useState('');
+  const [noteText, setNoteText] = useState('');
+  const [savingNote, setSavingNote] = useState(false);
+
+  const loadFollowups = useCallback(async () => {
+    setLoading(true);
+    setError('');
+    try {
+      const data = await telecallerApi.getFollowUps({
+        status: statusFilter || undefined,
+        timeSlot: slotFilter || undefined,
+      });
+      setFollowups(Array.isArray(data) ? data : []);
+    } catch (err) {
+      setError(err?.message || 'Failed to fetch follow-ups.');
+    } finally {
+      setLoading(false);
+    }
+  }, [statusFilter, slotFilter]);
+
+  useEffect(() => {
+    loadFollowups();
+  }, [loadFollowups]);
+
+  const showSuccess = (msg) => {
+    setSuccessMsg(msg);
+    setTimeout(() => setSuccessMsg(''), 3000);
   };
 
-  const filteredFollowups = followups.filter((item) => {
-    const matchesSearch =
-      item.studentName.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      item.leadId.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      item.mobile.includes(searchTerm);
-
-    const matchesStatus = statusFilter === 'All' || item.status === statusFilter;
-    const matchesSlot = slotFilter === 'All' || item.timeSlot === slotFilter;
-
-    return matchesSearch && matchesStatus && matchesSlot;
-  });
-
-  const getBadgeClass = (status) => {
-    switch (status) {
-      case 'Completed': return 'completed';
-      case 'Overdue': return 'overdue';
-      default: return 'pending';
+  const handleToggleStatus = async (item) => {
+    const nextStatus = item.status === 'completed' ? 'pending' : 'completed';
+    setUpdatingId(item.followUpId);
+    setError('');
+    try {
+      await leadApi.updateFollowUpStatus(item.leadId, item.followUpId, {
+        status: nextStatus,
+      });
+      setFollowups((prev) =>
+        prev.map((row) =>
+          row.followUp?._id === item.followUpId
+            ? { ...row, followUp: { ...row.followUp, status: nextStatus } }
+            : row
+        )
+      );
+      showSuccess(`Follow-up marked as ${STATUS_LABELS[nextStatus]}.`);
+    } catch (err) {
+      setError(err?.message || 'Failed to update follow-up status.');
+    } finally {
+      setUpdatingId('');
     }
   };
 
-  const totalCount = followups.length;
-  const completedCount = followups.filter((f) => f.status === 'Completed').length;
-  const pendingCount = followups.filter((f) => f.status === 'Pending').length;
-  const overdueCount = followups.filter((f) => f.status === 'Overdue').length;
+  // Open Notes & Reason box
+  const openNoteModal = (item) => {
+    setNoteItem(item);
+    const existing = item.rawNotes || '';
+    if (existing.includes(' | ')) {
+      const [reasonPart, ...rest] = existing.split(' | ');
+      setNoteReason(reasonPart.trim());
+      setNoteText(rest.join(' | ').trim());
+    } else {
+      setNoteReason('');
+      setNoteText(existing);
+    }
+    setError('');
+  };
+
+  // Save Notes & Reason
+  const handleSaveNote = async (e) => {
+    e.preventDefault();
+    if (!noteItem) return;
+
+    const combined = [noteReason.trim(), noteText.trim()]
+      .filter(Boolean)
+      .join(' | ');
+
+    if (!combined) {
+      setError('Please enter a reason or note.');
+      return;
+    }
+
+    setSavingNote(true);
+    setError('');
+    try {
+      // Log remarks to backend call logs
+      await leadApi.addCallLog(noteItem.leadId, {
+        outcome: noteItem.status === 'completed' ? 'connected' : 'follow_up',
+        remarks: combined,
+      });
+
+      // Update UI row immediately
+      setFollowups((prev) =>
+        prev.map((row) =>
+          row.followUp?._id === noteItem.followUpId
+            ? { ...row, followUp: { ...row.followUp, notes: combined } }
+            : row
+        )
+      );
+
+      setNoteItem(null);
+      showSuccess('Discussion notes & reason saved.');
+    } catch (err) {
+      setError(err?.message || 'Failed to save discussion notes.');
+    } finally {
+      setSavingNote(false);
+    }
+  };
+
+  const normalizedFollowups = followups.map((row) => {
+    const fu = row.followUp || {};
+    const student = row.student || {};
+    return {
+      leadId: row.leadId,
+      followUpId: fu._id,
+      displayLeadId: student.studentId || row.leadId,
+      studentName: student.fullName || '—',
+      mobile: student.studentMobile || '—',
+      scheduledTime: fu.followUpDate
+        ? new Date(fu.followUpDate).toLocaleString()
+        : '—',
+      timeSlot: fu.timeSlot || '',
+      rawNotes: fu.notes || '',
+      notes: fu.notes || '—',
+      status: fu.status || 'pending',
+    };
+  });
+
+  const filteredFollowups = normalizedFollowups.filter((item) => {
+    const q = searchTerm.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      item.studentName.toLowerCase().includes(q) ||
+      String(item.displayLeadId).toLowerCase().includes(q) ||
+      String(item.mobile).includes(q)
+    );
+  });
+
+  const totalCount = normalizedFollowups.length;
+  const completedCount = normalizedFollowups.filter((f) => f.status === 'completed').length;
+  const pendingCount = normalizedFollowups.filter((f) => f.status === 'pending').length;
+  const overdueCount = normalizedFollowups.filter((f) => f.status === 'missed').length;
 
   return (
     <div className="tcf-container">
@@ -62,11 +176,14 @@ export default function TelecallerFollowups() {
         <p className="tcf-breadcrumb">Admizan Panel / Telecaller / My Follow-ups</p>
       </div>
 
+      {error && <p className="tcf-alert tcf-alert-error">{error}</p>}
+      {successMsg && <p className="tcf-alert tcf-alert-success">{successMsg}</p>}
+
       {/* 4 Metric Summary Cards */}
       <div className="tcf-metrics-grid">
         <div className="tcf-metric-card">
           <div>
-            <p className="tcf-metric-label">Today's Follow-ups</p>
+            <p className="tcf-metric-label">Total Follow-ups</p>
             <h3 className="tcf-metric-val blue">{totalCount}</h3>
           </div>
           <div className="tcf-metric-icon blue">
@@ -140,10 +257,10 @@ export default function TelecallerFollowups() {
           onChange={(e) => setStatusFilter(e.target.value)}
           className="tcf-select"
         >
-          <option value="All">All Follow-up Status</option>
-          <option value="Pending">Pending</option>
-          <option value="Completed">Completed</option>
-          <option value="Overdue">Overdue</option>
+          <option value="">All Follow-up Status</option>
+          <option value="pending">Pending</option>
+          <option value="completed">Completed</option>
+          <option value="missed">Overdue</option>
         </select>
 
         <select
@@ -151,18 +268,18 @@ export default function TelecallerFollowups() {
           onChange={(e) => setSlotFilter(e.target.value)}
           className="tcf-select"
         >
-          <option value="All">All Time Slots</option>
-          <option value="Morning">Morning (09:00 AM - 12:00 PM)</option>
-          <option value="Afternoon">Afternoon (12:00 PM - 03:30 PM)</option>
-          <option value="Evening">Evening (03:30 PM - 07:00 PM)</option>
+          <option value="">All Time Slots</option>
+          <option value="morning">Morning (09:00 AM - 12:00 PM)</option>
+          <option value="afternoon">Afternoon (12:00 PM - 03:30 PM)</option>
+          <option value="evening">Evening (03:30 PM - 07:00 PM)</option>
         </select>
 
         <button
           type="button"
           onClick={() => {
             setSearchTerm('');
-            setStatusFilter('All');
-            setSlotFilter('All');
+            setStatusFilter('');
+            setSlotFilter('');
           }}
           className="tcf-btn-reset"
         >
@@ -170,7 +287,7 @@ export default function TelecallerFollowups() {
         </button>
       </div>
 
-      {/* Follow-ups Queue Table (Horizontal Scroll Enabled) */}
+      {/* Follow-ups Queue Table */}
       <div className="tcf-table-card">
         <div className="tcf-table-scroll">
           <table className="tcf-table">
@@ -186,43 +303,146 @@ export default function TelecallerFollowups() {
               </tr>
             </thead>
             <tbody>
-              {filteredFollowups.map((item) => (
-                <tr key={item.id} className="tcf-tr">
-                  <td className="tcf-td id-col">{item.leadId}</td>
-                  <td className="tcf-td name-col">{item.studentName}</td>
-                  <td className="tcf-td mobile-col">{item.mobile}</td>
-                  <td className="tcf-td time-col">{item.scheduledTime}</td>
-                  <td className="tcf-td notes-col">{item.notes}</td>
-                  <td className="tcf-td">
-                    <span className={`tcf-badge ${getBadgeClass(item.status)}`}>
-                      {item.status}
-                    </span>
-                  </td>
-                  <td className="tcf-td action-col">
-                    <button
-                      type="button"
-                      onClick={() => alert(`Calling ${item.studentName} (${item.mobile})... Opening Requirement Capture screen.`)}
-                      className="tcf-dial-btn"
-                    >
-                      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-                        <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z" />
-                      </svg>
-                      <span>Dial</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleToggleStatus(item.id)}
-                      className="tcf-status-btn"
-                    >
-                      {item.status === 'Completed' ? 'Mark Pending' : 'Mark Done'}
-                    </button>
+              {loading ? (
+                <tr>
+                  <td colSpan="7" className="tcf-td" style={{ textAlign: 'center' }}>
+                    Loading follow-ups...
                   </td>
                 </tr>
-              ))}
+              ) : filteredFollowups.length === 0 ? (
+                <tr>
+                  <td colSpan="7" className="tcf-td" style={{ textAlign: 'center' }}>
+                    No follow-ups found.
+                  </td>
+                </tr>
+              ) : (
+                filteredFollowups.map((item) => (
+                  <tr key={item.followUpId} className="tcf-tr">
+                    <td className="tcf-td id-col">{item.displayLeadId}</td>
+                    <td className="tcf-td name-col">{item.studentName}</td>
+                    <td className="tcf-td mobile-col">{item.mobile}</td>
+                    <td className="tcf-td time-col">{item.scheduledTime}</td>
+                    <td className="tcf-td notes-col">
+                      <button
+                        type="button"
+                        onClick={() => openNoteModal(item)}
+                        className="tcf-notes-cell-btn"
+                        title="Click to write notes and reason"
+                      >
+                        <span className="tcf-notes-text">
+                          {item.rawNotes || 'Add notes / reason...'}
+                        </span>
+                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                          <path d="M12 20h9" />
+                          <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
+                        </svg>
+                      </button>
+                    </td>
+                    <td className="tcf-td">
+                      <span className={`tcf-badge ${getBadgeClass(item.status)}`}>
+                        {STATUS_LABELS[item.status] || item.status}
+                      </span>
+                    </td>
+                    <td className="tcf-td action-col">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (item.mobile && item.mobile !== '—') {
+                            window.location.href = `tel:${item.mobile}`;
+                          }
+                        }}
+                        className="tcf-dial-btn"
+                      >
+                        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                          <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z" />
+                        </svg>
+                        <span>Dial</span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={updatingId === item.followUpId}
+                        onClick={() => handleToggleStatus(item)}
+                        className="tcf-status-btn"
+                      >
+                        {item.status === 'completed' ? 'Mark Pending' : 'Mark Done'}
+                      </button>
+                    </td>
+                  </tr>
+                ))
+              )}
             </tbody>
           </table>
         </div>
       </div>
+
+      {/* Discussion Notes & Reason Modal */}
+      {noteItem && (
+        <div
+          className="tcf-modal-backdrop"
+          onClick={() => !savingNote && setNoteItem(null)}
+        >
+          <div className="tcf-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="tcf-modal-header">
+              <h2 className="tcf-modal-title">
+                Discussion Notes — {noteItem.studentName}
+              </h2>
+              <button
+                type="button"
+                className="tcf-modal-close"
+                onClick={() => setNoteItem(null)}
+                disabled={savingNote}
+              >
+                ×
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveNote} className="tcf-modal-form">
+              <label className="tcf-field-label">
+                Reason
+                <input
+                  type="text"
+                  value={noteReason}
+                  onChange={(e) => setNoteReason(e.target.value)}
+                  placeholder="e.g. Fee concession inquiry, parent callback..."
+                  className="tcf-field-input"
+                  maxLength={200}
+                />
+              </label>
+
+              <label className="tcf-field-label">
+                Discussion Notes
+                <textarea
+                  rows="4"
+                  value={noteText}
+                  onChange={(e) => setNoteText(e.target.value)}
+                  placeholder="Write detailed discussion notes here..."
+                  className="tcf-field-textarea"
+                  maxLength={800}
+                  autoFocus
+                />
+              </label>
+
+              <div className="tcf-modal-actions">
+                <button
+                  type="button"
+                  className="tcf-btn-cancel"
+                  onClick={() => setNoteItem(null)}
+                  disabled={savingNote}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="tcf-btn-submit"
+                  disabled={savingNote}
+                >
+                  {savingNote ? 'Saving...' : 'Save Notes'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

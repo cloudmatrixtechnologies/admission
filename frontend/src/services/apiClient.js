@@ -108,13 +108,14 @@ export async function request(endpoint, options = {}) {
   const isStateChanging = ["POST", "PUT", "PATCH", "DELETE"].includes(method);
   const url = buildApiUrl(endpoint);
 
-  const isFormData =
-    typeof FormData !== "undefined" && rawBody instanceof FormData;
-  const isBlobOrBuffer =
-    (typeof Blob !== "undefined" && rawBody instanceof Blob) ||
-    (typeof ArrayBuffer !== "undefined" && ArrayBuffer.isView(rawBody));
-
   const hasBody = rawBody !== undefined && rawBody !== null;
+  const isFormData =
+    hasBody && typeof FormData !== "undefined" && rawBody instanceof FormData;
+  const isBlobOrBuffer =
+    hasBody &&
+    ((typeof Blob !== "undefined" && rawBody instanceof Blob) ||
+      (typeof ArrayBuffer !== "undefined" && ArrayBuffer.isView(rawBody)));
+
   const body =
     hasBody && !isFormData && !isBlobOrBuffer && typeof rawBody !== "string"
       ? JSON.stringify(rawBody)
@@ -260,11 +261,22 @@ export const superAdminApi = {
   },
 };
 
+export const superAdminConsultationApi = {
+  setStaffApproval: async (staffId, { status, permissions } = {}) => {
+    if (!staffId) throw new Error("Staff ID is required.");
+    const response = await apiClient.patch(
+      `/superAdmin/consultation-staff/${staffId}/approval`,
+      { status, permissions }
+    );
+    return response?.data ?? response;
+  },
+};
+
 export const familyApi = {
   getFamilyDetails: async (studentId) => {
     if (!studentId) throw new Error("Student ID is required.");
     const response = await apiClient.get(`/students/${studentId}/family`);
-    return response?.family ?? null;
+    return response?.data?.family ?? response?.family ?? null;
   },
 
   updateFamilyDetails: async (studentId, payload) => {
@@ -273,7 +285,100 @@ export const familyApi = {
       `/students/${studentId}/family`,
       payload
     );
-    return response?.family ?? null;
+    return response?.data?.family ?? response?.family ?? null;
+  },
+};
+
+export const documentsApi = {
+  listDocuments: async (studentId) => {
+    if (!studentId) return [];
+    try {
+      const response = await apiClient.get(`/students/${studentId}/documents`);
+      if (Array.isArray(response?.documents)) return response.documents;
+      if (Array.isArray(response?.data)) return response.data;
+      return [];
+    } catch (err) {
+      if (err?.status === 401 || err?.status === 403 || err?.status === 404) {
+        return [];
+      }
+      throw err;
+    }
+  },
+
+  getViewUrl: async (studentId, docId) => {
+    if (!studentId || !docId) return null;
+    try {
+      const response = await apiClient.get(
+        `/students/${studentId}/documents/${docId}/view`
+      );
+      return response?.viewUrl || response?.url || response?.data?.url || null;
+    } catch (err) {
+      if (err?.status === 401 || err?.status === 403 || err?.status === 404) {
+        return null;
+      }
+      throw err;
+    }
+  },
+
+  // Works for ALL admin/staff roles (binary stream) AND owner (JSON viewUrl)
+  getViewBlobUrl: async (studentId, docId) => {
+    if (!studentId || !docId) return { url: null, isObjectUrl: false };
+
+    const url = buildApiUrl(`/students/${studentId}/documents/${docId}/view`);
+    const storedToken = getStoredAuthToken();
+
+    const response = await fetch(url, {
+      method: "GET",
+      credentials: "include",
+      headers: {
+        ...(storedToken ? { Authorization: `Bearer ${storedToken}` } : {}),
+      },
+    });
+
+    if (!response.ok) {
+      if (
+        response.status === 401 ||
+        response.status === 403 ||
+        response.status === 404
+      ) {
+        return { url: null, isObjectUrl: false, status: response.status };
+      }
+      throw new Error(`Unable to load document (${response.status})`);
+    }
+
+    const contentType = response.headers.get("content-type") || "";
+    if (contentType.includes("application/json")) {
+      const data = await response.json().catch(() => null);
+      return {
+        url: data?.viewUrl || data?.url || data?.data?.url || null,
+        isObjectUrl: false,
+        mimeType: "",
+      };
+    }
+
+    const blob = await response.blob();
+    return {
+      url: URL.createObjectURL(blob),
+      isObjectUrl: true,
+      mimeType: contentType || blob.type || "",
+    };
+  },
+
+  getDownloadUrl: async (studentId, docId) => {
+    if (!studentId || !docId) return null;
+    try {
+      const response = await apiClient.get(
+        `/students/${studentId}/documents/${docId}/download`
+      );
+      return (
+        response?.downloadUrl || response?.url || response?.data?.url || null
+      );
+    } catch (err) {
+      if (err?.status === 401 || err?.status === 403 || err?.status === 404) {
+        return null;
+      }
+      throw err;
+    }
   },
 };
 
@@ -339,25 +444,40 @@ export function normalizeLead(raw) {
 export const leadApi = {
   createLead: async (payload) => {
     const response = await apiClient.post("/leads", payload);
-    return response?.lead ?? response?.data ?? response;
+    return normalizeLead(response?.data ?? response?.lead ?? response);
   },
 
   getLeads: async (params = {}) => {
     const response = await apiClient.get(`/leads${buildQueryString(params)}`);
-    return response?.leads ?? response?.data?.leads ?? response?.data ?? [];
+    const list = Array.isArray(response?.data)
+      ? response.data
+      : response?.leads ?? response?.data?.leads ?? [];
+    return list.map(normalizeLead).filter(Boolean);
   },
 
   getCallHistory: async (params = {}) => {
-    const response = await apiClient.get(
-      `/leads/call-history${buildQueryString(params)}`
-    );
-    return response?.history ?? response?.logs ?? response?.data ?? response;
+    try {
+      const response = await apiClient.get(
+        `/leads/call-history${buildQueryString(params)}`
+      );
+      const payload = response?.data ?? response;
+      return {
+        counts: payload?.counts ?? null,
+        count: payload?.count ?? 0,
+        logs: Array.isArray(payload?.data) ? payload.data : [],
+      };
+    } catch (err) {
+      if (err?.status === 403 || err?.status === 404) {
+        return { counts: null, count: 0, logs: [] };
+      }
+      throw err;
+    }
   },
 
   getLeadById: async (leadId) => {
     if (!leadId) throw new Error("Lead ID is required.");
     const response = await apiClient.get(`/leads/${leadId}`);
-    return response?.lead ?? response?.data ?? response;
+    return normalizeLead(response?.data ?? response?.lead ?? response);
   },
 
   getFamilyDetails: (leadOrStudentId) => getLeadFamilyDetails(leadOrStudentId),
@@ -368,13 +488,13 @@ export const leadApi = {
       `/leads/${leadId}/assign-telecaller`,
       payload
     );
-    return response?.lead ?? response?.data ?? response;
+    return normalizeLead(response?.data ?? response?.lead ?? response);
   },
 
   shareLead: async (leadId, payload) => {
     if (!leadId) throw new Error("Lead ID is required.");
     const response = await apiClient.patch(`/leads/${leadId}/share`, payload);
-    return response?.lead ?? response?.data ?? response;
+    return normalizeLead(response?.data ?? response?.lead ?? response);
   },
 
   updateCallStatus: async (leadId, payload) => {
@@ -383,16 +503,13 @@ export const leadApi = {
       `/leads/${leadId}/call-status`,
       payload
     );
-    return response?.lead ?? response?.data ?? response;
+    return normalizeLead(response?.data ?? response?.lead ?? response);
   },
 
   addCallLog: async (leadId, payload) => {
     if (!leadId) throw new Error("Lead ID is required.");
-    const response = await apiClient.post(
-      `/leads/${leadId}/call-logs`,
-      payload
-    );
-    return response?.callLog ?? response?.lead ?? response?.data ?? response;
+    const response = await apiClient.post(`/leads/${leadId}/call-logs`, payload);
+    return response?.data ?? response;
   },
 
   addFollowUp: async (leadId, payload) => {
@@ -401,7 +518,7 @@ export const leadApi = {
       `/leads/${leadId}/follow-ups`,
       payload
     );
-    return response?.followUp ?? response?.lead ?? response?.data ?? response;
+    return response?.data ?? response;
   },
 
   updateFollowUpStatus: async (leadId, followUpId, payload) => {
@@ -411,13 +528,13 @@ export const leadApi = {
       `/leads/${leadId}/follow-ups/${followUpId}/status`,
       payload
     );
-    return response?.followUp ?? response?.lead ?? response?.data ?? response;
+    return response?.data ?? response;
   },
 
   reviewLead: async (leadId, payload) => {
     if (!leadId) throw new Error("Lead ID is required.");
     const response = await apiClient.patch(`/leads/${leadId}/review`, payload);
-    return response?.lead ?? response?.data ?? response;
+    return normalizeLead(response?.data ?? response?.lead ?? response);
   },
 };
 

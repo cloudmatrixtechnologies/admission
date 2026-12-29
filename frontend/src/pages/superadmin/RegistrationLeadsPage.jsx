@@ -2,20 +2,10 @@ import React, { useEffect, useRef, useState } from "react";
 import "./RegistrationLeads.css";
 import StudentLeadDetailsPage from "./StudentLeadDetailsPage";
 
-const STORAGE_KEY = "admizan_registration_leads_v1";
-const UPDATE_EVENT = "admizan:registration-leads-updated";
-
 const RAW_API_BASE =
   (typeof import.meta !== "undefined" &&
     (import.meta.env?.VITE_API_BASE_URL || import.meta.env?.VITE_API_URL)) ||
   "http://localhost:8000/api";
-
-const TOKEN_STORAGE_KEYS = [
-  "auth_token",
-  "token",
-  "accessToken",
-  "admin_token",
-];
 
 const STUDENTS_ENDPOINT = "/api/students";
 
@@ -30,21 +20,6 @@ let lastFetchAt = 0;
 let rateLimitUntil = 0;
 const familyCache = new Map();
 
-function getStoredAuthHeaders() {
-  for (const key of TOKEN_STORAGE_KEYS) {
-    try {
-      const val =
-        localStorage.getItem(key) || sessionStorage.getItem(key) || "";
-      if (val) {
-        return { Authorization: `Bearer ${val}` };
-      }
-    } catch {
-      // Ignore storage access errors
-    }
-  }
-  return {};
-}
-
 export function normalizeRoleKey(role) {
   return String(role || "")
     .replace(/[\s_-]+/g, "")
@@ -54,38 +29,6 @@ export function normalizeRoleKey(role) {
 export function canViewRegistrationLeads(role) {
   const key = normalizeRoleKey(role);
   return key === "superadmin" || key === "manageradmin" || key === "manager";
-}
-
-export function getRegistrationLeads() {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    const parsed = raw ? JSON.parse(raw) : [];
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
-}
-
-export function addRegistrationLead(record) {
-  const current = getRegistrationLeads();
-  const next = [record, ...current];
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
-    window.dispatchEvent(new CustomEvent(UPDATE_EVENT, { detail: next }));
-  } catch {
-    // Ignore storage quota errors
-  }
-  return next;
-}
-
-export function subscribeRegistrationLeads(callback) {
-  const handler = () => callback(getRegistrationLeads());
-  window.addEventListener(UPDATE_EVENT, handler);
-  window.addEventListener("storage", handler);
-  return () => {
-    window.removeEventListener(UPDATE_EVENT, handler);
-    window.removeEventListener("storage", handler);
-  };
 }
 
 function buildUrl(path) {
@@ -133,7 +76,7 @@ function getRateLimitCooldownMs(res) {
   return DEFAULT_RATE_LIMIT_COOLDOWN_MS;
 }
 
-async function fetchStudentsFromBackend(isManualRetry = false) {
+export async function fetchStudentsFromBackend(isManualRetry = false) {
   const now = Date.now();
 
   if (now < rateLimitUntil) {
@@ -163,13 +106,11 @@ async function fetchStudentsFromBackend(isManualRetry = false) {
   inFlightFetchPromise = (async () => {
     try {
       const targetUrl = buildUrl(STUDENTS_ENDPOINT);
-      const authHeaders = getStoredAuthHeaders();
       const res = await fetch(targetUrl, {
         method: "GET",
         credentials: "include",
         headers: {
           Accept: "application/json",
-          ...authHeaders,
         },
       });
 
@@ -239,7 +180,6 @@ async function fetchStudentsFromBackend(isManualRetry = false) {
                   credentials: "include",
                   headers: {
                     Accept: "application/json",
-                    ...authHeaders,
                   },
                 }
               );
@@ -301,15 +241,19 @@ async function fetchStudentsFromBackend(isManualRetry = false) {
 }
 
 export default function RegistrationLeadsPage({ currentUserRole = "Super Admin" }) {
-  const [records, setRecords] = useState(() => getRegistrationLeads());
+  const [records, setRecords] = useState([]);
   const [selectedStudent, setSelectedStudent] = useState(null);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [rateLimitNotice, setRateLimitNotice] = useState("");
   const authBlockedRef = useRef(false);
 
-  const syncFromBackend = async (activeRef = { current: true }, isManualRetry = false) => {
+  const syncFromBackend = async (
+    activeRef = { current: true },
+    isManualRetry = false
+  ) => {
     if (!isManualRetry && authBlockedRef.current) {
-      setRecords(getRegistrationLeads());
+      setRecords([]);
+      setLoading(false);
       return;
     }
 
@@ -326,24 +270,10 @@ export default function RegistrationLeadsPage({ currentUserRole = "Super Admin" 
           : ""
       );
 
-      const localLeads = getRegistrationLeads();
-      const merged = new Map();
-      [...students, ...localLeads].forEach((item, idx) => {
-        const key = item.studentId || item.id || item._id || `stu-${idx}`;
-        if (!merged.has(key)) {
-          merged.set(key, item);
-        } else {
-          const existing = merged.get(key);
-          if (!existing.family && item.family) {
-            merged.set(key, { ...existing, family: item.family });
-          }
-        }
-      });
-
-      setRecords(Array.from(merged.values()));
+      setRecords(Array.isArray(students) ? students : []);
     } catch {
       if (!activeRef.current) return;
-      setRecords(getRegistrationLeads());
+      setRecords([]);
     } finally {
       if (activeRef.current) setLoading(false);
     }
@@ -355,28 +285,8 @@ export default function RegistrationLeadsPage({ currentUserRole = "Super Admin" 
     const activeRef = { current: true };
     syncFromBackend(activeRef, false);
 
-    const unsubscribe = subscribeRegistrationLeads((updatedLocal) => {
-      if (!activeRef.current) return;
-      setRecords((prev) => {
-        const merged = new Map();
-        [...prev, ...updatedLocal].forEach((item, idx) => {
-          const key = item.studentId || item.id || item._id || `stu-${idx}`;
-          if (!merged.has(key)) {
-            merged.set(key, item);
-          } else {
-            const existing = merged.get(key);
-            if (!existing.family && item.family) {
-              merged.set(key, { ...existing, family: item.family });
-            }
-          }
-        });
-        return Array.from(merged.values());
-      });
-    });
-
     return () => {
       activeRef.current = false;
-      unsubscribe();
     };
   }, [currentUserRole]);
 
@@ -431,7 +341,7 @@ export default function RegistrationLeadsPage({ currentUserRole = "Super Admin" 
         <p className="rl-empty-text">Loading registration leads...</p>
       ) : records.length === 0 ? (
         <p className="rl-empty-text">
-          No registered students found yet. Log in to backend or submit a registration.
+          No registered students found in backend yet.
         </p>
       ) : (
         <div className="rl-table-wrap">

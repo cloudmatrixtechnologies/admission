@@ -3,164 +3,6 @@ import "./AllLeads.css";
 import StudentLeadDetailsPage from "./StudentLeadDetailsPage";
 import { managerAdminApi } from "../../services/managerAdminApi";
 
-// Backend API connect aanadhum indha toggle-ai false-aaga maathavum
-const USE_DUMMY_API = true;
-
-const DUMMY_ALL_LEADS = [
-  {
-    _id: "67501a000000000000000001",
-    id: "AP-1001",
-    studentId: "ADM-2026-AP1001",
-    fullName: "Arun Kumar",
-    email: "arun.kumar@example.com",
-    parentRelationship: "father",
-    dateOfBirth: "2008-05-14T00:00:00.000Z",
-    gender: "male",
-    religion: "Hindu",
-    community: "BC",
-    student: { name: "Arun Kumar", tenth: 85, twelfth: 88 },
-    interestedCollege: { name: "AVS Engineering College" },
-    interestedCourses: [{ name: "B.E. CSE" }],
-    academic: {
-      board: "state",
-      currentEducationLevel: "12th",
-      courseName: "B.E. CSE",
-      courseDuration: "4 years",
-      streamOrGroup: "Maths Computer Science",
-      higherEducationPath: "engineering",
-      marksDetails: [
-        { subjectName: "Mathematics", marksObtained: 92, maximumMarks: 100, percentage: 92 },
-        { subjectName: "Physics", marksObtained: 86, maximumMarks: 100, percentage: 86 },
-        { subjectName: "Chemistry", marksObtained: 86, maximumMarks: 100, percentage: 86 },
-      ],
-    },
-    educationHistory: [
-      {
-        _id: "edu-1001-1",
-        educationLevel: "school",
-        schoolClass: "12th",
-        status: "completed",
-        qualificationName: "Higher Secondary (12th)",
-        courseName: "Maths Computer Science",
-        boardOrUniversity: "Tamil Nadu State Board",
-        institutionName: "Sri Vidya Mandir Hr Sec School",
-        totalMarksObtained: 528,
-        maximumTotalMarks: 600,
-        hasCurrentArrear: false,
-        currentArrearCount: 0,
-      },
-    ],
-    family: {
-      father: {
-        fullName: "Murugan K",
-        mobileNumber: "9876540001",
-        occupation: "Agriculture",
-        annualIncome: 350000,
-        education: "HSC",
-      },
-      mother: {
-        fullName: "Lakshmi M",
-        mobileNumber: "9876540002",
-        occupation: "Homemaker",
-        annualIncome: 0,
-        education: "SSLC",
-      },
-      annualFamilyIncome: 350000,
-      totalFamilyMembers: 4,
-      residentialAddress: "14 Gandhi Road, Fairlands",
-      district: "Salem",
-      state: "Tamil Nadu",
-      pincode: "636016",
-    },
-    status: "new",
-    createdAt: "2026-11-24T10:00:00.000Z",
-  },
-  {
-    _id: "67501a000000000000000002",
-    id: "AP-1002",
-    studentId: "ADM-2026-AP1002",
-    fullName: "Priya S",
-    email: "priya.s@example.com",
-    parentRelationship: "father",
-    dateOfBirth: "2008-08-21T00:00:00.000Z",
-    gender: "female",
-    religion: "Hindu",
-    community: "MBC",
-    student: { name: "Priya S", tenth: 78, twelfth: 82 },
-    interestedCollege: { name: "KSR Engineering College" },
-    interestedCourses: [{ name: "B.Sc. CS" }],
-    academic: {
-      board: "state",
-      currentEducationLevel: "12th",
-      courseName: "B.Sc. CS",
-      courseDuration: "3 years",
-      streamOrGroup: "Computer Science",
-      higherEducationPath: "arts_and_science",
-    },
-    educationHistory: [],
-    family: {
-      father: {
-        fullName: "Sundaram S",
-        mobileNumber: "9876540003",
-        occupation: "Business",
-        annualIncome: 450000,
-        education: "B.Com",
-      },
-      mother: {
-        fullName: "Kavitha S",
-        mobileNumber: "9876540004",
-        occupation: "Teacher",
-        annualIncome: 300000,
-        education: "M.A., B.Ed",
-      },
-      annualFamilyIncome: 750000,
-      totalFamilyMembers: 4,
-      residentialAddress: "22 Anna Salai, Tiruchengode",
-      district: "Namakkal",
-      state: "Tamil Nadu",
-      pincode: "637211",
-    },
-    status: "accepted",
-    createdAt: "2026-11-22T10:00:00.000Z",
-  },
-  {
-    _id: "67501a000000000000000003",
-    id: "AP-1003",
-    student: { name: "Vignesh R", tenth: 92, twelfth: 90 },
-    interestedCollege: { name: "AVS Engineering College" },
-    interestedCourses: [{ name: "B.E. AI & DS" }],
-    status: "rejected",
-    createdAt: "2026-11-20T10:00:00.000Z",
-  },
-  {
-    _id: "67501a000000000000000004",
-    id: "AP-1004",
-    student: { name: "Kavya M", tenth: 88, twelfth: 91 },
-    interestedCollege: { name: "KSR Engineering College" },
-    interestedCourses: [{ name: "B.E. CSE" }],
-    status: "under_review",
-    createdAt: "2026-11-25T10:00:00.000Z",
-  },
-  {
-    _id: "67501a000000000000000005",
-    id: "AP-1005",
-    student: { name: "Dinesh K", tenth: 80, twelfth: 84 },
-    interestedCollege: { name: "AVS Engineering College" },
-    interestedCourses: [{ name: "B.Sc. CS" }],
-    status: "follow_up",
-    createdAt: "2026-11-19T10:00:00.000Z",
-  },
-  {
-    _id: "67501a000000000000000006",
-    id: "AP-1006",
-    student: { name: "Divya S", tenth: 86, twelfth: 89 },
-    interestedCollege: { name: "KSR Engineering College" },
-    interestedCourses: [{ name: "B.E. AI & DS" }],
-    status: "converted",
-    createdAt: "2026-11-26T10:00:00.000Z",
-  },
-];
-
 function normalizeLead(lead) {
   const student =
     typeof lead.student === "object" && lead.student !== null ? lead.student : {};
@@ -179,7 +21,7 @@ function normalizeLead(lead) {
     return str.endsWith("%") ? str : `${str}%`;
   };
 
-  const resolvedName = student.name || lead.fullName || lead.name || "N/A";
+  const resolvedName = student.fullName || student.name || lead.fullName || lead.name || "N/A";
   const resolvedCollege =
     college.name ||
     college.collegeName ||
@@ -222,7 +64,7 @@ function normalizeLead(lead) {
 
   return {
     _id: lead._id || lead.id,
-    displayId: lead.id || student.personalId || lead.studentId || lead._id || "N/A",
+    displayId: lead.personalId || lead.id || student.personalId || lead.studentId || lead._id || "N/A",
     name: resolvedName,
     college: resolvedCollege,
     course: resolvedCourse,
@@ -283,18 +125,15 @@ async function fetchLeadsFromApi() {
         : assignedRes.value?.leads || assignedRes.value?.data || assignedRes.value?.students || []
       : [];
 
-  const merged = [...unassignedList, ...assignedList];
-  return merged.map(normalizeLead);
+  return [...unassignedList, ...assignedList].map(normalizeLead);
 }
 
 export default function AllLeadsPage({
   onViewStudentDetails,
   currentUserRole = "Manager Admin",
 }) {
-  const [leads, setLeads] = useState(() =>
-    USE_DUMMY_API ? DUMMY_ALL_LEADS.map(normalizeLead) : []
-  );
-  const [loading, setLoading] = useState(!USE_DUMMY_API);
+  const [leads, setLeads] = useState([]);
+  const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState("");
   const [collegeFilter, setCollegeFilter] = useState("All Colleges");
   const [courseFilter, setCourseFilter] = useState("All Courses");
@@ -309,12 +148,6 @@ export default function AllLeadsPage({
   const datePickerRef = useRef(null);
 
   useEffect(() => {
-    if (USE_DUMMY_API) {
-      setLeads(DUMMY_ALL_LEADS.map(normalizeLead));
-      setLoading(false);
-      return;
-    }
-
     let isMounted = true;
     setLoading(true);
     fetchLeadsFromApi()
@@ -389,7 +222,7 @@ export default function AllLeadsPage({
   };
 
   const formatStatusLabel = (status) =>
-    STATUS_LABELS[status] || status.replaceAll("_", " ");
+    STATUS_LABELS[status] || String(status || "").replaceAll("_", " ");
 
   const formatDisplayDate = (dateStr) => {
     if (!dateStr) return "";
@@ -405,12 +238,8 @@ export default function AllLeadsPage({
     if (appliedRange.start && appliedRange.end) {
       return `${formatDisplayDate(appliedRange.start)} - ${formatDisplayDate(appliedRange.end)}`;
     }
-    if (appliedRange.start) {
-      return `From ${formatDisplayDate(appliedRange.start)}`;
-    }
-    if (appliedRange.end) {
-      return `Until ${formatDisplayDate(appliedRange.end)}`;
-    }
+    if (appliedRange.start) return `From ${formatDisplayDate(appliedRange.start)}`;
+    if (appliedRange.end) return `Until ${formatDisplayDate(appliedRange.end)}`;
     return "Select Date Range";
   };
 
@@ -461,7 +290,6 @@ export default function AllLeadsPage({
   });
 
   const hasActiveDate = Boolean(appliedRange.start || appliedRange.end);
-
   const totalLeadsCount = leads.length;
   const newLeadsCount = leads.filter((l) => l.status === "new").length;
   const inProgressCount = leads.filter((l) => IN_PROGRESS_STATUSES.has(l.status)).length;
@@ -636,18 +464,10 @@ export default function AllLeadsPage({
               </div>
 
               <div className="al-date-actions">
-                <button
-                  type="button"
-                  onClick={handleClearDate}
-                  className="al-date-clear-btn"
-                >
+                <button type="button" onClick={handleClearDate} className="al-date-clear-btn">
                   Clear
                 </button>
-                <button
-                  type="button"
-                  onClick={handleApplyDate}
-                  className="al-date-apply-btn"
-                >
+                <button type="button" onClick={handleApplyDate} className="al-date-apply-btn">
                   Apply Range
                 </button>
               </div>
@@ -679,7 +499,6 @@ export default function AllLeadsPage({
                   </td>
                 </tr>
               ) : (
-                filteredLeads.length > 0 &&
                 filteredLeads.map((lead) => (
                   <tr key={lead._id}>
                     <td className="al-td-bold">{lead.displayId}</td>
@@ -720,7 +539,7 @@ export default function AllLeadsPage({
             </div>
             <p className="al-empty-title">No leads recorded yet</p>
             <p className="al-empty-desc">
-              Incoming student intake leads will appear here once connected to backend APIs.
+              Student leads added to the database will appear here automatically.
             </p>
           </div>
         )}

@@ -1,83 +1,18 @@
 import React, { useEffect, useState } from "react";
 import "./ConsultationOverview.css";
+import { consultationApi } from "../../services/consultationApi";
 import {
   CONSULTATION_LEADS_EVENT,
   loadConsultationLeads,
 } from "./consultationLeadsStore";
 
-const DASHBOARD_API_URL = "/api/consultation/dashboard";
-
-// Backend API fail aana / server off-aa irundha mattum fallback dummy data
-const INITIAL_DASHBOARD_STATS = {
-  consultationAccountCount: 48,
-  totalAllocatedLeads: 256,
-  pendingVerificationCount: 27,
-  confirmedAdmissionCount: 19,
-  collegeWiseLeads: [
-    { collegeId: "CLG-1", collegeName: "ABC Engineering College", leadCount: 2 },
-    { collegeId: "CLG-2", collegeName: "XYZ Arts & Science College", leadCount: 1 },
-    { collegeId: "CLG-3", collegeName: "LMN Engineering College", leadCount: 1 },
-    { collegeId: "CLG-4", collegeName: "PQR Polytechnic College", leadCount: 1 },
-  ],
+const EMPTY_DASHBOARD_STATS = {
+  consultationAccountCount: 0,
+  totalAllocatedLeads: 0,
+  pendingVerificationCount: 0,
+  confirmedAdmissionCount: 0,
+  collegeWiseLeads: [],
 };
-
-const INITIAL_ENQUIRIES = [
-  {
-    id: "AP-2001",
-    name: "Arun Kumar",
-    interestedCollege: "ABC Engineering College",
-    course: "B.E. CSE / AI & DS",
-    status: "Converted",
-    marks: "85% / 88%",
-    nextFollowUp: "2026-11-29",
-    notes: "Guided on stream & college options",
-    timeAgo: "10 mins ago",
-  },
-  {
-    id: "AP-2002",
-    name: "Priya S",
-    interestedCollege: "XYZ Arts & Science College",
-    course: "B.Sc. Computer Science",
-    status: "Converted",
-    marks: "78% / 82%",
-    nextFollowUp: "2026-11-28",
-    notes: "Counselling completed",
-    timeAgo: "25 mins ago",
-  },
-  {
-    id: "AP-2003",
-    name: "Vignesh R",
-    interestedCollege: "ABC Engineering College",
-    course: "B.E. ECE",
-    status: "Converted",
-    marks: "92% / 90%",
-    nextFollowUp: "2026-11-30",
-    notes: "Shortlisted for admission",
-    timeAgo: "42 mins ago",
-  },
-  {
-    id: "AP-2004",
-    name: "Kavya M",
-    interestedCollege: "LMN Engineering College",
-    course: "B.Tech IT",
-    status: "Converted",
-    marks: "88% / 91%",
-    nextFollowUp: "2026-11-29",
-    notes: "Recommended to Manager",
-    timeAgo: "1 hour ago",
-  },
-  {
-    id: "AP-2005",
-    name: "Dinesh K",
-    interestedCollege: "PQR Polytechnic College",
-    course: "Diploma (Mechanical)",
-    status: "Converted",
-    marks: "80% / -",
-    nextFollowUp: "-",
-    notes: "Polytechnic guidance shared",
-    timeAgo: "1 hour ago",
-  },
-];
 
 function getPillClass(label) {
   if (label === "Converted" || label === "Recommended") return "converted";
@@ -90,77 +25,73 @@ function getPillClass(label) {
 function buildEnquiriesFromStore() {
   const synced = loadConsultationLeads();
   if (!Array.isArray(synced) || synced.length === 0) {
-    return INITIAL_ENQUIRIES;
+    return [];
   }
 
-  const mapped = synced.slice(0, 5).map((lead, idx) => {
+  return synced.slice(0, 5).map((lead, idx) => {
     const statusLabel =
       lead.status === "Recommended"
         ? "Converted"
         : lead.status === "In Counselling"
         ? "In Progress"
-        : lead.status || "Converted";
+        : lead.status || "Pending";
 
     const resolvedCollege =
       lead.recommendedCollege && lead.recommendedCollege !== "-"
         ? lead.recommendedCollege
-        : lead.college ||
-          INITIAL_ENQUIRIES[idx]?.interestedCollege ||
-          "Not Specified";
+        : lead.college || "Not Specified";
 
     return {
-      id: lead.id || `AP-${2001 + idx}`,
-      name: lead.name || "Student",
+      id: lead.id || `lead-${idx}`,
+      name: lead.name || "—",
       interestedCollege: resolvedCollege,
-      course: lead.stream || "General Stream",
+      course: lead.stream || "—",
       status: statusLabel,
-      marks: lead.marks || "-",
-      nextFollowUp: lead.nextFollowUp || "-",
-      notes: lead.notes || "No remarks added",
-      timeAgo: INITIAL_ENQUIRIES[idx]?.timeAgo || "Just now",
+      marks: lead.marks || "—",
+      nextFollowUp: lead.nextFollowUp || "—",
+      notes: lead.notes || "—",
+      timeAgo: lead.timeAgo || "—",
     };
   });
-
-  return mapped.length > 0 ? mapped : INITIAL_ENQUIRIES;
 }
 
 export default function ConsultationOverviewPage({ onNavigateMenu }) {
-  const [dashboardStats, setDashboardStats] = useState(INITIAL_DASHBOARD_STATS);
+  const [dashboardStats, setDashboardStats] = useState(EMPTY_DASHBOARD_STATS);
   const [enquiries, setEnquiries] = useState(buildEnquiriesFromStore);
   const [selectedLead, setSelectedLead] = useState(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
 
-  // Automatic backend fetch: real data vandhaa dummy data replace aagidum
   useEffect(() => {
     let isMounted = true;
 
     const fetchDashboardStats = async () => {
+      setLoading(true);
+      setError("");
       try {
-        const res = await fetch(DASHBOARD_API_URL, {
-          method: "GET",
-          headers: { "Content-Type": "application/json" },
-          credentials: "include",
-        });
-
-        if (!res.ok) return;
-
-        const result = await res.json();
-        if (!isMounted || !result?.success || !result?.data) return;
+        const result = await consultationApi.getDashboard();
+        const data = result?.data ?? result;
+        if (!isMounted || !data) return;
 
         setDashboardStats({
-          consultationAccountCount:
-            result.data.consultationAccountCount ?? 0,
-          totalAllocatedLeads: result.data.totalAllocatedLeads ?? 0,
-          pendingVerificationCount:
-            result.data.pendingVerificationCount ?? 0,
-          confirmedAdmissionCount:
-            result.data.confirmedAdmissionCount ?? 0,
-          collegeWiseLeads: Array.isArray(result.data.collegeWiseLeads)
-            ? result.data.collegeWiseLeads
+          consultationAccountCount: data.consultationAccountCount ?? 0,
+          totalAllocatedLeads: data.totalAllocatedLeads ?? 0,
+          pendingVerificationCount: data.pendingVerificationCount ?? 0,
+          confirmedAdmissionCount: data.confirmedAdmissionCount ?? 0,
+          collegeWiseLeads: Array.isArray(data.collegeWiseLeads)
+            ? data.collegeWiseLeads
             : [],
         });
+
+        if (Array.isArray(data.recentEnquiries)) {
+          setEnquiries(data.recentEnquiries);
+        }
       } catch (err) {
-        // Backend connect aagala na fallback dummy data apdiye irukkum
-        console.warn("Using fallback dashboard data:", err.message);
+        if (isMounted) {
+          setError(err?.message || "Failed to load consultation dashboard.");
+        }
+      } finally {
+        if (isMounted) setLoading(false);
       }
     };
 
@@ -184,6 +115,10 @@ export default function ConsultationOverviewPage({ onNavigateMenu }) {
 
   return (
     <div className="cov-page">
+      {error && (
+        <p style={{ color: "#dc2626", marginBottom: "12px" }}>{error}</p>
+      )}
+
       {/* 4 Metric Cards - Backend variable names matched */}
       <div className="cov-metrics-grid">
         <div className="cov-metric-card">
@@ -191,7 +126,7 @@ export default function ConsultationOverviewPage({ onNavigateMenu }) {
           <div>
             <p className="cov-metric-label">Total Leads</p>
             <h3 className="cov-metric-val blue">
-              {dashboardStats.totalAllocatedLeads}
+              {loading ? "—" : dashboardStats.totalAllocatedLeads}
             </h3>
           </div>
         </div>
@@ -201,7 +136,7 @@ export default function ConsultationOverviewPage({ onNavigateMenu }) {
           <div>
             <p className="cov-metric-label">Member Accounts</p>
             <h3 className="cov-metric-val green">
-              {dashboardStats.consultationAccountCount}
+              {loading ? "—" : dashboardStats.consultationAccountCount}
             </h3>
           </div>
         </div>
@@ -211,7 +146,7 @@ export default function ConsultationOverviewPage({ onNavigateMenu }) {
           <div>
             <p className="cov-metric-label">Pending Verification</p>
             <h3 className="cov-metric-val amber">
-              {dashboardStats.pendingVerificationCount}
+              {loading ? "—" : dashboardStats.pendingVerificationCount}
             </h3>
           </div>
         </div>
@@ -221,7 +156,7 @@ export default function ConsultationOverviewPage({ onNavigateMenu }) {
           <div>
             <p className="cov-metric-label">Converted Admissions</p>
             <h3 className="cov-metric-val emerald">
-              {dashboardStats.confirmedAdmissionCount}
+              {loading ? "—" : dashboardStats.confirmedAdmissionCount}
             </h3>
           </div>
         </div>
@@ -254,30 +189,44 @@ export default function ConsultationOverviewPage({ onNavigateMenu }) {
               </tr>
             </thead>
             <tbody>
-              {enquiries.map((item) => (
-                <tr key={item.id}>
-                  <td>
-                    <span className="cov-lead-id-text">{item.id}</span>
-                    <span className="cov-student-sub">{item.name}</span>
-                  </td>
-                  <td>{item.interestedCollege}</td>
-                  <td>{item.course}</td>
-                  <td>
-                    <span className={`cov-pill ${getPillClass(item.status)}`}>
-                      {item.status}
-                    </span>
-                  </td>
-                  <td>
-                    <button
-                      type="button"
-                      onClick={() => setSelectedLead(item)}
-                      className="cov-view-btn"
-                    >
-                      View
-                    </button>
+              {loading ? (
+                <tr>
+                  <td colSpan="5" style={{ textAlign: "center" }}>
+                    Loading enquiries...
                   </td>
                 </tr>
-              ))}
+              ) : enquiries.length === 0 ? (
+                <tr>
+                  <td colSpan="5" style={{ textAlign: "center" }}>
+                    No student enquiries found.
+                  </td>
+                </tr>
+              ) : (
+                enquiries.map((item) => (
+                  <tr key={item.id}>
+                    <td>
+                      <span className="cov-lead-id-text">{item.id}</span>
+                      <span className="cov-student-sub">{item.name}</span>
+                    </td>
+                    <td>{item.interestedCollege}</td>
+                    <td>{item.course}</td>
+                    <td>
+                      <span className={`cov-pill ${getPillClass(item.status)}`}>
+                        {item.status}
+                      </span>
+                    </td>
+                    <td>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedLead(item)}
+                        className="cov-view-btn"
+                      >
+                        View
+                      </button>
+                    </td>
+                  </tr>
+                ))
+              )}
             </tbody>
           </table>
         </div>

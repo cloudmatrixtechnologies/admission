@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect, useCallback } from 'react';
+import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import './CallActivity.css';
 import { managerAdminApi } from '../../services/managerAdminApi';
 
@@ -9,32 +9,72 @@ const MONTH_NAMES = [
 
 const WEEK_DAYS = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
 
-const INITIAL_CALL_LOGS = [
-  { id: 'CALL-501', studentName: 'Arun Kumar', leadId: 'AP-1001', mobile: '9876543210', telecaller: 'Keerthana', duration: '4m 12s', outcome: 'Follow-up', notes: 'Interested in B.E CSE; asked for fee structure and hostel details', timestamp: 'Today, 11:15 AM', callDate: '2026-11-20' },
-  { id: 'CALL-502', studentName: 'Priya S', leadId: 'AP-1002', mobile: '9786543211', telecaller: 'Manikandan', duration: '6m 45s', outcome: 'Connected', notes: 'Parent confirmed admission counseling visit this Friday', timestamp: 'Today, 10:40 AM', callDate: '2026-11-20' },
-  { id: 'CALL-503', studentName: 'Vignesh R', leadId: 'AP-1003', mobile: '9123456789', telecaller: 'Divya', duration: '1m 20s', outcome: 'Not Interested', notes: 'Joined Anna University counseling quota; closed lead', timestamp: 'Today, 09:55 AM', callDate: '2026-11-20' },
-  { id: 'CALL-504', studentName: 'Kavya M', leadId: 'AP-1004', mobile: '9876501234', telecaller: 'Suresh', duration: '0m 42s', outcome: 'Busy / No Answer', notes: 'Ringing not answered; scheduled callback for evening', timestamp: 'Yesterday, 04:30 PM', callDate: '2026-11-19' },
-  { id: 'CALL-505', studentName: 'Dinesh K', leadId: 'AP-1005', mobile: '9843216780', telecaller: 'Hari', duration: '5m 10s', outcome: 'Follow-up', notes: 'Requested brochure and placement record on WhatsApp', timestamp: 'Yesterday, 02:15 PM', callDate: '2026-11-19' },
-  { id: 'CALL-506', studentName: 'Divya S', leadId: 'AP-1006', mobile: '9567812345', telecaller: 'Keerthana', duration: '7m 05s', outcome: 'Connected', notes: 'Scholarship eligibility verified; token advance discussed', timestamp: '18 Nov 2026, 03:20 PM', callDate: '2026-11-18' },
-];
+function unwrapCallActivityPayload(res) {
+  const payload = res?.data && typeof res.data === 'object' && !Array.isArray(res.data)
+    ? res.data
+    : res || {};
+
+  const list = Array.isArray(payload?.callLogs)
+    ? payload.callLogs
+    : Array.isArray(payload?.logs)
+    ? payload.logs
+    : Array.isArray(payload?.calls)
+    ? payload.calls
+    : Array.isArray(res?.data)
+    ? res.data
+    : Array.isArray(res)
+    ? res
+    : [];
+
+  return {
+    list,
+    summary: payload?.summary || null,
+  };
+}
 
 function normalizeCallLog(item, idx = 0) {
+  const studentObj =
+    typeof item.student === 'object' && item.student !== null ? item.student : null;
+  const telecallerObj =
+    typeof item.telecaller === 'object' && item.telecaller !== null ? item.telecaller : null;
+  const rawTime = item.calledAt || item.timestamp || item.createdAt || '';
+
   return {
-    id: item.id || item._id || `CALL-${501 + idx}`,
-    studentName: item.studentName || item.student?.name || item.name || 'Student',
+    id: item._id || item.id || `CALL-${idx + 1}`,
+    studentName: studentObj?.fullName || item.studentName || item.name || '—',
     leadId: item.leadId || item.lead?.personalId || item.lead?.id || '-',
-    mobile: item.mobile || item.phone || item.student?.mobile || '',
-    telecaller: item.telecallerName || item.telecaller?.fullName || item.telecaller?.name || item.telecaller || '-',
+    mobile: item.mobile || item.phone || studentObj?.mobile || '—',
+    telecaller:
+      telecallerObj?.fullName ||
+      item.telecallerName ||
+      item.assignedTelecaller ||
+      item.calledBy ||
+      '-',
     duration: item.duration || '0m 00s',
-    outcome: item.outcome || item.status || 'Connected',
-    notes: item.notes || item.remarks || '-',
-    timestamp: item.timestamp || item.createdAt || '-',
-    callDate: item.callDate || (item.createdAt ? String(item.createdAt).slice(0, 10) : ''),
+    outcome: item.outcome || item.status || 'connected',
+    notes: item.remarks || item.notes || '-',
+    timestamp: rawTime
+      ? new Date(rawTime).toLocaleString('en-IN', {
+          day: '2-digit',
+          month: 'short',
+          year: 'numeric',
+          hour: '2-digit',
+          minute: '2-digit',
+        })
+      : '-',
+    callDate: rawTime ? String(rawTime).slice(0, 10) : '',
   };
 }
 
 export default function CallActivityPage() {
-  const [callLogs, setCallLogs] = useState(INITIAL_CALL_LOGS);
+  const [callLogs, setCallLogs] = useState([]);
+  const [summary, setSummary] = useState(null);
+  const [loading, setLoading] = useState(true);
+
+  // Discussion Notes modal state
+  const [noteTarget, setNoteTarget] = useState(null);
+  const [noteReason, setNoteReason] = useState('');
+  const [noteText, setNoteText] = useState('');
 
   const [draftSearch, setDraftSearch] = useState('');
   const [draftTelecaller, setDraftTelecaller] = useState('All Telecallers');
@@ -49,7 +89,7 @@ export default function CallActivityPage() {
   });
 
   const [showCalendar, setShowCalendar] = useState(false);
-  const [viewDate, setViewDate] = useState(new Date(2026, 10, 1));
+  const [viewDate, setViewDate] = useState(new Date());
   const calendarRef = useRef(null);
 
   useEffect(() => {
@@ -63,20 +103,28 @@ export default function CallActivityPage() {
   }, []);
 
   const fetchCallLogs = useCallback(async (params = {}) => {
+    setLoading(true);
     try {
       const res = await managerAdminApi.getCallActivity(params);
-      const list = Array.isArray(res) ? res : res?.logs || res?.calls || res?.data || [];
-      if (list.length > 0) {
-        setCallLogs(list.map((item, idx) => normalizeCallLog(item, idx)));
-      }
+      const { list, summary: apiSummary } = unwrapCallActivityPayload(res);
+      setCallLogs(list.map((item, idx) => normalizeCallLog(item, idx)));
+      setSummary(apiSummary);
     } catch {
-      // Fallback to initial call logs
+      setCallLogs([]);
+      setSummary(null);
+    } finally {
+      setLoading(false);
     }
   }, []);
 
   useEffect(() => {
     fetchCallLogs();
   }, [fetchCallLogs]);
+
+  const telecallerOptions = useMemo(() => {
+    const set = new Set(callLogs.map((l) => l.telecaller).filter((t) => t && t !== '-'));
+    return ['All Telecallers', ...Array.from(set)];
+  }, [callLogs]);
 
   const toDateKey = (year, month, day) => {
     const m = String(month + 1).padStart(2, '0');
@@ -101,12 +149,8 @@ export default function CallActivityPage() {
   const daysInMonth = new Date(year, month + 1, 0).getDate();
 
   const calendarCells = [];
-  for (let i = 0; i < firstDayIndex; i++) {
-    calendarCells.push(null);
-  }
-  for (let day = 1; day <= daysInMonth; day++) {
-    calendarCells.push(day);
-  }
+  for (let i = 0; i < firstDayIndex; i++) calendarCells.push(null);
+  for (let day = 1; day <= daysInMonth; day++) calendarCells.push(day);
 
   const handleDateClick = (day) => {
     if (!day) return;
@@ -152,6 +196,27 @@ export default function CallActivityPage() {
     fetchCallLogs();
   };
 
+  const openNoteModal = (log) => {
+    setNoteTarget(log);
+    setNoteReason('');
+    setNoteText(log.notes && log.notes !== '-' ? log.notes : '');
+  };
+
+  const handleSaveNotes = (e) => {
+    e.preventDefault();
+    if (!noteTarget) return;
+    const trimmedReason = noteReason.trim();
+    const trimmedNotes = noteText.trim();
+    const combinedNotes = trimmedReason
+      ? `${trimmedReason}${trimmedNotes ? ` — ${trimmedNotes}` : ''}`
+      : trimmedNotes || '-';
+
+    setCallLogs((prev) =>
+      prev.map((row) => (row.id === noteTarget.id ? { ...row, notes: combinedNotes } : row))
+    );
+    setNoteTarget(null);
+  };
+
   const filteredLogs = callLogs.filter((item) => {
     const query = appliedFilters.search.toLowerCase();
     const matchesSearch =
@@ -159,13 +224,14 @@ export default function CallActivityPage() {
       item.studentName.toLowerCase().includes(query) ||
       item.leadId.toLowerCase().includes(query) ||
       item.id.toLowerCase().includes(query) ||
-      item.mobile.includes(query);
+      item.mobile.toLowerCase().includes(query);
 
     const matchesTelecaller =
       appliedFilters.telecaller === 'All Telecallers' || item.telecaller === appliedFilters.telecaller;
 
     const matchesOutcome =
-      appliedFilters.outcome === 'All Outcomes' || item.outcome === appliedFilters.outcome;
+      appliedFilters.outcome === 'All Outcomes' ||
+      String(item.outcome || '').toLowerCase() === appliedFilters.outcome.toLowerCase();
 
     const matchesDate =
       !appliedFilters.date || item.callDate === appliedFilters.date;
@@ -174,29 +240,30 @@ export default function CallActivityPage() {
   });
 
   const getOutcomeClass = (outcome) => {
-    switch (outcome) {
-      case 'Connected':
+    switch (String(outcome || '').toLowerCase()) {
+      case 'connected':
         return 'connected';
-      case 'Follow-up':
+      case 'follow_up':
+      case 'follow-up':
         return 'followup';
-      case 'Not Interested':
+      case 'not_interested':
+      case 'not interested':
         return 'not-interested';
       default:
         return 'busy';
     }
   };
 
-  const isFiltered = Boolean(
-    appliedFilters.search ||
-    appliedFilters.telecaller !== 'All Telecallers' ||
-    appliedFilters.outcome !== 'All Outcomes' ||
-    appliedFilters.date
-  );
-
-  const totalCallsCount = isFiltered ? filteredLogs.length : 892;
-  const connectedCount = isFiltered ? filteredLogs.filter((l) => l.outcome === 'Connected').length : 654;
-  const followUpCount = isFiltered ? filteredLogs.filter((l) => l.outcome === 'Follow-up').length : 186;
-  const notInterestedCount = isFiltered ? filteredLogs.filter((l) => l.outcome === 'Not Interested').length : 52;
+  const totalCallsCount = summary?.totalCalls ?? filteredLogs.length;
+  const connectedCount =
+    summary?.connectedCalls ??
+    filteredLogs.filter((l) => String(l.outcome).toLowerCase() === 'connected').length;
+  const followUpCount =
+    summary?.followUpCalls ??
+    filteredLogs.filter((l) => ['follow_up', 'follow-up'].includes(String(l.outcome).toLowerCase())).length;
+  const notInterestedCount =
+    summary?.notInterestedCalls ??
+    filteredLogs.filter((l) => ['not_interested', 'not interested'].includes(String(l.outcome).toLowerCase())).length;
 
   const today = new Date();
   const todayKey = toDateKey(today.getFullYear(), today.getMonth(), today.getDate());
@@ -282,12 +349,9 @@ export default function CallActivityPage() {
           onChange={(e) => setDraftTelecaller(e.target.value)}
           className="ca-select"
         >
-          <option value="All Telecallers">All Telecallers</option>
-          <option value="Keerthana">Keerthana</option>
-          <option value="Manikandan">Manikandan</option>
-          <option value="Divya">Divya</option>
-          <option value="Suresh">Suresh</option>
-          <option value="Hari">Hari</option>
+          {telecallerOptions.map((tc) => (
+            <option key={tc} value={tc}>{tc}</option>
+          ))}
         </select>
 
         <select
@@ -296,10 +360,11 @@ export default function CallActivityPage() {
           className="ca-select"
         >
           <option value="All Outcomes">All Outcomes</option>
-          <option value="Connected">Connected</option>
-          <option value="Follow-up">Follow-up</option>
-          <option value="Not Interested">Not Interested</option>
-          <option value="Busy / No Answer">Busy / No Answer</option>
+          <option value="connected">Connected</option>
+          <option value="follow_up">Follow-up</option>
+          <option value="not_interested">Not Interested</option>
+          <option value="no_answer">No Answer</option>
+          <option value="busy">Busy</option>
         </select>
 
         <div className="ca-date-wrapper" ref={calendarRef}>
@@ -320,42 +385,27 @@ export default function CallActivityPage() {
           {showCalendar && (
             <div className="ca-calendar-popover">
               <div className="ca-cal-header">
-                <button
-                  type="button"
-                  className="ca-cal-nav-btn"
-                  onClick={() => setViewDate(new Date(year, month - 1, 1))}
-                >
+                <button type="button" className="ca-cal-nav-btn" onClick={() => setViewDate(new Date(year, month - 1, 1))}>
                   ‹
                 </button>
-                <span className="ca-cal-month-title">
-                  {MONTH_NAMES[month]} {year}
-                </span>
-                <button
-                  type="button"
-                  className="ca-cal-nav-btn"
-                  onClick={() => setViewDate(new Date(year, month + 1, 1))}
-                >
+                <span className="ca-cal-month-title">{MONTH_NAMES[month]} {year}</span>
+                <button type="button" className="ca-cal-nav-btn" onClick={() => setViewDate(new Date(year, month + 1, 1))}>
                   ›
                 </button>
               </div>
 
               <div className="ca-cal-weekdays">
                 {WEEK_DAYS.map((dayName) => (
-                  <span key={dayName} className="ca-cal-weekday">
-                    {dayName}
-                  </span>
+                  <span key={dayName} className="ca-cal-weekday">{dayName}</span>
                 ))}
               </div>
 
               <div className="ca-cal-grid">
                 {calendarCells.map((day, idx) => {
-                  if (!day) {
-                    return <span key={`empty-${idx}`} className="ca-cal-empty" />;
-                  }
+                  if (!day) return <span key={`empty-${idx}`} className="ca-cal-empty" />;
                   const cellKey = toDateKey(year, month, day);
                   const isSelected = draftDate === cellKey;
                   const isToday = todayKey === cellKey;
-
                   return (
                     <button
                       key={cellKey}
@@ -371,49 +421,18 @@ export default function CallActivityPage() {
 
               <div className="ca-cal-footer">
                 <div className="ca-cal-footer-left">
-                  <button
-                    type="button"
-                    onClick={handleSelectToday}
-                    className="ca-cal-today-btn"
-                  >
-                    Today
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setDraftDate('')}
-                    className="ca-cal-clear-btn"
-                  >
-                    Clear
-                  </button>
+                  <button type="button" onClick={handleSelectToday} className="ca-cal-today-btn">Today</button>
+                  <button type="button" onClick={() => setDraftDate('')} className="ca-cal-clear-btn">Clear</button>
                 </div>
-
-                <button
-                  type="button"
-                  onClick={handleApplyFilters}
-                  className="ca-cal-apply-btn"
-                >
-                  Apply
-                </button>
+                <button type="button" onClick={handleApplyFilters} className="ca-cal-apply-btn">Apply</button>
               </div>
             </div>
           )}
         </div>
 
         <div className="ca-filter-actions">
-          <button
-            type="button"
-            onClick={handleApplyFilters}
-            className="ca-btn-apply"
-          >
-            Apply
-          </button>
-          <button
-            type="button"
-            onClick={handleResetFilters}
-            className="ca-btn-reset"
-          >
-            Reset
-          </button>
+          <button type="button" onClick={handleApplyFilters} className="ca-btn-apply">Apply</button>
+          <button type="button" onClick={handleResetFilters} className="ca-btn-reset">Reset</button>
         </div>
       </div>
 
@@ -428,11 +447,7 @@ export default function CallActivityPage() {
             </h2>
           </div>
 
-          <button
-            type="button"
-            onClick={() => alert('Exporting Call Activity Report...')}
-            className="ca-export-btn"
-          >
+          <button type="button" onClick={() => alert('Exporting Call Activity Report...')} className="ca-export-btn">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#0066ff" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
               <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
               <polyline points="7 10 12 15 17 10" />
@@ -458,7 +473,11 @@ export default function CallActivityPage() {
               </tr>
             </thead>
             <tbody>
-              {filteredLogs.length > 0 ? (
+              {loading ? (
+                <tr>
+                  <td colSpan="9" className="ca-empty-cell">Loading call logs...</td>
+                </tr>
+              ) : filteredLogs.length > 0 ? (
                 filteredLogs.map((log) => (
                   <tr key={log.id} className="ca-tr">
                     <td className="ca-td ca-td-first ca-td-id">{log.id}</td>
@@ -468,11 +487,18 @@ export default function CallActivityPage() {
                     <td className="ca-td ca-td-tc">{log.telecaller}</td>
                     <td className="ca-td ca-td-duration">{log.duration}</td>
                     <td className="ca-td">
-                      <span className={`ca-badge ${getOutcomeClass(log.outcome)}`}>
-                        {log.outcome}
-                      </span>
+                      <span className={`ca-badge ${getOutcomeClass(log.outcome)}`}>{log.outcome}</span>
                     </td>
-                    <td className="ca-td ca-td-notes">{log.notes}</td>
+                    <td className="ca-td ca-td-notes">
+                      <button
+                        type="button"
+                        onClick={() => openNoteModal(log)}
+                        className="ca-btn-reset"
+                        style={{ padding: '4px 10px', fontSize: '12px' }}
+                      >
+                        {log.notes && log.notes !== '-' ? log.notes : 'Add Notes'}
+                      </button>
+                    </td>
                     <td className="ca-td ca-td-last ca-td-time">{log.timestamp}</td>
                   </tr>
                 ))
@@ -481,7 +507,7 @@ export default function CallActivityPage() {
                   <td colSpan="9" className="ca-empty-cell">
                     {appliedFilters.date
                       ? `No call activity logs recorded on ${formatDisplayDate(appliedFilters.date)}.`
-                      : 'No call activity logs found matching your filters.'}
+                      : 'No call activity logs found in the database yet.'}
                   </td>
                 </tr>
               )}
@@ -489,6 +515,54 @@ export default function CallActivityPage() {
           </table>
         </div>
       </div>
+
+      {noteTarget && (
+        <div className="dn-backdrop" onClick={() => setNoteTarget(null)}>
+          <div className="dn-modal" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
+            <div className="dn-header">
+              <h2 className="dn-title">Discussion Notes — {noteTarget.studentName}</h2>
+              <button
+                type="button"
+                className="dn-close"
+                onClick={() => setNoteTarget(null)}
+                aria-label="Close modal"
+              >
+                ×
+              </button>
+            </div>
+            <form onSubmit={handleSaveNotes} className="dn-form">
+              <label className="dn-label">
+                Reason
+                <input
+                  type="text"
+                  value={noteReason}
+                  onChange={(e) => setNoteReason(e.target.value)}
+                  placeholder="e.g. Fee concession inquiry, parent callback..."
+                  className="dn-input"
+                />
+              </label>
+              <label className="dn-label">
+                Discussion Notes
+                <textarea
+                  rows={4}
+                  value={noteText}
+                  onChange={(e) => setNoteText(e.target.value)}
+                  placeholder="Enter discussion notes..."
+                  className="dn-textarea"
+                />
+              </label>
+              <div className="dn-actions">
+                <button type="button" className="dn-btn-cancel" onClick={() => setNoteTarget(null)}>
+                  Cancel
+                </button>
+                <button type="submit" className="dn-btn-save">
+                  Save Notes
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

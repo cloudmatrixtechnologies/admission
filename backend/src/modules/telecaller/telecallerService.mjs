@@ -135,8 +135,8 @@ export const getTelecallerFollowUps = async (
   }
 
   const query = {
-    assignedTelecaller: new mongoose.Types.ObjectId(telecallerId),
-    isActive: true,
+   assignedTelecaller: new mongoose.Types.ObjectId(telecallerId), // "6b24605a384b4937cc1cf9c7"
+  isActive: true,
     followUps: {
       $elemMatch: {},
     },

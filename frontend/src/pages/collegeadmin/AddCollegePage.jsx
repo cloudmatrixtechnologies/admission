@@ -135,6 +135,7 @@ export default function AddCollegePage({
   onStepChange,
   onCancel,
   onCollegeSaved,
+  onCollegeNameChange,
   onSetAdminBackground,
 }) {
   const [activeStep, setActiveStep] = useState(initialStep);
@@ -155,7 +156,7 @@ export default function AddCollegePage({
   };
 
   // Updates ONLY the specific field that changed while keeping other fields untouched
-const handleFieldChange = (field, value) => {
+  const handleFieldChange = (field, value) => {
     setFormData((prev) => ({
       ...prev,
       [field]: value,
@@ -170,6 +171,7 @@ const handleFieldChange = (field, value) => {
       onCollegeNameChange(value);
     }
   };
+
   // Updates ONLY the specific social media field that changed
   const handleSocialChange = (platform, value) => {
     setFormData((prev) => ({
@@ -592,6 +594,11 @@ const handleFieldChange = (field, value) => {
         {activeStep === 2 && (
           <CoursesOfferedPage
             courses={formData.courses}
+            placementData={formData.placementData}
+            academicYears={formData.placementData?.academicYears}
+            onPlacementChange={(updatedPlacement) =>
+              handleFieldChange('placementData', updatedPlacement)
+            }
             onCoursesChange={(updatedCourses) =>
               handleFieldChange('courses', updatedCourses)
             }
@@ -608,7 +615,17 @@ const handleFieldChange = (field, value) => {
             onPlacementChange={(updatedPlacement) =>
               handleFieldChange('placementData', updatedPlacement)
             }
-            onSave={() => persistCollegeData(true, formData)}
+            onSave={(updatedPlacement) => {
+              const nextPlacement = updatedPlacement || formData.placementData;
+              const nextForm = {
+                ...formData,
+                placementData: nextPlacement,
+              };
+              setFormData(nextForm);
+              if (typeof onCollegeSaved === 'function') {
+                onCollegeSaved(nextForm);
+              }
+            }}
             onBack={() => goToStep(2)}
             onCancel={handleResetOrCancel}
             onNext={() => goToStep(4)}

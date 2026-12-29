@@ -2,14 +2,6 @@ import React, { useState, useEffect, useCallback } from 'react';
 import './CreateTelecaller.css';
 import { managerAdminApi } from '../../services/managerAdminApi';
 
-const INITIAL_TELECALLERS = [
-  { sNo: 1, name: 'Keerthana', email: 'keerthana@company.com', mobile: '9876543210', username: 'keerthana01', status: 'Active', date: '10 Oct 2026' },
-  { sNo: 2, name: 'Manikandan', email: 'manikandan@company.com', mobile: '9786543211', username: 'mani02', status: 'Active', date: '09 Oct 2026' },
-  { sNo: 3, name: 'Divya', email: 'divya@company.com', mobile: '9123456789', username: 'divya03', status: 'Active', date: '09 Oct 2026' },
-  { sNo: 4, name: 'Suresh', email: 'suresh@company.com', mobile: '9876501234', username: 'suresh04', status: 'Inactive', date: '08 Oct 2026' },
-  { sNo: 5, name: 'Hari', email: 'hari@company.com', mobile: '9843216780', username: 'hari05', status: 'Active', date: '08 Oct 2026' },
-];
-
 const DEFAULT_PERMISSIONS = {
   viewAssignedLeads: true,
   viewStudentDetails: true,
@@ -33,10 +25,17 @@ function normalizeTelecaller(tc, idx = 0) {
     sNo: tc.sNo || tc._id || tc.id || idx + 1,
     rawId: tc._id || tc.id,
     name: tc.fullName || tc.name || 'Telecaller',
-    email: tc.email || '',
-    mobile: tc.mobile || tc.phone || '',
-    username: tc.username || '',
-    status: tc.status || (tc.isActive === false ? 'Inactive' : 'Active'),
+    email: tc.email || '-',
+    mobile: tc.mobileNumber || tc.mobile || tc.phone || '-',
+    username: tc.username || tc.email || '-',
+    status:
+      tc.status === 'active' || tc.status === 'Active' || tc.isActive === true
+        ? 'Active'
+        : tc.status === 'inactive' ||
+          tc.status === 'Inactive' ||
+          tc.isActive === false
+        ? 'Inactive'
+        : tc.status || 'Active',
     permissions: tc.permissions || DEFAULT_PERMISSIONS,
     date: tc.createdAt
       ? new Date(tc.createdAt).toLocaleDateString('en-GB', {
@@ -56,6 +55,7 @@ export default function CreateTelecallerPage({ onAccountCreated }) {
   const [email, setEmail] = useState('');
   const [mobile, setMobile] = useState('');
   const [username, setUsername] = useState('');
+  const [passwordMode, setPasswordMode] = useState('auto');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -63,20 +63,22 @@ export default function CreateTelecallerPage({ onAccountCreated }) {
   const [status, setStatus] = useState('Active');
   const [permissions, setPermissions] = useState(DEFAULT_PERMISSIONS);
 
-  const [telecallers, setTelecallers] = useState(INITIAL_TELECALLERS);
+  const [telecallers, setTelecallers] = useState([]);
+  const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState('All Status');
   const [submitting, setSubmitting] = useState(false);
 
   const loadTelecallers = useCallback(async () => {
+    setLoading(true);
     try {
       const res = await managerAdminApi.getTelecallers();
       const list = Array.isArray(res) ? res : res?.telecallers || res?.data || [];
-      if (list.length > 0) {
-        setTelecallers(list.map((tc, idx) => normalizeTelecaller(tc, idx)));
-      }
+      setTelecallers(list.map((tc, idx) => normalizeTelecaller(tc, idx)));
     } catch {
-      // Keep initial mock telecallers when backend is unavailable
+      setTelecallers([]);
+    } finally {
+      setLoading(false);
     }
   }, []);
 
@@ -97,6 +99,7 @@ export default function CreateTelecallerPage({ onAccountCreated }) {
     setEmail('');
     setMobile('');
     setUsername('');
+    setPasswordMode('auto');
     setPassword('');
     setConfirmPassword('');
     setStatus('Active');
@@ -121,11 +124,16 @@ export default function CreateTelecallerPage({ onAccountCreated }) {
     }
 
     setFullDetailsAccount(null);
-    setEditingTarget({ sNo: account.sNo, username: account.username, rawId: account.rawId });
+    setEditingTarget({
+      sNo: account.sNo,
+      username: account.username,
+      rawId: account.rawId,
+    });
     setFullName(account.name || '');
-    setEmail(account.email || '');
-    setMobile(account.mobile || '');
-    setUsername(account.username || '');
+    setEmail(account.email !== '-' ? account.email : '');
+    setMobile(account.mobile !== '-' ? account.mobile : '');
+    setUsername(account.username !== '-' ? account.username : '');
+    setPasswordMode('manual');
     setPassword('');
     setConfirmPassword('');
     setStatus(account.status || 'Active');
@@ -139,19 +147,20 @@ export default function CreateTelecallerPage({ onAccountCreated }) {
   const handleSubmit = async (e) => {
     e.preventDefault();
 
-    if (!fullName || !email || !mobile || !username) {
-      alert('Please fill in all mandatory fields!');
+    if (!fullName.trim() || !mobile.trim()) {
+      alert('Please fill in Full Name and Mobile Number!');
       return;
     }
 
-    if (!editingTarget && !password) {
-      alert('Please create a temporary password!');
-      return;
-    }
-
-    if (password && password !== confirmPassword) {
-      alert('Passwords do not match!');
-      return;
+    if (!editingTarget && passwordMode === 'manual') {
+      if (!password) {
+        alert('Please create a temporary password!');
+        return;
+      }
+      if (password !== confirmPassword) {
+        alert('Passwords do not match!');
+        return;
+      }
     }
 
     if (editingTarget) {
@@ -161,9 +170,9 @@ export default function CreateTelecallerPage({ onAccountCreated }) {
             ? {
                 ...item,
                 name: fullName.trim(),
-                email: email.trim(),
+                email: email.trim() || '-',
                 mobile: mobile.trim(),
-                username: username.trim(),
+                username: username.trim() || '-',
                 status,
                 permissions,
               }
@@ -175,26 +184,34 @@ export default function CreateTelecallerPage({ onAccountCreated }) {
       return;
     }
 
-    const payload = {
-      fullName: fullName.trim(),
-      name: fullName.trim(),
-      email: email.trim(),
-      mobile: mobile.trim(),
-      username: username.trim(),
-      password,
-      status,
-      isActive: status === 'Active',
-      permissions,
-    };
-
     setSubmitting(true);
     try {
-      const created = await managerAdminApi.createTelecaller(payload);
-      const createdRecord = created?.data || created?.telecaller || created;
+      const submittedName = fullName.trim();
+      const submittedEmail = email.trim();
+      const submittedMobile = mobile.trim();
+      const submittedUsername = username.trim();
+
+      const res = await managerAdminApi.createTelecaller({
+        fullName: submittedName,
+        mobileNumber: submittedMobile,
+        mobileCountry: 'IN',
+        passwordMode,
+        password: passwordMode === 'manual' ? password : undefined,
+      });
+
+      const created = res?.telecaller || res?.user || res?.data || res;
+      if (created?.temporaryPassword) {
+        console.log('Temporary Password:', created.temporaryPassword);
+      }
+
       const newAccount = normalizeTelecaller(
         {
-          ...payload,
-          ...(typeof createdRecord === 'object' ? createdRecord : {}),
+          ...(typeof created === 'object' ? created : {}),
+          fullName: created?.fullName || submittedName,
+          mobileNumber: created?.mobileNumber || submittedMobile,
+          email: submittedEmail || created?.email || '-',
+          username: submittedUsername || created?.username || '-',
+          permissions,
         },
         0
       );
@@ -208,15 +225,43 @@ export default function CreateTelecallerPage({ onAccountCreated }) {
               year: 'numeric',
             });
 
-      setTelecallers((prev) => [newAccount, ...prev]);
-      await loadTelecallers();
+      // Add immediately so the newly created account always appears in the table
+      setTelecallers((prev) => {
+        const exists = prev.some(
+          (item) =>
+            (newAccount.rawId && item.rawId === newAccount.rawId) ||
+            (newAccount.mobile !== '-' && item.mobile === newAccount.mobile)
+        );
+        return exists ? prev : [newAccount, ...prev];
+      });
+
+      // Sync with DB only if a non-empty list is returned
+      try {
+        const listRes = await managerAdminApi.getTelecallers();
+        const list = Array.isArray(listRes)
+          ? listRes
+          : listRes?.telecallers || listRes?.data || [];
+        if (list.length > 0) {
+          setTelecallers(list.map((tc, idx) => normalizeTelecaller(tc, idx)));
+        }
+      } catch {
+        // Keep the newly added row visible if refresh fails
+      }
+
+      handleClear();
+      setSubmitting(false);
+
       if (typeof onAccountCreated === 'function') {
         onAccountCreated(newAccount);
+      } else if (created?.temporaryPassword) {
+        alert(
+          `Telecaller "${submittedName}" created successfully!\n\nTemporary Password: ${created.temporaryPassword}`
+        );
       } else {
-        alert(`Telecaller account "${fullName.trim()}" created successfully!`);
+        alert(`Telecaller account "${submittedName}" created successfully!`);
       }
-      handleClear();
     } catch (err) {
+      setSubmitting(false);
       alert(err?.message || 'Failed to create telecaller account.');
     } finally {
       setSubmitting(false);
@@ -398,7 +443,7 @@ export default function CreateTelecallerPage({ onAccountCreated }) {
               </div>
 
               <div className="ct-field-col">
-                <label className="ct-label">Email ID *</label>
+                <label className="ct-label">Email ID (Optional)</label>
                 <div className="ct-input-wrap">
                   <svg className="ct-input-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                     <rect width="20" height="16" x="2" y="4" rx="2" />
@@ -410,7 +455,6 @@ export default function CreateTelecallerPage({ onAccountCreated }) {
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder="telecaller@company.com"
                     className="ct-input"
-                    required
                   />
                 </div>
               </div>
@@ -443,9 +487,37 @@ export default function CreateTelecallerPage({ onAccountCreated }) {
                 <span>Login Credentials</span>
               </h2>
 
+              <div className="ct-status-radio-row" style={{ marginBottom: '12px' }}>
+                <span>Password Mode</span>
+                <label className="ct-radio-label">
+                  <input
+                    type="radio"
+                    name="passwordModeRadio"
+                    checked={passwordMode === 'auto'}
+                    onChange={() => {
+                      setPasswordMode('auto');
+                      setPassword('');
+                      setConfirmPassword('');
+                    }}
+                    className="ct-radio-input"
+                  />
+                  <span>Auto Generate</span>
+                </label>
+                <label className="ct-radio-label">
+                  <input
+                    type="radio"
+                    name="passwordModeRadio"
+                    checked={passwordMode === 'manual'}
+                    onChange={() => setPasswordMode('manual')}
+                    className="ct-radio-input"
+                  />
+                  <span>Manual</span>
+                </label>
+              </div>
+
               <div className="ct-grid-3">
                 <div className="ct-field-col">
-                  <label className="ct-label">Username *</label>
+                  <label className="ct-label">Username (Optional)</label>
                   <div className="ct-input-wrap">
                     <svg className="ct-input-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                       <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2" />
@@ -455,72 +527,75 @@ export default function CreateTelecallerPage({ onAccountCreated }) {
                       type="text"
                       value={username}
                       onChange={(e) => setUsername(e.target.value)}
-                      placeholder="Create username"
+                      placeholder="Optional username"
                       className="ct-input"
-                      required
                     />
                   </div>
                 </div>
 
-                <div className="ct-field-col">
-                  <label className="ct-label">
-                    Temporary Password {editingTarget ? '(Optional)' : '*'}
-                  </label>
-                  <div className="ct-input-wrap">
-                    <svg className="ct-input-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                      <rect width="18" height="11" x="3" y="11" rx="2" ry="2" />
-                      <path d="M7 11V7a5 5 0 0 1 10 0v4" />
-                    </svg>
-                    <input
-                      type={showPassword ? 'text' : 'password'}
-                      value={password}
-                      onChange={(e) => setPassword(e.target.value)}
-                      placeholder="Create temporary password"
-                      className="ct-input ct-input-password"
-                      required={!editingTarget}
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowPassword(!showPassword)}
-                      className="ct-toggle-eye"
-                    >
-                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                        <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z" />
-                        <circle cx="12" cy="12" r="3" />
-                      </svg>
-                    </button>
-                  </div>
-                </div>
+                {passwordMode === 'manual' && (
+                  <>
+                    <div className="ct-field-col">
+                      <label className="ct-label">
+                        Temporary Password {editingTarget ? '(Optional)' : '*'}
+                      </label>
+                      <div className="ct-input-wrap">
+                        <svg className="ct-input-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                          <rect width="18" height="11" x="3" y="11" rx="2" ry="2" />
+                          <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+                        </svg>
+                        <input
+                          type={showPassword ? 'text' : 'password'}
+                          value={password}
+                          onChange={(e) => setPassword(e.target.value)}
+                          placeholder="Create temporary password"
+                          className="ct-input ct-input-password"
+                          required={!editingTarget && passwordMode === 'manual'}
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowPassword(!showPassword)}
+                          className="ct-toggle-eye"
+                        >
+                          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                            <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z" />
+                            <circle cx="12" cy="12" r="3" />
+                          </svg>
+                        </button>
+                      </div>
+                    </div>
 
-                <div className="ct-field-col">
-                  <label className="ct-label">
-                    Confirm Password {editingTarget ? '(Optional)' : '*'}
-                  </label>
-                  <div className="ct-input-wrap">
-                    <svg className="ct-input-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                      <rect width="18" height="11" x="3" y="11" rx="2" ry="2" />
-                      <path d="M7 11V7a5 5 0 0 1 10 0v4" />
-                    </svg>
-                    <input
-                      type={showConfirmPassword ? 'text' : 'password'}
-                      value={confirmPassword}
-                      onChange={(e) => setConfirmPassword(e.target.value)}
-                      placeholder="Re-enter password"
-                      className="ct-input ct-input-password"
-                      required={!editingTarget}
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowConfirmPassword(!showConfirmPassword)}
-                      className="ct-toggle-eye"
-                    >
-                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                        <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z" />
-                        <circle cx="12" cy="12" r="3" />
-                      </svg>
-                    </button>
-                  </div>
-                </div>
+                    <div className="ct-field-col">
+                      <label className="ct-label">
+                        Confirm Password {editingTarget ? '(Optional)' : '*'}
+                      </label>
+                      <div className="ct-input-wrap">
+                        <svg className="ct-input-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                          <rect width="18" height="11" x="3" y="11" rx="2" ry="2" />
+                          <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+                        </svg>
+                        <input
+                          type={showConfirmPassword ? 'text' : 'password'}
+                          value={confirmPassword}
+                          onChange={(e) => setConfirmPassword(e.target.value)}
+                          placeholder="Re-enter password"
+                          className="ct-input ct-input-password"
+                          required={!editingTarget && passwordMode === 'manual'}
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowConfirmPassword(!showConfirmPassword)}
+                          className="ct-toggle-eye"
+                        >
+                          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                            <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z" />
+                            <circle cx="12" cy="12" r="3" />
+                          </svg>
+                        </button>
+                      </div>
+                    </div>
+                  </>
+                )}
               </div>
 
               <div className="ct-status-radio-row">
@@ -651,7 +726,13 @@ export default function CreateTelecallerPage({ onAccountCreated }) {
               </tr>
             </thead>
             <tbody>
-              {filteredTelecallers.length > 0 ? (
+              {loading ? (
+                <tr>
+                  <td colSpan="8" className="ct-empty-cell">
+                    Loading telecallers...
+                  </td>
+                </tr>
+              ) : filteredTelecallers.length > 0 ? (
                 filteredTelecallers.map((a, index) => {
                   const isRowEditing = editingTarget?.sNo === a.sNo;
                   return (
@@ -717,7 +798,7 @@ export default function CreateTelecallerPage({ onAccountCreated }) {
               ) : (
                 <tr>
                   <td colSpan="8" className="ct-empty-cell">
-                    No telecaller accounts match your filter.
+                    No telecaller accounts found in the database yet.
                   </td>
                 </tr>
               )}

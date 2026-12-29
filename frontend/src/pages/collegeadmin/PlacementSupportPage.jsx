@@ -36,7 +36,7 @@ const INITIAL_RECRUITERS = [
 const INITIAL_STATS = [
   {
     id: 1,
-    academicYear: '2025',
+    academicYear: '2025-2026',
     studentsRegistered: 480,
     studentsPlaced: 442,
     placementRate: '92%',
@@ -45,7 +45,7 @@ const INITIAL_STATS = [
   },
   {
     id: 2,
-    academicYear: '2024',
+    academicYear: '2024-2025',
     studentsRegistered: 460,
     studentsPlaced: 403,
     placementRate: '87.6%',
@@ -65,7 +65,7 @@ const DEFAULT_PLACEMENT_VALUES = {
 };
 
 const DEFAULT_YEAR_DRAFT = {
-  year: '2025',
+  year: '2025-2026',
   placementRate: '92%',
   highestPackage: '44 LPA',
   averagePackage: '6.8 LPA',
@@ -76,6 +76,84 @@ const DEFAULT_YEAR_DRAFT = {
   openings: '25',
   eligibility: 'B.E / B.Tech CSE, IT, ECE with 60% and no standing arrears',
 };
+
+const INITIAL_ACADEMIC_YEARS = [
+  {
+    year: '2025-2026',
+    placementRate: '92%',
+    highestPackage: '44 LPA',
+    averagePackage: '6.8 LPA',
+    studentsPlaced: '442',
+    modifiedKeys: {},
+    jobRequirements: [
+      {
+        id: 'jr-2526-1',
+        company: 'TCS',
+        role: 'Software Engineer',
+        packageLpa: '6.5 LPA',
+        openings: 25,
+        eligibility: 'B.E / B.Tech CSE, IT, ECE with 60% and no standing arrears',
+        modifiedKeys: {},
+      },
+    ],
+    placedStudents: [
+      {
+        id: 'stu-2526-1',
+        name: 'Arun Kumar',
+        rollNo: '22CSE014',
+        department: 'CSE',
+        company: 'TCS',
+        packageLpa: '6.5 LPA',
+      },
+      {
+        id: 'stu-2526-2',
+        name: 'Priya Dharshini',
+        rollNo: '22ECE042',
+        department: 'ECE',
+        company: 'Infosys',
+        packageLpa: '7.0 LPA',
+      },
+    ],
+  },
+  {
+    year: '2024-2025',
+    placementRate: '89%',
+    highestPackage: '38 LPA',
+    averagePackage: '6.2 LPA',
+    studentsPlaced: '418',
+    modifiedKeys: {},
+    jobRequirements: [],
+    placedStudents: [
+      {
+        id: 'stu-2425-1',
+        name: 'Karthik Raja',
+        rollNo: '21IT028',
+        department: 'IT',
+        company: 'Wipro',
+        packageLpa: '6.0 LPA',
+      },
+    ],
+  },
+  {
+    year: '2023-2024',
+    placementRate: '87.6%',
+    highestPackage: '36 LPA',
+    averagePackage: '5.9 LPA',
+    studentsPlaced: '403',
+    modifiedKeys: {},
+    jobRequirements: [],
+    placedStudents: [
+      {
+        id: 'stu-2324-1',
+        name: 'Divya Bharathi',
+        rollNo: '20CSE055',
+        department: 'CSE',
+        company: 'Zoho',
+        packageLpa: '8.4 LPA',
+      },
+    ],
+  },
+];
 
 const CHANGED_FIELD_STYLE = {
   backgroundColor: '#eff6ff',
@@ -409,10 +487,17 @@ export default function PlacementSupportPage({
     averagePackage: '',
   });
 
-  const [academicYears, setAcademicYears] = useState(placementData?.academicYears || []);
-  const [selectedYear, setSelectedYear] = useState(placementData?.selectedYear || null);
+  const [academicYears, setAcademicYears] = useState(
+    placementData?.academicYears?.length
+      ? placementData.academicYears
+      : INITIAL_ACADEMIC_YEARS
+  );
+  const [selectedYear, setSelectedYear] = useState(
+    placementData?.selectedYear || '2025-2026'
+  );
   const [showAddYearModal, setShowAddYearModal] = useState(false);
   const [yearDraft, setYearDraft] = useState({ ...DEFAULT_YEAR_DRAFT });
+  const [savedBanner, setSavedBanner] = useState(false);
 
   const activeYearRecord = selectedYear
     ? academicYears.find((y) => y.year === selectedYear) || null
@@ -457,16 +542,17 @@ export default function PlacementSupportPage({
     }
   };
 
-  const handleSaveClick = () => {
+  const handleSaveClick = (e) => {
+    if (e?.preventDefault) e.preventDefault();
     const nextModified = computeModifiedFlags();
     setSavedModifiedFields(nextModified);
     const payload = buildPayload({ savedModifiedFields: nextModified });
     syncPlacementState(payload);
     if (typeof onSave === 'function') {
       onSave(payload);
-    } else {
-      alert('Placement support details saved!');
     }
+    setSavedBanner(true);
+    setTimeout(() => setSavedBanner(false), 3000);
   };
 
   const openRecruiterModal = () => {
@@ -599,6 +685,8 @@ export default function PlacementSupportPage({
         existingIdx >= 0
           ? [...newJobReq, ...academicYears[existingIdx].jobRequirements]
           : newJobReq,
+      placedStudents:
+        existingIdx >= 0 ? academicYears[existingIdx].placedStudents || [] : [],
     };
 
     const nextYears =
@@ -611,6 +699,8 @@ export default function PlacementSupportPage({
     setShowAddYearModal(false);
     setYearDraft({ ...DEFAULT_YEAR_DRAFT });
     syncPlacementState({ academicYears: nextYears, selectedYear: cleanYear });
+    setSavedBanner(true);
+    setTimeout(() => setSavedBanner(false), 3000);
   };
 
   const handleTrainingToggle = (key) => {
@@ -685,7 +775,7 @@ export default function PlacementSupportPage({
 
   return (
     <div className="ps-container">
-      {/* Section Intro + Short Add Academic Year Button */}
+      {/* Section Intro + Academic Year Pills */}
       <div className="ps-section-intro-bar">
         <div className="ps-section-intro">
           <div className="ps-section-icon">💼</div>
@@ -719,7 +809,7 @@ export default function PlacementSupportPage({
         </div>
       </div>
 
-      {/* Selected Year Placement & Job Requirements View */}
+      {/* Selected Year Placement, Job Requirements & Placed Students List */}
       {activeYearRecord && (
         <section className="ps-year-detail-card">
           <div className="ps-year-detail-head">
@@ -836,6 +926,47 @@ export default function PlacementSupportPage({
               ))}
             </div>
           )}
+
+          {/* Placed Students List for Selected Academic Year */}
+          <div style={{ marginTop: 16 }}>
+            <h4 className="ps-year-detail-title" style={{ fontSize: 14, marginBottom: 8 }}>
+              Placed Students — {activeYearRecord.year} (
+              {(activeYearRecord.placedStudents || []).length})
+            </h4>
+
+            {(activeYearRecord.placedStudents || []).length > 0 ? (
+              <div className="ps-stats-scroll">
+                <table className="ps-stats-table">
+                  <thead>
+                    <tr>
+                      <th>#</th>
+                      <th>Student Name</th>
+                      <th>Roll No</th>
+                      <th>Department</th>
+                      <th>Company</th>
+                      <th>Package</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {activeYearRecord.placedStudents.map((stu, idx) => (
+                      <tr key={stu.id || idx}>
+                        <td>{idx + 1}</td>
+                        <td className="ps-td-bold">{stu.name}</td>
+                        <td>{stu.rollNo}</td>
+                        <td>{stu.department}</td>
+                        <td>{stu.company}</td>
+                        <td className="ps-td-rate">{stu.packageLpa}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <p style={{ fontSize: 12.5, color: '#64748b', margin: 0 }}>
+                No placed students added for {activeYearRecord.year} yet.
+              </p>
+            )}
+          </div>
         </section>
       )}
 
@@ -1113,6 +1244,22 @@ export default function PlacementSupportPage({
         </section>
       </div>
 
+      {/* Same-Page Save Confirmation */}
+      {savedBanner && (
+        <div
+          style={{
+            padding: '10px 14px',
+            borderRadius: 10,
+            backgroundColor: '#dcfce7',
+            color: '#15803d',
+            fontSize: 13,
+            fontWeight: 700,
+          }}
+        >
+          Placement details saved! Staying on this page.
+        </div>
+      )}
+
       {/* Bottom Wizard Navigation: <- Back | Save, Next -> */}
       <div className="ps-footer-nav">
         <button
@@ -1333,7 +1480,7 @@ export default function PlacementSupportPage({
                     onChange={(e) =>
                       setStatForm({ ...statForm, academicYear: e.target.value })
                     }
-                    placeholder="e.g. 2025"
+                    placeholder="e.g. 2025-2026"
                     className="ps-input"
                   />
                 </div>
@@ -1450,7 +1597,7 @@ export default function PlacementSupportPage({
                     onChange={(e) =>
                       setYearDraft({ ...yearDraft, year: e.target.value })
                     }
-                    placeholder="e.g. 2023 or 2027"
+                    placeholder="e.g. 2023-2024 or 2026-2027"
                     className="ps-input"
                   />
                 </div>

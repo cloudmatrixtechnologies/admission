@@ -1,6 +1,6 @@
 import { request } from "./apiClient";
 
-const BASE = "/manager";
+const BASE = "/managerAdmin";
 
 function toQueryString(params = {}) {
   const searchParams = new URLSearchParams();
@@ -13,66 +13,98 @@ function toQueryString(params = {}) {
   return qs ? `?${qs}` : "";
 }
 
+function extractTelecallerList(response) {
+  if (Array.isArray(response)) return response;
+  if (Array.isArray(response?.telecallers)) return response.telecallers;
+  if (Array.isArray(response?.data?.telecallers)) return response.data.telecallers;
+  if (Array.isArray(response?.data)) return response.data;
+  if (Array.isArray(response?.users)) return response.users;
+  return [];
+}
+
 export const managerAdminApi = {
-  // Telecaller management
-  createTelecaller(payload) {
+  // POST /api/managerAdmin/telecallers
+  // Strict schema: { fullName, mobileNumber, mobileCountry, passwordMode, password? }
+  createTelecaller(payload = {}) {
+    const passwordMode = payload.passwordMode === "manual" ? "manual" : "auto";
+    const cleanPayload = {
+      fullName: String(payload.fullName || "").trim(),
+      mobileNumber: String(payload.mobileNumber || "").trim(),
+      mobileCountry: String(payload.mobileCountry || "IN").trim().toUpperCase(),
+      passwordMode,
+      ...(passwordMode === "manual" ? { password: payload.password } : {}),
+    };
+
     return request(`${BASE}/telecallers`, {
       method: "POST",
-      body: JSON.stringify(payload),
+      body: cleanPayload,
     });
   },
 
-  getTelecallers(params = {}) {
-    return request(`${BASE}/telecallers${toQueryString(params)}`, {
-      method: "GET",
-    });
+  // GET /api/managerAdmin/telecallers
+  async getTelecallers(params = {}) {
+    try {
+      const response = await request(
+        `${BASE}/telecallers${toQueryString(params)}`,
+        {
+          method: "GET",
+        }
+      );
+      return extractTelecallerList(response);
+    } catch (err) {
+      if (err?.status === 404 || err?.status === 401) return [];
+      throw err;
+    }
   },
 
-  // Manager dashboard
+  // GET /api/managerAdmin/dashboard
   getDashboard(params = {}) {
     return request(`${BASE}/dashboard${toQueryString(params)}`, {
       method: "GET",
     });
   },
 
-  // Lead management
+  // GET /api/managerAdmin/unassigned-leads
   getUnassignedLeads(params = {}) {
     return request(`${BASE}/unassigned-leads${toQueryString(params)}`, {
       method: "GET",
     });
   },
 
+  // GET /api/managerAdmin/assigned-leads
   getAssignedLeads(params = {}) {
     return request(`${BASE}/assigned-leads${toQueryString(params)}`, {
       method: "GET",
     });
   },
 
+  // PATCH /api/managerAdmin/assign-leads
   assignLeads(payload) {
     return request(`${BASE}/assign-leads`, {
       method: "PATCH",
-      body: JSON.stringify(payload),
+      body: payload,
     });
   },
 
-  // Call activity
+  // GET /api/managerAdmin/call-activity
   getCallActivity(params = {}) {
     return request(`${BASE}/call-activity${toQueryString(params)}`, {
       method: "GET",
     });
   },
 
-  // Follow-up activity
+  // GET /api/managerAdmin/follow-ups
   getFollowUps(params = {}) {
     return request(`${BASE}/follow-ups${toQueryString(params)}`, {
       method: "GET",
     });
   },
 
+  // PATCH /api/managerAdmin/leads/:leadId/follow-ups/:followUpId
   updateFollowUpActivity(leadId, followUpId, payload) {
     return request(`${BASE}/leads/${leadId}/follow-ups/${followUpId}`, {
       method: "PATCH",
-      body: JSON.stringify(payload),
+      body: payload,
     });
   },
 };
@@ -88,3 +120,5 @@ export const {
   getFollowUps,
   updateFollowUpActivity,
 } = managerAdminApi;
+
+export default managerAdminApi;

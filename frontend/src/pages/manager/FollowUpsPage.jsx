@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect, useCallback } from 'react';
+import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import './FollowUps.css';
 import { managerAdminApi } from '../../services/managerAdminApi';
 
@@ -9,34 +9,84 @@ const MONTH_NAMES = [
 
 const WEEK_DAYS = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
 
-const INITIAL_FOLLOWUPS = [
-  { id: 'FU-201', leadId: 'AP-1001', studentName: 'Arun Kumar', mobile: '9876543210', telecaller: 'Keerthana', scheduledTime: 'Today, 11:30 AM', scheduledDate: '2026-11-20', notes: 'Wants fee concession details for B.E. CSE', status: 'Pending' },
-  { id: 'FU-202', leadId: 'AP-1002', studentName: 'Priya S', mobile: '9786543211', telecaller: 'Manikandan', scheduledTime: 'Today, 02:00 PM', scheduledDate: '2026-11-20', notes: 'Parent discussion pending regarding hostel', status: 'Pending' },
-  { id: 'FU-203', leadId: 'AP-1003', studentName: 'Vignesh R', mobile: '9123456789', telecaller: 'Divya', scheduledTime: 'Today, 10:00 AM', scheduledDate: '2026-11-20', notes: 'Visited campus; confirmed seat reservation', status: 'Completed' },
-  { id: 'FU-204', leadId: 'AP-1004', studentName: 'Kavya M', mobile: '9876501234', telecaller: 'Suresh', scheduledTime: 'Yesterday, 04:30 PM', scheduledDate: '2026-11-19', notes: 'Call not answered; need to re-dial', status: 'Overdue' },
-  { id: 'FU-205', leadId: 'AP-1005', studentName: 'Dinesh K', mobile: '9843216780', telecaller: 'Hari', scheduledTime: 'Today, 04:00 PM', scheduledDate: '2026-11-20', notes: 'Requested brochure on WhatsApp', status: 'Rescheduled' },
-  { id: 'FU-206', leadId: 'AP-1006', studentName: 'Divya S', mobile: '9567812345', telecaller: 'Keerthana', scheduledTime: 'Today, 01:15 PM', scheduledDate: '2026-11-20', notes: 'Scholarship eligibility checked', status: 'Completed' },
-  { id: 'FU-207', leadId: 'AP-1007', studentName: 'Suresh R', mobile: '9023456781', telecaller: 'Manikandan', scheduledTime: 'Yesterday, 05:00 PM', scheduledDate: '2026-11-19', notes: 'Comparing with neighboring polytechnic', status: 'Overdue' },
-];
+function unwrapFollowUpPayload(res) {
+  const payload = res?.data && typeof res.data === 'object' && !Array.isArray(res.data)
+    ? res.data
+    : res || {};
+
+  const list = Array.isArray(payload?.followUpActivity)
+    ? payload.followUpActivity
+    : Array.isArray(payload?.followUps)
+    ? payload.followUps
+    : Array.isArray(payload?.followups)
+    ? payload.followups
+    : Array.isArray(res?.data)
+    ? res.data
+    : Array.isArray(res)
+    ? res
+    : [];
+
+  return {
+    list,
+    summary: {
+      totalFollowUps: payload?.totalFollowUps ?? null,
+      completedCount: payload?.completedCount ?? null,
+      pendingCount: payload?.pendingCount ?? null,
+      missedCount: payload?.missedCount ?? null,
+    },
+  };
+}
 
 function normalizeFollowUp(item, idx = 0) {
+  const studentObj =
+    typeof item.student === 'object' && item.student !== null ? item.student : null;
+  const telecallerObj =
+    typeof item.telecaller === 'object' && item.telecaller !== null ? item.telecaller : null;
+  const scheduledRaw = item.followUpDate || item.scheduledTime || item.scheduledAt || '';
+
   return {
-    id: item.id || item._id || `FU-${201 + idx}`,
-    rawId: item._id || item.id,
-    leadId: item.leadId || item.lead?._id || item.lead?.personalId || item.lead?.id || '-',
-    rawLeadId: item.lead?._id || item.leadId || item.lead?.id,
-    studentName: item.studentName || item.student?.name || item.name || 'Student',
-    mobile: item.mobile || item.phone || item.student?.mobile || '',
-    telecaller: item.telecallerName || item.telecaller?.fullName || item.telecaller?.name || item.telecaller || '-',
-    scheduledTime: item.scheduledTime || item.scheduledAt || '-',
-    scheduledDate: item.scheduledDate || (item.scheduledAt ? String(item.scheduledAt).slice(0, 10) : ''),
+    id: item.followUpId || item.id || item._id || `FU-${idx + 1}`,
+    rawId: item.followUpId || item._id || item.id,
+    leadId: studentObj?.studentId || item.leadId || item.lead?._id || item.lead?.personalId || '-',
+    rawLeadId: item.leadId || item.lead?._id || item.lead?.id,
+    studentName: studentObj?.fullName || item.studentName || studentObj?.name || item.name || 'Student',
+    mobile: item.mobile || item.phone || studentObj?.mobile || telecallerObj?.mobileNumber || '—',
+    telecaller:
+      telecallerObj?.fullName ||
+      telecallerObj?.name ||
+      item.telecallerName ||
+      (typeof item.telecaller === 'string' ? item.telecaller : '-') ||
+      '-',
+    scheduledTime: scheduledRaw
+      ? new Date(scheduledRaw).toLocaleString('en-IN', {
+          day: '2-digit',
+          month: 'short',
+          year: 'numeric',
+          hour: '2-digit',
+          minute: '2-digit',
+        })
+      : '-',
+    scheduledDate: scheduledRaw ? String(scheduledRaw).slice(0, 10) : '',
     notes: item.notes || item.remarks || '-',
-    status: item.status || 'Pending',
+    status: item.status || 'pending',
   };
 }
 
 export default function FollowUpsPage() {
-  const [followups, setFollowups] = useState(INITIAL_FOLLOWUPS);
+  const [followups, setFollowups] = useState([]);
+  const [backendSummary, setBackendSummary] = useState({
+    totalFollowUps: null,
+    completedCount: null,
+    pendingCount: null,
+    missedCount: null,
+  });
+  const [loading, setLoading] = useState(true);
+
+  // Discussion Notes modal state
+  const [noteTarget, setNoteTarget] = useState(null);
+  const [noteReason, setNoteReason] = useState('');
+  const [noteText, setNoteText] = useState('');
+  const [savingNote, setSavingNote] = useState(false);
 
   const [draftSearch, setDraftSearch] = useState('');
   const [draftTelecaller, setDraftTelecaller] = useState('All Telecallers');
@@ -51,7 +101,7 @@ export default function FollowUpsPage() {
   });
 
   const [showCalendar, setShowCalendar] = useState(false);
-  const [viewDate, setViewDate] = useState(new Date(2026, 10, 1));
+  const [viewDate, setViewDate] = useState(new Date());
   const calendarRef = useRef(null);
 
   useEffect(() => {
@@ -65,20 +115,33 @@ export default function FollowUpsPage() {
   }, []);
 
   const fetchFollowups = useCallback(async (params = {}) => {
+    setLoading(true);
     try {
       const res = await managerAdminApi.getFollowUps(params);
-      const list = Array.isArray(res) ? res : res?.followUps || res?.followups || res?.data || [];
-      if (list.length > 0) {
-        setFollowups(list.map((item, idx) => normalizeFollowUp(item, idx)));
-      }
+      const { list, summary } = unwrapFollowUpPayload(res);
+      setFollowups(list.map((item, idx) => normalizeFollowUp(item, idx)));
+      setBackendSummary(summary);
     } catch {
-      // Fallback to initial followups
+      setFollowups([]);
+      setBackendSummary({
+        totalFollowUps: null,
+        completedCount: null,
+        pendingCount: null,
+        missedCount: null,
+      });
+    } finally {
+      setLoading(false);
     }
   }, []);
 
   useEffect(() => {
     fetchFollowups();
   }, [fetchFollowups]);
+
+  const telecallerOptions = useMemo(() => {
+    const set = new Set(followups.map((f) => f.telecaller).filter((t) => t && t !== '-'));
+    return ['All Telecallers', ...Array.from(set)];
+  }, [followups]);
 
   const toDateKey = (year, month, day) => {
     const m = String(month + 1).padStart(2, '0');
@@ -103,12 +166,8 @@ export default function FollowUpsPage() {
   const daysInMonth = new Date(year, month + 1, 0).getDate();
 
   const calendarCells = [];
-  for (let i = 0; i < firstDayIndex; i++) {
-    calendarCells.push(null);
-  }
-  for (let day = 1; day <= daysInMonth; day++) {
-    calendarCells.push(day);
-  }
+  for (let i = 0; i < firstDayIndex; i++) calendarCells.push(null);
+  for (let day = 1; day <= daysInMonth; day++) calendarCells.push(day);
 
   const handleDateClick = (day) => {
     if (!day) return;
@@ -134,7 +193,7 @@ export default function FollowUpsPage() {
     fetchFollowups({
       search: next.search || undefined,
       telecaller: next.telecaller !== 'All Telecallers' ? next.telecaller : undefined,
-      status: next.status !== 'All Status' ? next.status : undefined,
+      status: next.status !== 'All Status' ? next.status.toLowerCase() : undefined,
       date: next.date || undefined,
     });
   };
@@ -155,25 +214,60 @@ export default function FollowUpsPage() {
   };
 
   const handleToggleStatus = async (item) => {
-    const nextStatus = item.status === 'Completed' ? 'Pending' : 'Completed';
+    const normalizedCurrent = String(item.status || '').toLowerCase();
+    const nextStatus = normalizedCurrent === 'completed' ? 'pending' : 'completed';
+    const targetLeadId = item.rawLeadId || item.leadId;
+    const targetFollowUpId = item.rawId || item.id;
 
     setFollowups((prev) =>
       prev.map((row) => (row.id === item.id ? { ...row, status: nextStatus } : row))
     );
 
-    const targetLeadId = item.rawLeadId || item.leadId;
-    const targetFollowUpId = item.rawId || item.id;
-    const isMockId = String(targetFollowUpId).startsWith('FU-') || String(targetLeadId).startsWith('AP-');
-
-    if (targetLeadId && targetFollowUpId && !isMockId) {
+    if (targetLeadId && targetFollowUpId) {
       try {
         await managerAdminApi.updateFollowUpActivity(targetLeadId, targetFollowUpId, {
           status: nextStatus,
         });
       } catch {
-        // Keep UI state if backend update fails
+        fetchFollowups();
       }
     }
+  };
+
+  const openNoteModal = (item) => {
+    setNoteTarget(item);
+    setNoteReason('');
+    setNoteText(item.notes && item.notes !== '-' ? item.notes : '');
+  };
+
+  const handleSaveNotes = async (e) => {
+    e.preventDefault();
+    if (!noteTarget) return;
+    const trimmedReason = noteReason.trim();
+    const trimmedNotes = noteText.trim();
+    const combinedNotes = trimmedReason
+      ? `${trimmedReason}${trimmedNotes ? ` — ${trimmedNotes}` : ''}`
+      : trimmedNotes || '-';
+
+    const targetLeadId = noteTarget.rawLeadId || noteTarget.leadId;
+    const targetFollowUpId = noteTarget.rawId || noteTarget.id;
+
+    setSavingNote(true);
+    setFollowups((prev) =>
+      prev.map((row) => (row.id === noteTarget.id ? { ...row, notes: combinedNotes } : row))
+    );
+
+    if (targetLeadId && targetFollowUpId) {
+      try {
+        await managerAdminApi.updateFollowUpActivity(targetLeadId, targetFollowUpId, {
+          notes: combinedNotes,
+        });
+      } catch {
+        // Keep optimistic note update in UI if backend doesn't accept notes update
+      }
+    }
+    setSavingNote(false);
+    setNoteTarget(null);
   };
 
   const filteredFollowups = followups.filter((item) => {
@@ -182,13 +276,14 @@ export default function FollowUpsPage() {
       !query ||
       item.studentName.toLowerCase().includes(query) ||
       item.leadId.toLowerCase().includes(query) ||
-      item.mobile.includes(query);
+      item.mobile.toLowerCase().includes(query);
 
     const matchesTelecaller =
       appliedFilters.telecaller === 'All Telecallers' || item.telecaller === appliedFilters.telecaller;
 
     const matchesStatus =
-      appliedFilters.status === 'All Status' || item.status === appliedFilters.status;
+      appliedFilters.status === 'All Status' ||
+      String(item.status || '').toLowerCase() === appliedFilters.status.toLowerCase();
 
     const matchesDate =
       !appliedFilters.date || item.scheduledDate === appliedFilters.date;
@@ -197,22 +292,29 @@ export default function FollowUpsPage() {
   });
 
   const getStatusClass = (status) => {
-    switch (status) {
-      case 'Completed':
+    switch (String(status || '').toLowerCase()) {
+      case 'completed':
         return 'completed';
-      case 'Overdue':
+      case 'overdue':
+      case 'missed':
         return 'overdue';
-      case 'Rescheduled':
+      case 'rescheduled':
         return 'rescheduled';
       default:
         return 'pending';
     }
   };
 
-  const todayCount = followups.length;
-  const completedCount = followups.filter((f) => f.status === 'Completed').length;
-  const pendingCount = followups.filter((f) => f.status === 'Pending').length;
-  const overdueCount = followups.filter((f) => f.status === 'Overdue').length;
+  const todayCount = backendSummary.totalFollowUps ?? followups.length;
+  const completedCount =
+    backendSummary.completedCount ??
+    followups.filter((f) => String(f.status).toLowerCase() === 'completed').length;
+  const pendingCount =
+    backendSummary.pendingCount ??
+    followups.filter((f) => String(f.status).toLowerCase() === 'pending').length;
+  const overdueCount =
+    backendSummary.missedCount ??
+    followups.filter((f) => ['overdue', 'missed'].includes(String(f.status).toLowerCase())).length;
 
   const today = new Date();
   const todayKey = toDateKey(today.getFullYear(), today.getMonth(), today.getDate());
@@ -303,12 +405,9 @@ export default function FollowUpsPage() {
           onChange={(e) => setDraftTelecaller(e.target.value)}
           className="fu-select"
         >
-          <option value="All Telecallers">All Telecallers</option>
-          <option value="Keerthana">Keerthana</option>
-          <option value="Manikandan">Manikandan</option>
-          <option value="Divya">Divya</option>
-          <option value="Suresh">Suresh</option>
-          <option value="Hari">Hari</option>
+          {telecallerOptions.map((tc) => (
+            <option key={tc} value={tc}>{tc}</option>
+          ))}
         </select>
 
         <select
@@ -317,10 +416,10 @@ export default function FollowUpsPage() {
           className="fu-select"
         >
           <option value="All Status">All Status</option>
-          <option value="Pending">Pending</option>
-          <option value="Completed">Completed</option>
-          <option value="Overdue">Overdue</option>
-          <option value="Rescheduled">Rescheduled</option>
+          <option value="pending">Pending</option>
+          <option value="completed">Completed</option>
+          <option value="missed">Missed / Overdue</option>
+          <option value="rescheduled">Rescheduled</option>
         </select>
 
         <div className="fu-date-wrapper" ref={calendarRef}>
@@ -341,42 +440,27 @@ export default function FollowUpsPage() {
           {showCalendar && (
             <div className="fu-calendar-popover">
               <div className="fu-cal-header">
-                <button
-                  type="button"
-                  className="fu-cal-nav-btn"
-                  onClick={() => setViewDate(new Date(year, month - 1, 1))}
-                >
+                <button type="button" className="fu-cal-nav-btn" onClick={() => setViewDate(new Date(year, month - 1, 1))}>
                   ‹
                 </button>
-                <span className="fu-cal-month-title">
-                  {MONTH_NAMES[month]} {year}
-                </span>
-                <button
-                  type="button"
-                  className="fu-cal-nav-btn"
-                  onClick={() => setViewDate(new Date(year, month + 1, 1))}
-                >
+                <span className="fu-cal-month-title">{MONTH_NAMES[month]} {year}</span>
+                <button type="button" className="fu-cal-nav-btn" onClick={() => setViewDate(new Date(year, month + 1, 1))}>
                   ›
                 </button>
               </div>
 
               <div className="fu-cal-weekdays">
                 {WEEK_DAYS.map((dayName) => (
-                  <span key={dayName} className="fu-cal-weekday">
-                    {dayName}
-                  </span>
+                  <span key={dayName} className="fu-cal-weekday">{dayName}</span>
                 ))}
               </div>
 
               <div className="fu-cal-grid">
                 {calendarCells.map((day, idx) => {
-                  if (!day) {
-                    return <span key={`empty-${idx}`} className="fu-cal-empty" />;
-                  }
+                  if (!day) return <span key={`empty-${idx}`} className="fu-cal-empty" />;
                   const cellKey = toDateKey(year, month, day);
                   const isSelected = draftDate === cellKey;
                   const isToday = todayKey === cellKey;
-
                   return (
                     <button
                       key={cellKey}
@@ -392,49 +476,18 @@ export default function FollowUpsPage() {
 
               <div className="fu-cal-footer">
                 <div className="fu-cal-footer-left">
-                  <button
-                    type="button"
-                    onClick={handleSelectToday}
-                    className="fu-cal-today-btn"
-                  >
-                    Today
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setDraftDate('')}
-                    className="fu-cal-clear-btn"
-                  >
-                    Clear
-                  </button>
+                  <button type="button" onClick={handleSelectToday} className="fu-cal-today-btn">Today</button>
+                  <button type="button" onClick={() => setDraftDate('')} className="fu-cal-clear-btn">Clear</button>
                 </div>
-
-                <button
-                  type="button"
-                  onClick={handleApplyFilters}
-                  className="fu-cal-apply-btn"
-                >
-                  Apply
-                </button>
+                <button type="button" onClick={handleApplyFilters} className="fu-cal-apply-btn">Apply</button>
               </div>
             </div>
           )}
         </div>
 
         <div className="fu-filter-actions">
-          <button
-            type="button"
-            onClick={handleApplyFilters}
-            className="fu-btn-apply"
-          >
-            Apply
-          </button>
-          <button
-            type="button"
-            onClick={handleResetFilters}
-            className="fu-btn-reset"
-          >
-            Reset
-          </button>
+          <button type="button" onClick={handleApplyFilters} className="fu-btn-apply">Apply</button>
+          <button type="button" onClick={handleResetFilters} className="fu-btn-reset">Reset</button>
         </div>
       </div>
 
@@ -454,37 +507,51 @@ export default function FollowUpsPage() {
               </tr>
             </thead>
             <tbody>
-              {filteredFollowups.length > 0 ? (
-                filteredFollowups.map((item) => (
-                  <tr key={item.id} className="fu-tr">
-                    <td className="fu-td fu-td-first fu-td-id">{item.leadId}</td>
-                    <td className="fu-td fu-td-name">{item.studentName}</td>
-                    <td className="fu-td fu-td-mono">{item.mobile}</td>
-                    <td className="fu-td fu-td-tc">{item.telecaller}</td>
-                    <td className="fu-td fu-td-muted">{item.scheduledTime}</td>
-                    <td className="fu-td fu-td-notes">{item.notes}</td>
-                    <td className="fu-td">
-                      <span className={`fu-badge ${getStatusClass(item.status)}`}>
-                        {item.status}
-                      </span>
-                    </td>
-                    <td className="fu-td fu-td-last">
-                      <button
-                        type="button"
-                        onClick={() => handleToggleStatus(item)}
-                        className={`fu-action-btn ${item.status === 'Completed' ? 'is-completed' : ''}`}
-                      >
-                        {item.status === 'Completed' ? 'Mark Pending' : 'Mark Done'}
-                      </button>
-                    </td>
-                  </tr>
-                ))
+              {loading ? (
+                <tr>
+                  <td colSpan="8" className="fu-empty-cell">Loading follow-ups...</td>
+                </tr>
+              ) : filteredFollowups.length > 0 ? (
+                filteredFollowups.map((item) => {
+                  const isDone = String(item.status).toLowerCase() === 'completed';
+                  return (
+                    <tr key={item.id} className="fu-tr">
+                      <td className="fu-td fu-td-first fu-td-id">{item.leadId}</td>
+                      <td className="fu-td fu-td-name">{item.studentName}</td>
+                      <td className="fu-td fu-td-mono">{item.mobile}</td>
+                      <td className="fu-td fu-td-tc">{item.telecaller}</td>
+                      <td className="fu-td fu-td-muted">{item.scheduledTime}</td>
+                      <td className="fu-td fu-td-notes">
+                        <button
+                          type="button"
+                          onClick={() => openNoteModal(item)}
+                          className="fu-btn-reset"
+                          style={{ padding: '4px 10px', fontSize: '12px' }}
+                        >
+                          {item.notes && item.notes !== '-' ? item.notes : 'Add Notes'}
+                        </button>
+                      </td>
+                      <td className="fu-td">
+                        <span className={`fu-badge ${getStatusClass(item.status)}`}>{item.status}</span>
+                      </td>
+                      <td className="fu-td fu-td-last">
+                        <button
+                          type="button"
+                          onClick={() => handleToggleStatus(item)}
+                          className={`fu-action-btn ${isDone ? 'is-completed' : ''}`}
+                        >
+                          {isDone ? 'Mark Pending' : 'Mark Done'}
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })
               ) : (
                 <tr>
                   <td colSpan="8" className="fu-empty-cell">
                     {appliedFilters.date
                       ? `No follow-ups scheduled on ${formatDisplayDate(appliedFilters.date)}.`
-                      : 'No follow-up records found matching your filters.'}
+                      : 'No follow-up records found in the database yet.'}
                   </td>
                 </tr>
               )}
@@ -494,7 +561,7 @@ export default function FollowUpsPage() {
 
         <div className="fu-pagination">
           <span>
-            Showing 1 to {filteredFollowups.length} of {followups.length} follow-ups
+            Showing {filteredFollowups.length > 0 ? 1 : 0} to {filteredFollowups.length} of {followups.length} follow-ups
           </span>
           <div className="fu-pagination-controls">
             <button type="button" className="fu-page-btn">&lt;</button>
@@ -503,6 +570,62 @@ export default function FollowUpsPage() {
           </div>
         </div>
       </div>
+
+      {noteTarget && (
+        <div className="dn-backdrop" onClick={() => !savingNote && setNoteTarget(null)}>
+          <div className="dn-modal" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
+            <div className="dn-header">
+              <h2 className="dn-title">Discussion Notes — {noteTarget.studentName}</h2>
+              <button
+                type="button"
+                className="dn-close"
+                onClick={() => setNoteTarget(null)}
+                disabled={savingNote}
+                aria-label="Close modal"
+              >
+                ×
+              </button>
+            </div>
+            <form onSubmit={handleSaveNotes} className="dn-form">
+              <label className="dn-label">
+                Reason
+                <input
+                  type="text"
+                  value={noteReason}
+                  onChange={(e) => setNoteReason(e.target.value)}
+                  placeholder="e.g. Fee concession inquiry, parent callback..."
+                  className="dn-input"
+                  disabled={savingNote}
+                />
+              </label>
+              <label className="dn-label">
+                Discussion Notes
+                <textarea
+                  rows={4}
+                  value={noteText}
+                  onChange={(e) => setNoteText(e.target.value)}
+                  placeholder="Enter discussion notes..."
+                  className="dn-textarea"
+                  disabled={savingNote}
+                />
+              </label>
+              <div className="dn-actions">
+                <button
+                  type="button"
+                  className="dn-btn-cancel"
+                  onClick={() => setNoteTarget(null)}
+                  disabled={savingNote}
+                >
+                  Cancel
+                </button>
+                <button type="submit" className="dn-btn-save" disabled={savingNote}>
+                  {savingNote ? 'Saving...' : 'Save Notes'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
