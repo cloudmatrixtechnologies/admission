@@ -3,6 +3,10 @@ import { Platform } from 'react-native';
 import Constants from 'expo-constants';
 
 function runScannerNative(DocumentScanner, scannerOptions) {
+  if (typeof DocumentScanner?.scanDocument === 'function') {
+    return DocumentScanner.scanDocument(scannerOptions);
+  }
+
   if (typeof DocumentScanner?.launchScanner === 'function') {
     return new Promise((resolve, reject) => {
       try {
@@ -29,43 +33,29 @@ function runScannerNative(DocumentScanner, scannerOptions) {
     });
   }
 
-  if (typeof DocumentScanner?.scanDocument === 'function') {
-    return DocumentScanner.scanDocument(scannerOptions);
-  }
-
-  if (typeof DocumentScanner === 'function') {
-    return new Promise((resolve, reject) => {
-      try {
-        DocumentScanner(scannerOptions, (response) => resolve(response ?? null));
-      } catch (err) {
-        reject(err);
-      }
-    });
-  }
-
   throw new Error('Document scanner native method is unavailable on this build.');
 }
 
 export async function scanDocumentWithCamera({ slotKey, slotTitle } = {}) {
   if (Constants.appOwnership === 'expo') {
     throw new Error(
-      'Document Scanner requires the Admizan Development Build (run `npx expo run:android` or `npx expo run:ios`). Use "Upload from Device" while inside Expo Go.'
+      'Document Scanner requires the Admizan Development Build or Play Store build. Use "Upload from Device" while inside Expo Go.'
     );
   }
 
   let DocumentScanner;
   try {
-    const mod = require('@dariyd/react-native-document-scanner');
+    const mod = require('react-native-document-scanner-plugin');
     DocumentScanner = mod?.default || mod;
   } catch (err) {
     throw new Error(
-      'Native document scanner module not linked. Run `npx expo prebuild` and rebuild the app.'
+      'Native document scanner module not linked. Rebuild the app after verifying react-native-document-scanner-plugin is installed.'
     );
   }
 
   const scannerOptions = {
-    pageLimit: 5,
-    ...(Platform.OS === 'android' ? { includePdf: true } : {}),
+    maxNumDocuments: 5,
+    croppedImageQuality: 85,
   };
 
   const result = await runScannerNative(DocumentScanner, scannerOptions);
@@ -86,8 +76,8 @@ export async function scanDocumentWithCamera({ slotKey, slotTitle } = {}) {
     .replace(/\s+/g, '_');
 
   const scannedImages =
-    result?.images ||
     result?.scannedImages ||
+    result?.images ||
     result?.pages ||
     [];
 
