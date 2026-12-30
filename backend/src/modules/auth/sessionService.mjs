@@ -1,8 +1,8 @@
+
 import Session from "./sessionModel.mjs";
 
 const INACTIVITY_TIMEOUT_MS = 15 * 60 * 1000;
 const ABSOLUTE_SESSION_TIMEOUT_MS = 8 * 60 * 60 * 1000;
-
 
 const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
 
@@ -15,7 +15,6 @@ const adminRoles = [
   "consultationAdmin",
   "consultationStaff",
 ];
-
 
 function getNextThreeAmIst(now = new Date()) {
   const istTime = new Date(now.getTime() + IST_OFFSET_MS);
@@ -43,6 +42,7 @@ export async function createSession(userId, refreshTokenHash, role) {
 
   const session = await Session.create({
     user: userId,
+    role, // Added
     refreshTokenHash,
     lastActivityAt: now,
     lastRefreshAt: now,
@@ -66,6 +66,12 @@ export function getSessionExpiryReason(session, now = new Date()) {
     return "SESSION_ABSOLUTE_EXPIRED";
   }
 
+  // Admin: only 3 AM absolute expiry.
+  if (adminRoles.includes(session.role)) {
+    return null;
+  }
+
+  // Student: existing 15-minute inactivity timeout.
   const inactivityExpiresAt =
     new Date(session.lastActivityAt).getTime() +
     INACTIVITY_TIMEOUT_MS;
@@ -79,19 +85,26 @@ export function getSessionExpiryReason(session, now = new Date()) {
 
 // Update meaningful authenticated activity.
 // Never extend the original absolute expiry.
+export async function updateSessionActivity(
+  sessionId,
+  role,
+  now = new Date()
+) {
+  const query = {
+    _id: sessionId,
+    revokedAt: null,
+    absoluteExpiresAt: { $gt: now },
+  };
 
-export async function updateSessionActivity(sessionId, now = new Date()) {
-  const inactivityCutoff = new Date(
-    now.getTime() - INACTIVITY_TIMEOUT_MS
-  );
+  // Student only: retain 15-minute inactivity restriction.
+  if (!adminRoles.includes(role)) {
+    query.lastActivityAt = {
+      $gt: new Date(now.getTime() - INACTIVITY_TIMEOUT_MS),
+    };
+  }
 
   return Session.findOneAndUpdate(
-    {
-      _id: sessionId,
-      revokedAt: null,
-      absoluteExpiresAt: { $gt: now },
-      lastActivityAt: { $gt: inactivityCutoff },
-    },
+    query,
     {
       $max: {
         lastActivityAt: now,
@@ -124,7 +137,6 @@ export async function revokeSession(sessionId) {
     }
   );
 }
-
 
 export async function revokeAllUserSessions(userId, mongoSession = null) {
   if (!userId) return null;

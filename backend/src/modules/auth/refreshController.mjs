@@ -200,8 +200,9 @@ export async function refreshController(req, res) {
       }
     );
 
-    // 8. Preserve the original eight-hour absolute expiry.
-    // Never give the refresh cookie another full eight hours.
+    // 8. Preserve the original absolute session expiry.
+// Admin sessions expire at 3 AM IST.
+// Student sessions retain their existing eight-hour absolute expiry.
     const remainingSessionMs =
       new Date(session.absoluteExpiresAt).getTime() - Date.now();
 

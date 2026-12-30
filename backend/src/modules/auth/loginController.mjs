@@ -292,10 +292,8 @@ const user = await User.findOne(userQuery).select(
     );
 
     // 13. Calculate the remaining absolute session lifetime.
-    const refreshCookieMaxAge = Math.min(
-      ABSOLUTE_SESSION_MAX_AGE,
-      new Date(session.absoluteExpiresAt).getTime() - Date.now()
-    );
+    const refreshCookieMaxAge =
+  new Date(session.absoluteExpiresAt).getTime() - Date.now();
 
     // 14. Set the access and refresh cookies.
     res.cookie(

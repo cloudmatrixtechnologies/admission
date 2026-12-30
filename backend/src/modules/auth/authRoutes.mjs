@@ -271,7 +271,10 @@ router.get("/me", requireAuth, (req, res) => {
 // Update meaningful activity for the current authenticated session.
 router.post("/activity", requireAuth, async (req, res) => {
     try {
-        const session = await updateSessionActivity(req.sessionId);
+        const session = await updateSessionActivity(
+  req.sessionId,
+  req.user.role
+);
 
         if (!session) {
             await revokeSession(req.sessionId);

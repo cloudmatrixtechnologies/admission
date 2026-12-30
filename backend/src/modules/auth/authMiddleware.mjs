@@ -1,3 +1,4 @@
+
 import jwt from "jsonwebtoken";
 import mongoose from "mongoose";
 
@@ -13,7 +14,6 @@ const JWT_ISSUER = "admission-panel-api";
 const JWT_AUDIENCE = "admission-panel-client";
 
 // Clear only the access cookie when cookie auth was used.
-// Keep the refresh cookie so a web client can renew the access token.
 function clearAccessCookie(res, shouldClear) {
   if (!shouldClear) return;
 
@@ -27,7 +27,7 @@ function clearAccessCookie(res, shouldClear) {
   });
 }
 
-// Clear both cookies when the database session is no longer valid (for cookie clients).
+// Clear both cookies when the database session is no longer valid.
 function clearAuthCookies(res, shouldClear) {
   if (!shouldClear) return;
 
@@ -48,12 +48,13 @@ function clearAuthCookies(res, shouldClear) {
   });
 }
 
-// Prefer Authorization: Bearer <token> for mobile/API clients; fall back to cookie for web.
+// Extract access token.
 function extractAccessToken(req) {
   const authHeader = req.headers?.authorization;
 
   if (typeof authHeader === "string" && authHeader.startsWith("Bearer ")) {
     const bearerToken = authHeader.slice(7).trim();
+
     if (bearerToken) {
       return { token: bearerToken, isCookieAuth: false };
     }
@@ -70,7 +71,7 @@ export async function requireAuth(req, res, next) {
   let isCookieAuth = false;
 
   try {
-    // 1. Read the access token from Bearer header or cookie.
+    // 1. Read access token.
     const extracted = extractAccessToken(req);
     const token = extracted.token;
     isCookieAuth = extracted.isCookieAuth;
@@ -82,7 +83,7 @@ export async function requireAuth(req, res, next) {
       });
     }
 
-    // 2. Check the JWT secret.
+    // 2. Check JWT secret.
     const secret = process.env.JWT_SECRET;
 
     if (!secret || secret.length < 32) {
@@ -94,14 +95,14 @@ export async function requireAuth(req, res, next) {
       });
     }
 
-    // 3. Verify the JWT signature and standard claims.
+    // 3. Verify JWT.
     const payload = jwt.verify(token, secret, {
       issuer: JWT_ISSUER,
       audience: JWT_AUDIENCE,
       algorithms: ["HS256"],
     });
 
-    // 4. Validate the required JWT fields.
+    // 4. Validate JWT fields.
     if (
       typeof payload === "string" ||
       typeof payload.sub !== "string" ||
@@ -118,7 +119,7 @@ export async function requireAuth(req, res, next) {
       });
     }
 
-    // 5. Find the exact session belonging to this user.
+    // 5. Find exact session.
     const session = await Session.findOne({
       _id: payload.sid,
       user: payload.sub,
@@ -133,24 +134,7 @@ export async function requireAuth(req, res, next) {
       });
     }
 
-    // 6. Check whether the session is revoked or expired.
-    const expiryReason = getSessionExpiryReason(session);
-
-    if (expiryReason) {
-      // Mark expired sessions as revoked.
-      if (expiryReason !== "SESSION_REVOKED") {
-        await revokeSession(session._id);
-      }
-
-      clearAuthCookies(res, isCookieAuth);
-
-      return res.status(401).json({
-        success: false,
-        message: "Your session has expired. Please log in again.",
-      });
-    }
-   
-    // 7. Find and validate the user account.
+    // 6. Find and validate user.
     const user = await User.findById(payload.sub).select(
       "_id mobileNumber role status mobileVerifiedAt mustChangePassword permissions"
     );
@@ -170,7 +154,23 @@ export async function requireAuth(req, res, next) {
       });
     }
 
-    // Load permissions only for staff accounts.
+    // 7. Check session expiry.
+    const expiryReason = getSessionExpiryReason(session);
+
+    if (expiryReason) {
+      if (expiryReason !== "SESSION_REVOKED") {
+        await revokeSession(session._id);
+      }
+
+      clearAuthCookies(res, isCookieAuth);
+
+      return res.status(401).json({
+        success: false,
+        message: "Your session has expired. Please log in again.",
+      });
+    }
+
+    // 8. Load staff permissions.
     let staffPermissions = {};
 
     if (
@@ -179,7 +179,7 @@ export async function requireAuth(req, res, next) {
       staffPermissions = user.permissions || {};
     }
 
-    // 8. Attach authenticated information to the request.
+    // 9. Attach authenticated information.
     req.user = {
       id: user._id.toString(),
       mobileNumber: user.mobileNumber,
@@ -190,7 +190,6 @@ export async function requireAuth(req, res, next) {
 
     req.sessionId = session._id.toString();
 
-
     // Meaningful activity is handled by the separate activity endpoint.
     return next();
   } catch (error) {
@@ -199,8 +198,6 @@ export async function requireAuth(req, res, next) {
         error.name
       )
     ) {
-      // The access token is invalid or expired.
-      // Preserve the refresh cookie so a valid cookie session can be refreshed.
       clearAccessCookie(res, isCookieAuth);
 
       return res.status(401).json({
@@ -209,7 +206,6 @@ export async function requireAuth(req, res, next) {
       });
     }
 
-    // Database and unexpected server errors go to centralized error handling.
     return next(error);
   }
 }

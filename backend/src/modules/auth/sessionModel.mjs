@@ -11,6 +11,13 @@ const sessionSchema = new mongoose.Schema(
       immutable: true,
     },
 
+    // Role of the user who owns this session.
+role: {
+  type: String,
+  required: true,
+  immutable: true,
+},
+
     // Hash of the current refresh token.
     refreshTokenHash: {
       type: String,

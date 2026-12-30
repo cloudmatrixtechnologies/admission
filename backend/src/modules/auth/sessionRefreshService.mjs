@@ -13,6 +13,15 @@ import {
 const INACTIVITY_TIMEOUT_MS = 15 * 60 * 1000;
 const MIN_REFRESH_INTERVAL_MS = 9 * 60 * 1000;
 const MAX_TOKEN_HISTORY = 64;
+const adminRoles = [
+  "superAdmin",
+  "managerAdmin",
+  "telecaller",
+  "collegeAdmin",
+  "collegeStaff",
+  "consultationAdmin",
+  "consultationStaff",
+];
 
 async function revokeSessionById(sessionId) {
   return Session.findOneAndUpdate(
@@ -101,15 +110,23 @@ export async function rotateRefreshToken(presentedToken) {
   );
 
   // Atomic compare-and-swap: only one request can rotate this token.
-  const updatedSession = await Session.findOneAndUpdate(
-    {
-      _id: session._id,
-      refreshTokenHash: presentedHash,
-      revokedAt: null,
-      absoluteExpiresAt: { $gt: now },
-      lastActivityAt: { $gt: inactivityCutoff },
-      lastRefreshAt: { $lte: refreshCutoff },
-    },
+ const sessionQuery = {
+  _id: session._id,
+  refreshTokenHash: presentedHash,
+  revokedAt: null,
+  absoluteExpiresAt: { $gt: now },
+  lastRefreshAt: { $lte: refreshCutoff },
+};
+
+// Student only: retain 15-minute inactivity restriction.
+if (!adminRoles.includes(session.role)) {
+  sessionQuery.lastActivityAt = {
+    $gt: inactivityCutoff,
+  };
+}
+
+const updatedSession = await Session.findOneAndUpdate(
+  sessionQuery,
     {
       $set: {
         refreshTokenHash: newRefreshTokenHash,
