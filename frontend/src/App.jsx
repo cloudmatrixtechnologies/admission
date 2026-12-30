@@ -12,7 +12,6 @@ import {
 // Session Context & Warning Modal
 import { AuthProvider, useAuth } from './context/AuthContext';
 import SessionWarningModal from './components/auth/SessionWarningModal';
-import ForcePasswordChangeGate from './components/auth/ForcePasswordChangeGate';
 
 // 1. Prabhu: Student Public Website Components
 import Navbar from './components/common/Navbar';
@@ -30,7 +29,7 @@ import StudentProfilePage from './pages/StudentProfilePage';
 
 // 2. Dhanush: Admin Auth Components
 import AdminLoginPage from './pages/auth/AdminLoginPage';
-import ForgotPasswordPage from './pages/auth/ForgotPasswordPage';
+//import ForgotPasswordPage from './pages/auth/ForgotPasswordPage';
 
 // 3. Dhanush: Admin Dashboards & Role Pages
 import SuperAdminDashboard from './pages/superadmin/SuperAdminDashboard';
@@ -131,38 +130,7 @@ function ProtectedAdminRoute({ children, allowedRoles = [] }) {
     return <Navigate to="/login" replace />;
   }
 
-  const onForceLogout = async () => {
-    if (typeof handleLogout === 'function') {
-      await handleLogout();
-    }
-    clearCachedUser();
-    navigate('/login', { replace: true });
-  };
-
-  return (
-    <ForcePasswordChangeGate
-      user={activeUser}
-      onLogout={onForceLogout}
-      onPasswordChanged={() => {
-        if (typeof setUser === 'function') {
-          setUser((prev) => (prev ? { ...prev, mustChangePassword: false } : prev));
-        }
-        try {
-          const cached = readCachedUser();
-          if (cached) {
-            localStorage.setItem(
-              'admizan_auth_user_v1',
-              JSON.stringify({ ...cached, mustChangePassword: false })
-            );
-          }
-        } catch {
-          // Ignore storage errors
-        }
-      }}
-    >
-      {children}
-    </ForcePasswordChangeGate>
-  );
+  return children;
 }
 
 function ProtectedStudentRoute({ children }) {
@@ -510,7 +478,7 @@ export default function App() {
           {/* ======================================================== */}
           <Route path="/login" element={<AdminLoginPage />} />
           <Route path="/admin/login" element={<AdminLoginPage />} />
-          <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+          {/* <Route path="/forgot-password" element={<ForgotPasswordPage />} /> */}
 
           {/* ======================================================== */}
           {/* 3. Dhanush: Super Admin Portal Routes                    */}

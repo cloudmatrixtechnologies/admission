@@ -4,44 +4,75 @@ import apiClient, {
   getLeadFamilyDetails,
 } from "../api/apiClient";
 
+const unwrapData = (res) => {
+  if (!res || typeof res !== "object") return res;
+  if ("data" in res && res.success !== undefined) return res.data;
+  return res;
+};
+
 export function normalizeLead(raw) {
   if (!raw || typeof raw !== "object") return null;
 
+  const doc = unwrapData(raw);
   const studentObj =
-    raw.student && typeof raw.student === "object" ? raw.student : null;
-  const studentId = getStudentIdFromLead(raw);
+    doc.student && typeof doc.student === "object" ? doc.student : null;
+  const studentId = getStudentIdFromLead(doc);
 
   return {
-    ...raw,
-    id: raw._id || raw.id,
+    ...doc,
+    id: doc._id || doc.id,
     studentId,
-    studentName: studentObj?.fullName || raw.studentName || "—",
-    studentCode: studentObj?.studentId || raw.studentCode || "",
+    studentName: studentObj?.fullName || doc.studentName || "—",
+    studentCode: studentObj?.studentId || doc.studentCode || "",
     parentUser: studentObj?.parentUser || null,
-    interestedColleges: Array.isArray(raw.interestedColleges)
-      ? raw.interestedColleges
+    interestedColleges: Array.isArray(doc.interestedColleges)
+      ? doc.interestedColleges
       : [],
-    interestedCourses: Array.isArray(raw.interestedCourses)
-      ? raw.interestedCourses
+    interestedCourses: Array.isArray(doc.interestedCourses)
+      ? doc.interestedCourses
       : [],
-    callLogs: Array.isArray(raw.callLogs) ? raw.callLogs : [],
-    followUps: Array.isArray(raw.followUps) ? raw.followUps : [],
-    history: Array.isArray(raw.history) ? raw.history : [],
+    callLogs: Array.isArray(doc.callLogs) ? doc.callLogs : [],
+    followUps: Array.isArray(doc.followUps) ? doc.followUps : [],
+    history: Array.isArray(doc.history) ? doc.history : [],
   };
 }
 
 export async function fetchLeads(filters = {}) {
-  const list = await leadApi.getLeads(filters);
-  return Array.isArray(list) ? list.map(normalizeLead) : [];
+  const raw = await leadApi.getLeads(filters);
+  const payload = unwrapData(raw);
+
+  const list = Array.isArray(payload)
+    ? payload
+    : Array.isArray(payload?.leads)
+      ? payload.leads
+      : [];
+
+  const leads = list.map(normalizeLead).filter(Boolean);
+
+  if (Array.isArray(payload) || !payload?.pagination) {
+    return leads;
+  }
+
+  return {
+    leads,
+    pagination: payload.pagination,
+  };
 }
 
 export async function fetchLeadById(leadId) {
-  const lead = await leadApi.getLeadById(leadId);
-  return normalizeLead(lead);
+  const raw = await leadApi.getLeadById(leadId);
+  return normalizeLead(raw);
 }
 
 export async function fetchLeadWithFamily(leadId) {
   const lead = await fetchLeadById(leadId);
+  if (!lead?.studentId) {
+    return {
+      lead,
+      family: null,
+      familyStatus: "MISSING_STUDENT_ID",
+    };
+  }
   const familyResult = await getLeadFamilyDetails(lead);
   return {
     lead,
@@ -51,50 +82,61 @@ export async function fetchLeadWithFamily(leadId) {
 }
 
 export async function createLead(payload) {
-  const lead = await leadApi.createLead(payload);
-  return normalizeLead(lead);
+  const raw = await leadApi.createLead(payload);
+  return normalizeLead(raw);
 }
 
 export async function assignLead(leadId, telecallerId) {
-  const lead = await leadApi.assignTelecaller(leadId, { telecallerId });
-  return normalizeLead(lead);
+  const body =
+    typeof telecallerId === "object" && telecallerId !== null
+      ? telecallerId
+      : { telecallerId };
+  const raw = await leadApi.assignTelecaller(leadId, body);
+  return normalizeLead(raw);
 }
 
 export async function shareLead(leadId, { adminId, adminRole }) {
-  const lead = await leadApi.shareLead(leadId, { adminId, adminRole });
-  return normalizeLead(lead);
+  const raw = await leadApi.shareLead(leadId, { adminId, adminRole });
+  return normalizeLead(raw);
 }
 
 export async function updateCallStatus(leadId, { callStatus, remarks = "" }) {
-  const lead = await leadApi.updateCallStatus(leadId, { callStatus, remarks });
-  return normalizeLead(lead);
+  const raw = await leadApi.updateCallStatus(leadId, { callStatus, remarks });
+  return normalizeLead(raw);
 }
 
 export async function createCallLog(leadId, { outcome, remarks = "" }) {
-  const res = await leadApi.addCallLog(leadId, { outcome, remarks });
-  return res?.student ? normalizeLead(res) : res;
+  const raw = await leadApi.addCallLog(leadId, { outcome, remarks });
+  const lead = normalizeLead(raw);
+  return lead?.student !== undefined ? lead : raw;
 }
 
 export async function createFollowUp(leadId, { followUpDate, timeSlot, notes }) {
-  const res = await leadApi.addFollowUp(leadId, {
+  const raw = await leadApi.addFollowUp(leadId, {
     followUpDate,
     timeSlot,
     notes,
   });
-  return res?.student ? normalizeLead(res) : res;
+  const lead = normalizeLead(raw);
+  return lead?.student !== undefined ? lead : raw;
 }
 
 export async function updateFollowUpStatus(leadId, followUpId, status) {
-  return leadApi.updateFollowUpStatus(leadId, followUpId, { status });
+  const body =
+    typeof status === "object" && status !== null ? status : { status };
+  const raw = await leadApi.updateFollowUpStatus(leadId, followUpId, body);
+  return unwrapData(raw);
 }
 
 export async function reviewLead(leadId, { decision, remarks = "" }) {
-  const lead = await leadApi.reviewLead(leadId, { decision, remarks });
-  return normalizeLead(lead);
+  const raw = await leadApi.reviewLead(leadId, { decision, remarks });
+  return normalizeLead(raw);
 }
 
 export async function fetchCallHistory(filters = {}) {
-  const payload = await leadApi.getCallHistory(filters);
+  const raw = await leadApi.getCallHistory(filters);
+  const payload = unwrapData(raw);
+
   return {
     counts: payload?.counts || {
       totalCalls: 0,
@@ -104,7 +146,8 @@ export async function fetchCallHistory(filters = {}) {
       busyCalls: 0,
       noAnswerCalls: 0,
     },
-    count: payload?.count ?? (Array.isArray(payload?.data) ? payload.data.length : 0),
+    count:
+      payload?.count ?? (Array.isArray(payload?.data) ? payload.data.length : 0),
     data: Array.isArray(payload?.data) ? payload.data : [],
   };
 }

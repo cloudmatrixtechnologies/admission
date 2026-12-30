@@ -13,6 +13,7 @@ import studentRoutes from "./modules/students/studentRoutes.mjs";
 import reportRoutes from "./modules/reports/reportRoutes.mjs";
 import managerAdminRoutes from "./modules/managerAdmin/managerAdminRoutes.mjs";
 import telecallerRoutes from "./modules/telecaller/telecallerRoutes.mjs";
+import consultationRoutes from "./modules/consultation/consultationRoutes.mjs";
 
 import collegeRoutes from "./modules/colleges/collegeRoutes.mjs";
 import courseRoutes from "./modules/courses/courseRoutes.mjs";
@@ -162,6 +163,7 @@ app.get("/api/health", (req, res) => {
 app.use("/api/auth", authRoutes);
 app.use("/api/superadmin", superAdminRoutes);
 app.use("/api/superAdmin/leads", leadRoutes);
+app.use("/api/leads", leadRoutes);
 
 app.get(
   "/api/superAdmin/listAdmins",
@@ -174,6 +176,7 @@ app.use("/api/managerAdmin", managerAdminRoutes);
 app.use("/api/students", studentRoutes);
 app.use("/api/reports", reportRoutes);
 app.use("/api/telecaller", telecallerRoutes);
+app.use("/api/consultation", consultationRoutes);
 
 app.use("/api/colleges", collegeRoutes);
 app.use("/api/courses", courseRoutes);

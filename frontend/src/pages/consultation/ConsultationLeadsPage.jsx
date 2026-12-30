@@ -9,7 +9,10 @@ import {
   saveConsultationLeads,
 } from "./consultationLeadsStore";
 
-const LEADS_API_URL = "/api/leads";
+const API_BASE = (
+  import.meta.env.VITE_API_URL || "http://localhost:8000/api"
+).replace(/\/+$/, "");
+const LEADS_API_URL = `${API_BASE}/leads`;
 
 const INITIAL_LEADS_DATA = [
   {
