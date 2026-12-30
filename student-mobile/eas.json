@@ -17,14 +17,14 @@
         "buildType": "apk"
       },
       "env": {
-        "EXPO_PUBLIC_API_URL": "https://api.admizan.com/api",
+        "EXPO_PUBLIC_API_URL": "http://localhost:8000/api",
         "EXPO_PUBLIC_MOCK_AUTH": "false"
       }
     },
     "production": {
       "autoIncrement": true,
       "env": {
-        "EXPO_PUBLIC_API_URL": "https://api.admizan.com/api",
+        "EXPO_PUBLIC_API_URL": "http://localhost:8000/api",
         "EXPO_PUBLIC_MOCK_AUTH": "false"
       }
     }
