@@ -48,6 +48,31 @@ const validateCollegeId = (collegeId) => {
 export const createCollege = async (collegeData, userId) => {
     const safeData = getSafeCollegeData(collegeData);
 
+    // Frontend field mapping
+    safeData.description =
+        collegeData.shortDescription || safeData.description;
+
+    safeData.address =
+        collegeData.fullAddress || safeData.address;
+
+    safeData.district =
+        collegeData.collegeLocation || safeData.district;
+
+    safeData.email =
+        collegeData.officialEmail || safeData.email;
+
+    safeData.affiliation =
+        collegeData.affiliatedUniversity || safeData.affiliation;
+
+    safeData.website = collegeData.website || safeData.website;
+
+    if (collegeData.establishedYear) {
+        safeData.establishedYear = Number(collegeData.establishedYear);
+    }
+
+    // State default
+    safeData.state = safeData.state || "Tamil Nadu";
+
     const college = await College.create({
         ...safeData,
         collegeAdmin: userId,
@@ -71,13 +96,8 @@ export const getPublishedColleges = async (filters = {}) => {
         status: "active",
     };
 
-    if (filters.category) {
-        query.category = filters.category;
-    }
-
-    if (filters.district) {
-        query.district = filters.district;
-    }
+    if (filters.category) query.category = filters.category;
+    if (filters.district) query.district = filters.district;
 
     return College.find(query)
         .select("-createdBy -collegeAdmin -approvedBy")
@@ -216,7 +236,7 @@ export const approveCollege = async (
             },
         },
         {
-             returnDocument: "after",
+            returnDocument: "after",
             runValidators: true,
         }
     );
@@ -264,7 +284,7 @@ export const rejectCollege = async (
             },
         },
         {
-           returnDocument: "after",
+            returnDocument: "after",
             runValidators: true,
         }
     );
