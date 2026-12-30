@@ -549,37 +549,50 @@ const uploadDocumentToBackend = async ({
     await persistLocalDocuments(updatedDocs);
   };
 
-  const handleCameraScannerOption = async () => {
-  if (!activeSlot) return;
-  setProcessingMode('camera');
-  try {
-    const scannedFile = await scanDocumentWithCamera({
-      slotKey: activeSlot.key,
-      slotTitle: activeSlot.title,
-    });
+  const handleCameraScannerOption = () => {
+    if (!activeSlot) return;
+    const currentSlot = activeSlot;
 
-    if (!scannedFile || !scannedFile.isDocumentDetected) {
-      Alert.alert(
-        'Document Not Detected',
-        'Please place only the certificate or marksheet clearly inside the frame and try again.'
-      );
-      return;
-    }
-
-    await commitDocumentToStorageAndBackend(activeSlot, scannedFile);
+    // 1. Close the bottom-sheet modal first so Android Activity regains focus
     setActiveSlot(null);
-  } catch (err) {
-    Alert.alert(
-      'Scanner Error',
-      err?.message || 'Unable to scan document with camera.'
-    );
-  } finally {
-    setProcessingMode(null);
-  }
-};
+    setProcessingMode('camera');
+
+    // 2. Wait for the modal close animation before launching the native scanner
+    setTimeout(async () => {
+      try {
+        const scannedFile = await scanDocumentWithCamera({
+          slotKey: currentSlot.key,
+          slotTitle: currentSlot.title,
+        });
+
+        if (!scannedFile) {
+          // User cancelled the scanner
+          return;
+        }
+
+        if (!scannedFile.isDocumentDetected) {
+          Alert.alert(
+            'Document Not Detected',
+            'Please place only the certificate or marksheet clearly inside the frame and try again.'
+          );
+          return;
+        }
+
+        await commitDocumentToStorageAndBackend(currentSlot, scannedFile);
+      } catch (err) {
+        Alert.alert(
+          'Scanner Error',
+          err?.message || 'Unable to scan document with camera.'
+        );
+      } finally {
+        setProcessingMode(null);
+      }
+    }, 350);
+  };
 
   const handleDeviceUploadOption = async () => {
     if (!activeSlot) return;
+    const currentSlot = activeSlot;
     setProcessingMode('device');
     try {
       const pickerResult = await DocumentPicker.getDocumentAsync({
@@ -604,7 +617,7 @@ const uploadDocumentToBackend = async ({
       }
 
       const resolvedName =
-        asset.name || `${activeSlot.title.replace(/\s+/g, '_')}_${Date.now()}`;
+        asset.name || `${currentSlot.title.replace(/\s+/g, '_')}_${Date.now()}`;
       const ext = getExtensionFromName(resolvedName, asset.mimeType);
 
       if (!ext) {
@@ -617,7 +630,7 @@ const uploadDocumentToBackend = async ({
 
       const resolvedMime = detectMimeType(resolvedName, asset.mimeType);
 
-      await commitDocumentToStorageAndBackend(activeSlot, {
+      await commitDocumentToStorageAndBackend(currentSlot, {
         uri: asset.uri,
         previewUri: isImageFile(resolvedName, resolvedMime) ? asset.uri : '',
         fileName: resolvedName,
