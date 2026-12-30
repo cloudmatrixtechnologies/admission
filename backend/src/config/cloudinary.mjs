@@ -1,5 +1,6 @@
 
 import { v2 as cloudinary } from "cloudinary";
+import "./env.mjs";
 
 const requiredEnv = [
   "CLOUDINARY_CLOUD_NAME",

@@ -1,6 +1,6 @@
 
 import { S3Client } from "@aws-sdk/client-s3";
-
+import "./env.mjs";
 const awsRegion = process.env.AWS_REGION;
 const awsBucketName = process.env.AWS_S3_BUCKET_NAME;
 
