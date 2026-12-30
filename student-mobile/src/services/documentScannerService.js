@@ -29,7 +29,7 @@ async function runImagePickerCameraFallback({ safeBase, timestamp }) {
 
   const res = await ImagePicker.launchCameraAsync({
     mediaTypes: ['images'],
-    quality: 0.85,
+    quality: 0.5, // Keeps file size well under the 5MB backend limit
     allowsEditing: true,
   });
 
@@ -45,7 +45,8 @@ async function runImagePickerCameraFallback({ safeBase, timestamp }) {
     fileName: asset.fileName || `${safeBase}_Scanned_${timestamp}.jpg`,
     mimeType: asset.mimeType || 'image/jpeg',
     source: 'CAMERA_FALLBACK',
-    platformEngine: Platform.OS === 'ios' ? 'VISIONKIT_IOS' : 'EXPO_CAMERA_FALLBACK',
+    platformEngine:
+      Platform.OS === 'ios' ? 'VISIONKIT_IOS' : 'EXPO_CAMERA_FALLBACK',
     isDocumentDetected: true,
   };
 }
@@ -79,7 +80,7 @@ export async function scanDocumentWithCamera({ slotKey, slotTitle } = {}) {
     try {
       const result = await DocumentScanner.scanDocument({
         maxNumDocuments: 5,
-        croppedImageQuality: 85,
+        croppedImageQuality: 50, // Keeps scanned file size well under 5MB
         responseType: 'imageFilePath',
       });
 
@@ -144,7 +145,6 @@ export async function scanDocumentWithCamera({ slotKey, slotTitle } = {}) {
           err?.message
         );
       }
-      // Fall through to Expo ImagePicker camera fallback
     }
   }
 
