@@ -6,7 +6,7 @@
     "orientation": "portrait",
     "icon": "./assets/app.json_icon.png",
     "ios": {
-      "bundleIdentifier": "com.admizan.student",
+      "bundleIdentifier": "com.admizan.admissions",
       "supportsTablet": false,
       "infoPlist": {
         "NSCameraUsageDescription": "Admizan needs camera access to scan marksheets, certificates, and capture your profile photo.",
@@ -20,7 +20,7 @@
         "backgroundColor": "#FFFFFF",
         "foregroundImage": "./assets/app.json_icon.png"
       },
-      "package": "com.admizan.student",
+      "package": "com.admizan.admissions",
       "permissions": [
         "android.permission.CAMERA"
       ]
