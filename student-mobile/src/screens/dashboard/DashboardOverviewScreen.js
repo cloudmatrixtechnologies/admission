@@ -333,10 +333,38 @@ export default function DashboardOverviewScreen({ navigation, route }) {
             cleanStudentIdValue(serverStudent.studentId) ||
             cleanStudentIdValue(studentMongoId);
 
+          // Load residential address from the shared Family document
+          let familyAddressObj = null;
+          if (isMongoObjectId(studentMongoId)) {
+            try {
+              const famRes = await apiRequest(`/students/${studentMongoId}/family`);
+              const fam =
+                famRes?.family ||
+                famRes?.data?.family ||
+                famRes?.data ||
+                famRes ||
+                null;
+              if (
+                fam &&
+                (fam.residentialAddress || fam.district || fam.state || fam.pincode)
+              ) {
+                familyAddressObj = {
+                  addressLine1: fam.residentialAddress || '',
+                  district: fam.district || '',
+                  state: fam.state || '',
+                  pincode: fam.pincode || '',
+                };
+              }
+            } catch {
+              // Ignore if family record has not been saved yet
+            }
+          }
+
           const normalizedServer = {
             ...serverStudent,
             ...(studentMongoId ? { studentProfileId: studentMongoId } : {}),
             ...(realDisplayId ? { studentIdDisplay: realDisplayId } : {}),
+            ...(familyAddressObj ? { currentAddress: familyAddressObj } : {}),
             dateOfBirth: formatDateOnly(serverStudent.dateOfBirth),
           };
 

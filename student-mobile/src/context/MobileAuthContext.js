@@ -124,7 +124,7 @@ export function MobileAuthProvider({ children }) {
         lastServerSyncRef.current = Date.now();
       }
     } catch {
-
+      // Ignore activity sync errors on continue
     } finally {
       setIsContinuingSession(false);
     }
@@ -241,12 +241,39 @@ export function MobileAuthProvider({ children }) {
 
     const serverUser =
       result?.user || result?.data?.user || result?.data?.student || {};
+    const serverStudent = result?.student || result?.data?.student || {};
+
+    const resolvedStudentId =
+      serverUser?.studentIdDisplay ||
+      serverUser?.studentId ||
+      serverStudent?.studentIdDisplay ||
+      serverStudent?.studentId ||
+      result?.studentIdDisplay ||
+      result?.studentId ||
+      '';
+
+    const resolvedStudentProfileId =
+      result?.studentProfileId ||
+      serverStudent?.id ||
+      serverStudent?._id ||
+      serverUser?.studentProfileId ||
+      '';
+
     const cleanPassword = String(password || '').trim();
 
     const profile = {
       mobileNumber: String(mobileNumber || '').trim(),
       mobileCountry: mobileCountry || 'IN',
       ...serverUser,
+      ...(resolvedStudentId
+        ? {
+            studentId: resolvedStudentId,
+            studentIdDisplay: resolvedStudentId,
+          }
+        : {}),
+      ...(resolvedStudentProfileId
+        ? { studentProfileId: String(resolvedStudentProfileId) }
+        : {}),
       ...(cleanPassword
         ? {
             password: cleanPassword,
