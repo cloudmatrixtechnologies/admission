@@ -61,7 +61,7 @@ export function createAdminLoginController(requiredRole) {
 
             req.body = result.data;
 
-            return loginController(req, res, next);
+            return loginController(req, res, next, requiredRole);
         } catch (error) {
             return next(error);
         }

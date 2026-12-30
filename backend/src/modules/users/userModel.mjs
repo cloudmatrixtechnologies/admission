@@ -115,7 +115,6 @@ const userSchema = new mongoose.Schema(
   type: Date,
   default: null,
 },
-
 mustChangePassword: {
   type: Boolean,
   default: function () {
@@ -124,12 +123,13 @@ mustChangePassword: {
       "managerAdmin",
       "telecaller",
       "collegeAdmin",
-      "collegeStaff",
       "consultationAdmin",
+      "collegeStaff",
       "consultationStaff",
     ].includes(this.role);
   },
 },
+
  
     // Consecutive incorrect login password attempts.
     failedLoginAttempts: {

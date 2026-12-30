@@ -193,12 +193,19 @@ export async function loginController(req, res, next, requiredRole = null) {
     }
 
     // 4. Find the user and load internal login-security fields.
-   const user = await User.findOne({
+  const userQuery = {
   mobileNumber: normalizedMobile,
-  role: {
+};
+
+if (requiredRole) {
+  userQuery.role = requiredRole;
+} else {
+  userQuery.role = {
     $in: ["student", "parent"],
-  },
-}).select(
+  };
+}
+
+const user = await User.findOne(userQuery).select(
   "+passwordHash +failedLoginAttempts +loginLockedUntil +mobileVerifiedAt"
 );
 
