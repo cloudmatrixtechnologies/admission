@@ -15,7 +15,7 @@ import MobileTopHeader from '../../components/MobileTopHeader';
 import { submitContactInquiry } from '../../services/collegeService';
 import { useMobileAuth } from '../../context/MobileAuthContext';
 
-const SUPPORT_PHONE = '+910000000000'; // Replace with your official Admizan phone
+const SUPPORT_PHONE = '+916369247296'; // Replace with your official Admizan phone
 const SUPPORT_EMAIL = 'support@admizan.com'; // Replace with your official support email
 
 const FAQS = [
