@@ -80,12 +80,13 @@ export default function HomePage({ onWishlistUpdate }) {
         ? collegeResponse.data
         : collegeResponse?.data?.topColleges || [];
 
-      setColleges(
+   setColleges(
         list.map((c) => {
           const id = getCollegeId(c);
           return {
             ...c,
             collegeId: id,
+            collegeType: c.collegeType || c.category || '',
             thumbnailImage: c.thumbnailImageUrl || c.thumbnailImage || null,
             coverImage: c.coverImageUrl || c.coverImage || null,
             isWishlisted: savedIds.has(id),

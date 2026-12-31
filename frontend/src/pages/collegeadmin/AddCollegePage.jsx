@@ -5,8 +5,18 @@ import PlacementSupportPage from './PlacementSupportPage';
 import FacilitiesPage from './FacilitiesPage';
 import UploadImagesPage from './UploadImagesPage';
 import CollegeViewDetailsPage from './CollegeViewDetailsPage';
+import { collegeApi } from '../../services/collegeApi';
 
 const TOTAL_STEPS = 5;
+
+const VALID_CATEGORIES = [
+  'Engineering',
+  'Arts & Science',
+  'Diploma',
+  'ITI',
+  'Paramedical',
+  'Polytechnic',
+];
 
 const TAMIL_NADU_DISTRICTS = [
   'Ariyalur',
@@ -53,6 +63,7 @@ const DUMMY_COLLEGE_INFO = {
   collegeName: 'AVS Engineering College',
   collegeCode: 'ABC-ENG-001',
   collegeType: 'Private',
+  category: 'Engineering',
   establishedYear: '2004',
   affiliatedUniversity: 'Anna University',
   approvedBy: 'AICTE',
@@ -130,6 +141,52 @@ const INITIAL_FORM = {
   galleryUrlsText: '',
 };
 
+const buildBackendCollegePayload = (data) => {
+  const rawAddress = (data.fullAddress || '').trim();
+  const pincodeMatch = rawAddress.match(/\b([0-9]{6})\b/);
+  const cleanPhone = String(data.collegePhone || '').replace(/[^\d+]/g, '');
+
+  const payload = {
+    collegeName: (data.collegeName || '').trim(),
+    category: VALID_CATEGORIES.includes(data.category)
+      ? data.category
+      : 'Engineering',
+    description: (data.shortDescription || '').trim(),
+    address: rawAddress || data.collegeLocation || 'Tamil Nadu',
+    district: (data.collegeLocation || 'Salem').trim(),
+    state: 'Tamil Nadu',
+    ...(pincodeMatch ? { pincode: pincodeMatch[1] } : {}),
+    ...(cleanPhone.length >= 10 ? { mobileNumber: cleanPhone } : {}),
+    ...(data.officialEmail ? { email: data.officialEmail.trim() } : {}),
+    ...(data.website ? { website: data.website.trim() } : {}),
+    ...(data.establishedYear
+      ? { establishedYear: Number(data.establishedYear) }
+      : {}),
+    ...(data.affiliatedUniversity
+      ? { affiliation: data.affiliatedUniversity.trim() }
+      : {}),
+  };
+
+  // Map Facilities toggles -> backend collegeFacilitySchema array
+  const facilitiesObj =
+    data.facilitiesData?.campusFacilities || data.facilities || {};
+  const mappedFacilities = Object.entries(facilitiesObj)
+    .filter(([, enabled]) => Boolean(enabled))
+    .map(([key]) => ({
+      facilityName: key
+        .replace(/([A-Z])/g, ' $1')
+        .replace(/^./, (s) => s.toUpperCase())
+        .trim(),
+      available: true,
+    }));
+
+  if (mappedFacilities.length > 0) {
+    payload.facilities = mappedFacilities;
+  }
+
+  return payload;
+};
+
 export default function AddCollegePage({
   initialStep = 1,
   onStepChange,
@@ -143,6 +200,10 @@ export default function AddCollegePage({
   const [changedFields, setChangedFields] = useState({});
   const [isEditMode, setIsEditMode] = useState(false);
   const [savedProfileView, setSavedProfileView] = useState(null);
+  const [saving, setSaving] = useState(false);
+  const [apiError, setApiError] = useState('');
+  const [apiSuccess, setApiSuccess] = useState('');
+  const [savedCollegeId, setSavedCollegeId] = useState(null);
 
   useEffect(() => {
     setActiveStep(initialStep);
@@ -214,14 +275,21 @@ export default function AddCollegePage({
     setChangedFields({});
     setIsEditMode(false);
     setSavedProfileView(null);
+    setApiError('');
+    setApiSuccess('');
+    setSavedCollegeId(null);
     goToStep(1);
     if (typeof onCancel === 'function') {
       onCancel();
     }
   };
 
-  // Saves ONLY modified fields on top of existing/dummy values
-  const persistCollegeData = (openViewPage = true, nextData = formData) => {
+  // Saves to backend (POST /api/colleges or PATCH /api/colleges/:collegeId)
+  const persistCollegeData = async (openViewPage = true, nextData = formData) => {
+    setApiError('');
+    setApiSuccess('');
+    setSaving(true);
+
     const mergedData = {
       ...DUMMY_COLLEGE_INFO,
       ...nextData,
@@ -242,7 +310,7 @@ export default function AddCollegePage({
       }
     });
 
-    const payload = {
+    const localPayload = {
       ...mergedData,
       collegeName: (mergedData.collegeName || '').trim(),
       collegeCode: (mergedData.collegeCode || '').trim().toUpperCase(),
@@ -251,17 +319,42 @@ export default function AddCollegePage({
       totalDepartments: Number(mergedData.totalDepartments) || 0,
     };
 
-    setFormData(payload);
-    setChangedFields({});
-    setIsEditMode(false);
+    try {
+      const backendPayload = buildBackendCollegePayload(localPayload);
+      const res = savedCollegeId
+        ? await collegeApi.updateCollege(savedCollegeId, backendPayload)
+        : await collegeApi.createCollege(backendPayload);
 
-    if (openViewPage) {
-      setSavedProfileView(payload);
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-    }
+      const savedDoc = res?.data || {};
+      const newId = savedDoc._id || savedCollegeId;
+      setSavedCollegeId(newId);
 
-    if (typeof onCollegeSaved === 'function') {
-      onCollegeSaved(payload);
+      const finalViewData = {
+        ...localPayload,
+        ...savedDoc,
+        _id: newId,
+      };
+
+      setFormData(finalViewData);
+      setChangedFields({});
+      setIsEditMode(false);
+      setApiSuccess(
+        res?.message ||
+          'College submitted successfully. Waiting for Super Admin approval.'
+      );
+
+      if (openViewPage) {
+        setSavedProfileView(finalViewData);
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+
+      if (typeof onCollegeSaved === 'function') {
+        onCollegeSaved(finalViewData);
+      }
+    } catch (err) {
+      setApiError(err?.message || 'Failed to save college to backend.');
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -318,6 +411,38 @@ export default function AddCollegePage({
           </p>
         </div>
       </div>
+
+      {apiError && (
+        <div
+          style={{
+            color: '#b91c1c',
+            background: '#fee2e2',
+            padding: '10px 14px',
+            borderRadius: '8px',
+            marginBottom: '12px',
+            fontSize: '13px',
+            fontWeight: 600,
+          }}
+        >
+          {apiError}
+        </div>
+      )}
+
+      {apiSuccess && (
+        <div
+          style={{
+            color: '#15803d',
+            background: '#dcfce7',
+            padding: '10px 14px',
+            borderRadius: '8px',
+            marginBottom: '12px',
+            fontSize: '13px',
+            fontWeight: 600,
+          }}
+        >
+          {apiSuccess}
+        </div>
+      )}
 
       <form onSubmit={handleSaveCollege} className="anc-form-stack">
         {/* STEP 1: COLLEGE INFORMATION */}
@@ -676,7 +801,7 @@ export default function AddCollegePage({
               <button
                 type="button"
                 onClick={() => goToStep(Math.max(1, activeStep - 1))}
-                disabled={activeStep === 1}
+                disabled={activeStep === 1 || saving}
                 className="anc-cancel-btn"
               >
                 ← Previous
@@ -685,23 +810,25 @@ export default function AddCollegePage({
               <button
                 type="button"
                 onClick={() => persistCollegeData(true, formData)}
+                disabled={saving}
                 className="anc-save-btn"
               >
-                Save
+                {saving ? 'Saving...' : 'Save'}
               </button>
 
               {activeStep < TOTAL_STEPS ? (
                 <button
                   type="button"
                   onClick={() => goToStep(activeStep + 1)}
+                  disabled={saving}
                   className="anc-next-btn"
                 >
                   <span>Next</span>
                   <span>→</span>
                 </button>
               ) : (
-                <button type="submit" className="anc-next-btn">
-                  <span>Save College</span>
+                <button type="submit" disabled={saving} className="anc-next-btn">
+                  <span>{saving ? 'Saving...' : 'Save College'}</span>
                 </button>
               )}
             </div>

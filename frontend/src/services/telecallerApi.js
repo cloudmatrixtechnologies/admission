@@ -14,6 +14,16 @@ function toQueryString(params = {}) {
   return qs ? `?${qs}` : "";
 }
 
+function extractList(response, keys = []) {
+  if (Array.isArray(response)) return response;
+  if (Array.isArray(response?.data)) return response.data;
+  for (const key of keys) {
+    if (Array.isArray(response?.data?.[key])) return response.data[key];
+    if (Array.isArray(response?.[key])) return response[key];
+  }
+  return [];
+}
+
 export const telecallerApi = {
   // GET /api/telecaller/dashboard
   getDashboard: async () => {
@@ -27,7 +37,7 @@ export const telecallerApi = {
       `${BASE}/assigned-leads${toQueryString(params)}`,
       { method: "GET" }
     );
-    return Array.isArray(response?.data) ? response.data : [];
+    return extractList(response, ["leads"]);
   },
 
   // GET /api/telecaller/follow-ups?status=...&timeSlot=...
@@ -36,13 +46,13 @@ export const telecallerApi = {
       `${BASE}/follow-ups${toQueryString(params)}`,
       { method: "GET" }
     );
-    return Array.isArray(response?.data) ? response.data : [];
+    return extractList(response, ["followUps", "followups"]);
   },
 
   // GET /api/telecaller/colleges
   getColleges: async () => {
     const response = await request(`${BASE}/colleges`, { method: "GET" });
-    return Array.isArray(response?.data) ? response.data : [];
+    return extractList(response, ["colleges"]);
   },
 };
 

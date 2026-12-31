@@ -52,7 +52,13 @@ export default function TelecallerCallHistory() {
       if (payload?.counts) {
         setCounts(payload.counts);
       }
-      setHistory(Array.isArray(payload?.data) ? payload.data : []);
+
+      const list = Array.isArray(payload?.logs)
+        ? payload.logs
+        : Array.isArray(payload?.data)
+          ? payload.data
+          : [];
+      setHistory(list);
     } catch (err) {
       setError(err?.message || 'Failed to fetch call history.');
     } finally {
@@ -129,7 +135,12 @@ export default function TelecallerCallHistory() {
       rawLeadId: item.leadId,
       leadId: student.studentId || item.leadId,
       studentName: student.fullName || '—',
-      mobile: student.studentMobile || '—',
+      mobile:
+        student.studentMobile ||
+        student.mobile ||
+        student.parent?.mobileNumber ||
+        student.parentUser?.mobileNumber ||
+        '—',
       outcome: item.outcome || '',
       rawNotes: item.remarks || '',
       notes: item.remarks || '—',

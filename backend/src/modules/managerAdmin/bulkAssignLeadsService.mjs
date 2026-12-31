@@ -1,4 +1,3 @@
-
 import mongoose from "mongoose";
 
 import Lead from "../leads/leadModel.mjs";
@@ -7,10 +6,17 @@ import User from "../users/userModel.mjs";
 const createError = (message, statusCode) =>
   Object.assign(new Error(message), { statusCode });
 
+const ALLOWED_TARGET_ROLES = [
+  "telecaller",
+  "collegeAdmin",
+  "consultationAdmin",
+];
+
 const bulkAssignLeads = async (
   leadIds,
-  telecallerId,
-  managerId
+  targetId,
+  managerId,
+  targetRole = "telecaller"
 ) => {
   if (
     !Array.isArray(leadIds) ||
@@ -22,10 +28,14 @@ const bulkAssignLeads = async (
   }
 
   if (
-    !mongoose.isValidObjectId(telecallerId) ||
+    !mongoose.isValidObjectId(targetId) ||
     !mongoose.isValidObjectId(managerId)
   ) {
-    throw createError("Invalid Telecaller or Manager ID", 400);
+    throw createError("Invalid Assignee or Manager ID", 400);
+  }
+
+  if (!ALLOWED_TARGET_ROLES.includes(targetRole)) {
+    throw createError("Invalid target role", 400);
   }
 
   const manager = await User.findOne({
@@ -38,14 +48,14 @@ const bulkAssignLeads = async (
     throw createError("Active Manager Admin not found", 403);
   }
 
-  const telecaller = await User.findOne({
-    _id: telecallerId,
-    role: "telecaller",
+  const assignee = await User.findOne({
+    _id: targetId,
+    role: targetRole,
     status: "active",
   });
 
-  if (!telecaller) {
-    throw createError("Active Telecaller not found", 404);
+  if (!assignee) {
+    throw createError(`Active ${targetRole} not found`, 404);
   }
 
   const leads = await Lead.find({
@@ -61,6 +71,7 @@ const bulkAssignLeads = async (
   }
 
   const assignedAt = new Date();
+  const isTelecaller = targetRole === "telecaller";
 
   const bulkOperations = leads.map((lead) => ({
     updateOne: {
@@ -69,17 +80,27 @@ const bulkAssignLeads = async (
         isActive: true,
       },
       update: {
-        $set: {
-          assignedTelecaller: telecallerId,
-          assignedBy: managerId,
-          assignedAt,
-          status: "assigned",
-        },
+        $set: isTelecaller
+          ? {
+              assignedTelecaller: targetId,
+              assignedBy: managerId,
+              assignedAt,
+              status: "assigned",
+            }
+          : {
+              assignedAdmin: targetId,
+              assignedAdminRole: targetRole,
+              assignedBy: managerId,
+              assignedAt,
+              status: "shared",
+            },
         $push: {
           history: {
-            action: "assigned_to_telecaller",
+            action: isTelecaller
+              ? "assigned_to_telecaller"
+              : `shared_with_${targetRole}`,
             previousStatus: lead.status,
-            newStatus: "assigned",
+            newStatus: isTelecaller ? "assigned" : "shared",
             performedBy: managerId,
           },
         },
@@ -93,6 +114,7 @@ const bulkAssignLeads = async (
     _id: { $in: leadIds },
   })
     .populate("assignedTelecaller", "fullName mobileNumber")
+    .populate("assignedAdmin", "fullName mobileNumber role")
     .lean();
 
   return {
