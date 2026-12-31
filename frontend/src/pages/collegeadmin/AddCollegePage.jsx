@@ -184,6 +184,23 @@ const buildBackendCollegePayload = (data) => {
     payload.facilities = mappedFacilities;
   }
 
+  // Map Courses (only items with a valid 24-char MongoDB Course _id)
+  const mappedCourses = (Array.isArray(data.courses) ? data.courses : [])
+    .filter((c) => /^[0-9a-fA-F]{24}$/.test(String(c.courseId || c.course || '')))
+    .map((c) => ({
+      course: c.courseId || c.course,
+      courseFees:
+        Number(String(c.totalCourseFee || '').replace(/[^\d]/g, '')) || 0,
+      availableSeats: Number(c.seats) || 0,
+      eligibility: (c.eligibilityCriteria || '').trim(),
+      courseDescription: (c.courseDescription || '').trim(),
+      status: 'active',
+    }));
+
+  if (mappedCourses.length > 0) {
+    payload.coursesOffered = mappedCourses;
+  }
+
   return payload;
 };
 
@@ -329,6 +346,25 @@ export default function AddCollegePage({
       const newId = savedDoc._id || savedCollegeId;
       setSavedCollegeId(newId);
 
+      // Upload cover, thumbnail & gallery images while college is still "pending"
+      const imgData = nextData.imagesData || {};
+      const hasCoverFile = imgData.coverFile instanceof File;
+      const validGalleryFiles = Array.isArray(imgData.galleryFiles)
+        ? imgData.galleryFiles.filter((f) => f instanceof File).slice(0, 8)
+        : [];
+
+      if (newId && (hasCoverFile || validGalleryFiles.length > 0)) {
+        const fd = new FormData();
+        if (hasCoverFile) {
+          fd.append('coverImage', imgData.coverFile);
+          fd.append('thumbnailImage', imgData.coverFile);
+        }
+        validGalleryFiles.forEach((file) => {
+          fd.append('galleryImages', file);
+        });
+        await collegeApi.uploadImages(newId, fd);
+      }
+
       const finalViewData = {
         ...localPayload,
         ...savedDoc,
@@ -340,7 +376,7 @@ export default function AddCollegePage({
       setIsEditMode(false);
       setApiSuccess(
         res?.message ||
-          'College submitted successfully. Waiting for Super Admin approval.'
+          'College & images submitted successfully. Waiting for Super Admin approval.'
       );
 
       if (openViewPage) {

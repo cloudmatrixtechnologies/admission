@@ -1,10 +1,12 @@
 import React, { useState, useRef, useEffect } from 'react';
 import './CoursesOfferedPage.css';
+import { courseApi } from '../../services/courseApi';
 
 const DEFAULT_COURSE_DESCRIPTION =
   'Core syllabus covering fundamentals, laboratory practicals, hands-on projects, and industry-oriented curriculum.';
 
-const INITIAL_ACADEMIC_YEARS = [   {
+const INITIAL_ACADEMIC_YEARS = [
+  {
     year: '2025-2026',
     placementRate: '92%',
     highestPackage: '44 LPA',
@@ -68,7 +70,6 @@ const INITIAL_ACADEMIC_YEARS = [   {
     ],
   },
 ];
-
 
 const DEPARTMENT_PRESETS = {
   'B.E': {
@@ -452,6 +453,37 @@ export default function CoursesOfferedPage({
     }
   };
 
+  // Backend courses state
+  const [backendCourses, setBackendCourses] = useState([]);
+  const [selectedCourseId, setSelectedCourseId] = useState('');
+
+  useEffect(() => {
+    let mounted = true;
+    courseApi
+      .getActiveCourses()
+      .then((res) => {
+        if (!mounted) return;
+        setBackendCourses(Array.isArray(res?.courses) ? res.courses : []);
+      })
+      .catch(() => {
+        if (mounted) setBackendCourses([]);
+      });
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  const handleSelectBackendCourse = (courseId) => {
+    setSelectedCourseId(courseId);
+    const found = backendCourses.find((c) => c._id === courseId);
+    if (!found) return;
+
+    setDegree(found.category || degree);
+    setCourseName(found.courseName || '');
+    if (found.duration) setDuration(`${found.duration} Years`);
+    if (found.description) setCourseDescription(found.description);
+  };
+
   // Top 4 inputs for Add New Course box
   const [degree, setDegree] = useState('');
   const [courseName, setCourseName] = useState('');
@@ -665,6 +697,7 @@ export default function CoursesOfferedPage({
       e.preventDefault();
       e.stopPropagation();
     }
+    setSelectedCourseId('');
     setDegree('');
     setCourseName('');
     setDuration('');
@@ -733,6 +766,7 @@ export default function CoursesOfferedPage({
         item.id === editingId
           ? {
               ...item,
+              courseId: selectedCourseId || item.courseId || '',
               degree,
               courseName: cleanCourseTitle,
               duration,
@@ -755,6 +789,7 @@ export default function CoursesOfferedPage({
     } else {
       const newCourse = {
         id: Date.now(),
+        courseId: selectedCourseId,
         degree,
         courseName: cleanCourseTitle,
         duration,
@@ -777,6 +812,7 @@ export default function CoursesOfferedPage({
       setStatusBanner(`Added "${cleanCourseTitle}" — Add New Course box ready.`);
     }
 
+    setSelectedCourseId('');
     setDegree('');
     setCourseName('');
     setDuration('');
@@ -865,6 +901,7 @@ export default function CoursesOfferedPage({
 
   const handleEditCourse = (item) => {
     setEditingId(item.id);
+    setSelectedCourseId(item.courseId || '');
     setStatusBanner(`Editing "${item.courseName}"`);
     setDegree(item.degree || '');
     setCourseName(item.courseName || '');
@@ -959,6 +996,29 @@ export default function CoursesOfferedPage({
           {statusBanner && (
             <span className="co-added-toast">{statusBanner}</span>
           )}
+        </div>
+
+        {/* Select Course from Backend */}
+        <div className="co-field" style={{ marginBottom: '12px' }}>
+          <label className="co-label">
+            Select Course (from Backend) <span className="co-req">*</span>
+          </label>
+          <select
+            value={selectedCourseId}
+            onChange={(e) => handleSelectBackendCourse(e.target.value)}
+            className="co-select"
+          >
+            <option value="">
+              {backendCourses.length === 0
+                ? 'No active courses found in backend'
+                : '-- Select a backend course --'}
+            </option>
+            {backendCourses.map((c) => (
+              <option key={c._id} value={c._id}>
+                {c.courseName} ({c.category})
+              </option>
+            ))}
+          </select>
         </div>
 
         {/* 4-Column Top Row */}

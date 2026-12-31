@@ -4,6 +4,10 @@ import './UploadImagesPage.css';
 const DEFAULT_CAMPUS_BANNER =
   'https://images.unsplash.com/photo-1562774053-701939374585?auto=format&fit=crop&w=1400&q=80';
 
+const MAX_GALLERY_IMAGES = 8; // Matches backend collegeImageUpload.mjs
+const MAX_IMAGE_SIZE_BYTES = 5 * 1024 * 1024; // 5 MB backend limit
+const ALLOWED_MIME_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
+
 const INITIAL_GALLERY = [
   {
     id: 'gal-1',
@@ -15,29 +19,7 @@ const INITIAL_GALLERY = [
     url: 'https://images.unsplash.com/photo-1507842217343-583bb7270b66?auto=format&fit=crop&w=800&q=75',
     caption: 'Library',
   },
-  {
-    id: 'gal-3',
-    url: 'https://images.unsplash.com/photo-1517694712202-14dd9538aa97?auto=format&fit=crop&w=800&q=75',
-    caption: 'Computer Lab',
-  },
-  {
-    id: 'gal-4',
-    url: 'https://images.unsplash.com/photo-1505373877841-8d25f7d46678?auto=format&fit=crop&w=800&q=75',
-    caption: 'Auditorium',
-  },
-  {
-    id: 'gal-5',
-    url: 'https://images.unsplash.com/photo-1574629810360-7efbbe195018?auto=format&fit=crop&w=800&q=75',
-    caption: 'Sports Ground',
-  },
-  {
-    id: 'gal-6',
-    url: 'https://images.unsplash.com/photo-1554118811-1e0d58224f24?auto=format&fit=crop&w=800&q=75',
-    caption: 'Cafeteria',
-  },
 ];
-
-const MAX_GALLERY_IMAGES = 20;
 
 export default function UploadImagesPage({
   imagesData,
@@ -57,6 +39,7 @@ export default function UploadImagesPage({
   const [coverImage, setCoverImage] = useState(
     imagesData?.coverImage || DEFAULT_CAMPUS_BANNER
   );
+  const [coverFile, setCoverFile] = useState(imagesData?.coverFile || null);
   const [coverName, setCoverName] = useState(
     imagesData?.coverName || 'college-cover-banner.jpg'
   );
@@ -70,9 +53,13 @@ export default function UploadImagesPage({
     imagesData?.adminBackgroundImage || ''
   );
   const [appliedNotice, setAppliedNotice] = useState('');
+  const [uploadError, setUploadError] = useState('');
 
   const [galleryImages, setGalleryImages] = useState(
     imagesData?.galleryImages || INITIAL_GALLERY
+  );
+  const [galleryFiles, setGalleryFiles] = useState(
+    imagesData?.galleryFiles || []
   );
   const [isDraggingGallery, setIsDraggingGallery] = useState(false);
 
@@ -82,10 +69,12 @@ export default function UploadImagesPage({
   const buildPayload = (overrides = {}) => ({
     collegeName: typedCollegeName,
     coverImage,
+    coverFile,
     coverName,
     wallpaperImage,
     adminBackgroundImage,
     galleryImages,
+    galleryFiles,
     ...overrides,
   });
 
@@ -95,6 +84,16 @@ export default function UploadImagesPage({
     }
   };
 
+  const validateFile = (file) => {
+    if (!ALLOWED_MIME_TYPES.includes(file.type)) {
+      return `"${file.name}": Only JPEG, PNG, and WebP images are allowed.`;
+    }
+    if (file.size > MAX_IMAGE_SIZE_BYTES) {
+      return `"${file.name}" exceeds the 5 MB limit.`;
+    }
+    return null;
+  };
+
   const applyAdminBackgroundEverywhere = (imgUrl) => {
     setAdminBackgroundImage(imgUrl);
 
@@ -102,7 +101,6 @@ export default function UploadImagesPage({
       onSetAdminBackground(imgUrl);
     }
 
-    // Also attach to any College Admin root container if present in DOM with light overlay so image is clearly visible
     const adminRoot =
       document.querySelector('.cad-wrapper') ||
       document.querySelector('[data-college-admin-bg="true"]') ||
@@ -128,8 +126,16 @@ export default function UploadImagesPage({
 
   const applyCoverFile = (file) => {
     if (!file) return;
+    const error = validateFile(file);
+    if (error) {
+      setUploadError(error);
+      return;
+    }
+
+    setUploadError('');
     const objectUrl = URL.createObjectURL(file);
     setCoverImage(objectUrl);
+    setCoverFile(file);
     setCoverName(file.name);
     setCoverBroken(false);
 
@@ -143,6 +149,7 @@ export default function UploadImagesPage({
 
     syncImagesState({
       coverImage: objectUrl,
+      coverFile: file,
       coverName: file.name,
       wallpaperImage: nextWallpaper,
       adminBackgroundImage: nextAdminBg,
@@ -168,9 +175,10 @@ export default function UploadImagesPage({
 
   const handleDeleteCover = () => {
     setCoverImage('');
+    setCoverFile(null);
     setCoverName('');
     setCoverBroken(false);
-    syncImagesState({ coverImage: '', coverName: '' });
+    syncImagesState({ coverImage: '', coverFile: null, coverName: '' });
   };
 
   const handleSetAsWallpaper = (imgUrl = coverImage) => {
@@ -204,14 +212,25 @@ export default function UploadImagesPage({
     const files = Array.from(fileList || []);
     if (!files.length) return;
 
+    const validFiles = [];
+    for (const file of files) {
+      const error = validateFile(file);
+      if (error) {
+        setUploadError(error);
+        return;
+      }
+      validFiles.push(file);
+    }
+
     const remainingSlots = Math.max(0, MAX_GALLERY_IMAGES - galleryImages.length);
-    const selectedFiles = files.slice(0, remainingSlots);
+    const selectedFiles = validFiles.slice(0, remainingSlots);
 
     if (!selectedFiles.length) {
-      alert(`Maximum ${MAX_GALLERY_IMAGES} gallery images allowed.`);
+      setUploadError(`Maximum ${MAX_GALLERY_IMAGES} gallery images allowed.`);
       return;
     }
 
+    setUploadError('');
     const added = selectedFiles.map((file, idx) => {
       const baseTitle = file.name
         .replace(/\.[^/.]+$/, '')
@@ -220,12 +239,22 @@ export default function UploadImagesPage({
         id: `gal-${Date.now()}-${idx}`,
         url: URL.createObjectURL(file),
         caption: baseTitle || `Gallery ${galleryImages.length + idx + 1}`,
+        file,
       };
     });
 
     const nextGallery = [...galleryImages, ...added];
+    const nextGalleryFiles = [...galleryFiles, ...selectedFiles].slice(
+      0,
+      MAX_GALLERY_IMAGES
+    );
+
     setGalleryImages(nextGallery);
-    syncImagesState({ galleryImages: nextGallery });
+    setGalleryFiles(nextGalleryFiles);
+    syncImagesState({
+      galleryImages: nextGallery,
+      galleryFiles: nextGalleryFiles,
+    });
   };
 
   const handleGalleryFileChange = (e) => {
@@ -244,9 +273,18 @@ export default function UploadImagesPage({
   };
 
   const handleRemoveGalleryItem = (id) => {
+    const removed = galleryImages.find((item) => item.id === id);
     const nextGallery = galleryImages.filter((item) => item.id !== id);
+    const nextGalleryFiles = removed?.file
+      ? galleryFiles.filter((f) => f !== removed.file)
+      : galleryFiles;
+
     setGalleryImages(nextGallery);
-    syncImagesState({ galleryImages: nextGallery });
+    setGalleryFiles(nextGalleryFiles);
+    syncImagesState({
+      galleryImages: nextGallery,
+      galleryFiles: nextGalleryFiles,
+    });
   };
 
   const handleSaveCollegeClick = () => {
@@ -260,18 +298,14 @@ export default function UploadImagesPage({
   };
 
   return (
-    <div
-      className="ui-container"
-      style={{ background: 'transparent' }}
-    >
-      {/* Section Header + Typeable College Name Input */}
+    <div className="ui-container" style={{ background: 'transparent' }}>
       <div className="ui-header-row">
         <div className="ui-section-intro">
           <div className="ui-section-icon">🖼️</div>
           <div>
             <h2 className="ui-section-title">Upload Images</h2>
             <p className="ui-section-sub">
-              Add college cover image and gallery photos.
+              Add college cover image and gallery photos (Max 5 MB each, up to 8 gallery images).
             </p>
           </div>
         </div>
@@ -291,7 +325,22 @@ export default function UploadImagesPage({
         </div>
       </div>
 
-      {/* Top Switch Tabs: College Cover Image | College Gallery */}
+      {uploadError && (
+        <div
+          style={{
+            color: '#b91c1c',
+            background: '#fee2e2',
+            padding: '10px 14px',
+            borderRadius: '8px',
+            marginBottom: '12px',
+            fontSize: '13px',
+            fontWeight: 600,
+          }}
+        >
+          {uploadError}
+        </div>
+      )}
+
       <div className="ui-tabs-row">
         <button
           type="button"
@@ -312,11 +361,9 @@ export default function UploadImagesPage({
         </button>
       </div>
 
-      {/* TAB 1: COLLEGE COVER IMAGE */}
       {activeTab === 'cover' && (
         <section className="ui-main-card">
           <div className="ui-cover-grid">
-            {/* Left Dropzone */}
             <div
               onDragOver={(e) => {
                 e.preventDefault();
@@ -366,11 +413,10 @@ export default function UploadImagesPage({
               />
 
               <p className="ui-specs-text">
-                JPG, PNG, WebP &nbsp;|&nbsp; Recommended: 1920 × 600 px &nbsp;|&nbsp; Max Size: 10 MB
+                JPG, PNG, WebP &nbsp;|&nbsp; Recommended: 1920 × 600 px &nbsp;|&nbsp; Max Size: 5 MB
               </p>
             </div>
 
-            {/* Right Preview Card */}
             <div className="ui-preview-panel">
               <div className="ui-preview-header">
                 <span className="ui-preview-eye">◎</span>
@@ -424,7 +470,6 @@ export default function UploadImagesPage({
                 </div>
               </div>
 
-              {/* Set as Wallpaper & Set as Background (Sets College Admin Background) */}
               <div className="ui-display-options-bar">
                 <div className="ui-display-btn-group">
                   <button
@@ -472,15 +517,13 @@ export default function UploadImagesPage({
           <div className="ui-note-banner">
             <span className="ui-note-badge">i</span>
             <p className="ui-note-copy">
-              <strong>Note:</strong> This image will be shown as the main banner on
-              your college profile page. Clicking <strong>Set as Background</strong> applies
-              it to the College Admin background.
+              <strong>Note:</strong> Clicking <strong>Save College</strong> uploads this
+              cover image to the server as both your banner and card thumbnail.
             </p>
           </div>
         </section>
       )}
 
-      {/* TAB 2: COLLEGE GALLERY */}
       {activeTab === 'gallery' && (
         <section className="ui-gallery-card">
           <div className="ui-gallery-top-bar">
@@ -489,7 +532,7 @@ export default function UploadImagesPage({
               <div>
                 <h3 className="ui-gallery-title">College Gallery</h3>
                 <p className="ui-gallery-sub">
-                  Upload multiple images of your campus, infrastructure, facilities, and student life.
+                  Upload up to {MAX_GALLERY_IMAGES} images of your campus (Max 5 MB each).
                 </p>
               </div>
             </div>
@@ -549,7 +592,7 @@ export default function UploadImagesPage({
               <p className="ui-gal-drop-meta">
                 JPG, PNG, WebP
                 <br />
-                (Max 10 MB each)
+                (Max 5 MB each)
               </p>
             </div>
 
@@ -604,7 +647,6 @@ export default function UploadImagesPage({
         </section>
       )}
 
-      {/* Bottom Footer: <- Back | Cancel | ✓ Save College */}
       <div className="ui-footer-nav">
         <button
           type="button"
