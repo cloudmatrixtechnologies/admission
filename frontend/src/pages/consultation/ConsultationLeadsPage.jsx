@@ -442,7 +442,7 @@ export default function ConsultationLeadsPage() {
   const [openReRequestPage, setOpenReRequestPage] = useState(false);
 
   // Backend sync: database-la data irundhaa dummy data automatic-aa replace aagum
-  useEffect(() => {
+ useEffect(() => {
     let isMounted = true;
 
     const fetchBackendLeads = async () => {
@@ -455,17 +455,24 @@ export default function ConsultationLeadsPage() {
         if (!res.ok) return;
 
         const result = await res.json();
-        if (
-          !isMounted ||
-          !result?.success ||
-          !Array.isArray(result.data) ||
-          result.data.length === 0
-        ) {
-          // Database empty-aa irundhaa dummy data apdiye irukkum
+        if (!isMounted || !result?.success) return;
+
+        const backendLeads = Array.isArray(result?.data?.leads)
+          ? result.data.leads
+          : Array.isArray(result?.leads)
+            ? result.leads
+            : Array.isArray(result?.data)
+              ? result.data
+              : [];
+
+        if (backendLeads.length === 0) {
+          // Database-la assigned leads illaatti dummy data-ku badhila empty table kaattanum-na:
+          // setLeads([]);
+          // setIsBackendConnected(true);
           return;
         }
 
-        const mapped = result.data.map(mapBackendLeadToRow);
+        const mapped = backendLeads.map(mapBackendLeadToRow);
         setLeads(mapped);
         setIsBackendConnected(true);
       } catch {
@@ -479,7 +486,7 @@ export default function ConsultationLeadsPage() {
       isMounted = false;
     };
   }, []);
-
+  
   useEffect(() => {
     if (isBackendConnected) return;
     const sync = () => setLeads(buildCombinedLeads());

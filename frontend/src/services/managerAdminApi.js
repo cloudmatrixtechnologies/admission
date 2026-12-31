@@ -13,12 +13,13 @@ function toQueryString(params = {}) {
   return qs ? `?${qs}` : "";
 }
 
-function extractTelecallerList(response) {
+function extractList(response, keys = []) {
   if (Array.isArray(response)) return response;
-  if (Array.isArray(response?.telecallers)) return response.telecallers;
-  if (Array.isArray(response?.data?.telecallers)) return response.data.telecallers;
   if (Array.isArray(response?.data)) return response.data;
-  if (Array.isArray(response?.users)) return response.users;
+  for (const key of keys) {
+    if (Array.isArray(response?.[key])) return response[key];
+    if (Array.isArray(response?.data?.[key])) return response.data[key];
+  }
   return [];
 }
 
@@ -50,9 +51,45 @@ export const managerAdminApi = {
           method: "GET",
         }
       );
-      return extractTelecallerList(response);
+      return extractList(response, ["telecallers", "users"]);
     } catch (err) {
       if (err?.status === 404 || err?.status === 401) return [];
+      throw err;
+    }
+  },
+
+  // GET /api/managerAdmin/college-admins
+  async getCollegeAdmins(params = {}) {
+    try {
+      const response = await request(
+        `${BASE}/college-admins${toQueryString(params)}`,
+        {
+          method: "GET",
+        }
+      );
+      return extractList(response, ["admins", "collegeAdmins", "users"]);
+    } catch (err) {
+      if (err?.status === 404 || err?.status === 401 || err?.status === 403) {
+        return [];
+      }
+      throw err;
+    }
+  },
+
+  // GET /api/managerAdmin/consultation-admins
+  async getConsultationAdmins(params = {}) {
+    try {
+      const response = await request(
+        `${BASE}/consultation-admins${toQueryString(params)}`,
+        {
+          method: "GET",
+        }
+      );
+      return extractList(response, ["admins", "consultationAdmins", "users"]);
+    } catch (err) {
+      if (err?.status === 404 || err?.status === 401 || err?.status === 403) {
+        return [];
+      }
       throw err;
     }
   },
@@ -112,6 +149,8 @@ export const managerAdminApi = {
 export const {
   createTelecaller,
   getTelecallers,
+  getCollegeAdmins,
+  getConsultationAdmins,
   getDashboard,
   getUnassignedLeads,
   getAssignedLeads,

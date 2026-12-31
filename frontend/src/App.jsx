@@ -29,7 +29,7 @@ import StudentProfilePage from './pages/StudentProfilePage';
 
 // 2. Dhanush: Admin Auth Components
 import AdminLoginPage from './pages/auth/AdminLoginPage';
-//import ForgotPasswordPage from './pages/auth/ForgotPasswordPage';
+import ForgotPasswordPage from './pages/auth/ForgotPasswordPage';
 
 // 3. Dhanush: Admin Dashboards & Role Pages
 import SuperAdminDashboard from './pages/superadmin/SuperAdminDashboard';
@@ -478,7 +478,7 @@ export default function App() {
           {/* ======================================================== */}
           <Route path="/login" element={<AdminLoginPage />} />
           <Route path="/admin/login" element={<AdminLoginPage />} />
-          {/* <Route path="/forgot-password" element={<ForgotPasswordPage />} /> */}
+         { <Route path="/forgot-password" element={<ForgotPasswordPage />} /> }
 
           {/* ======================================================== */}
           {/* 3. Dhanush: Super Admin Portal Routes                    */}

@@ -1,11 +1,17 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import './CollegeLeadsPage.css';
 import StudentFullDetailsPage from './StudentFullDetailsPage';
 import RejectedReRequestPage from './RejectedReRequestPage';
 
+const API_BASE = (
+  import.meta.env.VITE_API_URL || 'http://localhost:8000/api'
+).replace(/\/+$/, '');
+const LEADS_API_URL = `${API_BASE}/leads`;
+
 const INITIAL_LEADS_DATA = [
   {
     id: 1,
+    leadId: null,
     studentId: 'STU-2026-0142',
     initials: 'AK',
     name: 'Arun Kumar',
@@ -21,6 +27,7 @@ const INITIAL_LEADS_DATA = [
     total12: '556 / 600',
     percentage12: '92.7',
     status: 'Pending',
+    backendStatus: 'under_review',
     reRequested: false,
     marks10: [
       { subject: 'Tamil', marks: 88, total: 100 },
@@ -63,6 +70,7 @@ const INITIAL_LEADS_DATA = [
   },
   {
     id: 2,
+    leadId: null,
     studentId: 'STU-2026-0158',
     initials: 'VR',
     name: 'Vignesh R',
@@ -78,6 +86,7 @@ const INITIAL_LEADS_DATA = [
     total12: '510 / 600',
     percentage12: '85.0',
     status: 'Pending',
+    backendStatus: 'under_review',
     reRequested: false,
     marks10: [
       { subject: 'Tamil', marks: 85, total: 100 },
@@ -98,6 +107,7 @@ const INITIAL_LEADS_DATA = [
   },
   {
     id: 3,
+    leadId: null,
     studentId: 'STU-2026-0167',
     initials: 'KM',
     name: 'Kavya M',
@@ -113,6 +123,7 @@ const INITIAL_LEADS_DATA = [
     total12: '462 / 600',
     percentage12: '77.0',
     status: 'Pending',
+    backendStatus: 'under_review',
     reRequested: false,
     marks10: [
       { subject: 'Tamil', marks: 80, total: 100 },
@@ -133,6 +144,7 @@ const INITIAL_LEADS_DATA = [
   },
   {
     id: 4,
+    leadId: null,
     studentId: 'STU-2026-0184',
     initials: 'DS',
     name: 'Divya S',
@@ -148,6 +160,7 @@ const INITIAL_LEADS_DATA = [
     total12: '572 / 600',
     percentage12: '95.3',
     status: 'Pending',
+    backendStatus: 'under_review',
     reRequested: false,
     marks10: [
       { subject: 'Tamil', marks: 93, total: 100 },
@@ -168,16 +181,144 @@ const INITIAL_LEADS_DATA = [
   },
 ];
 
+function getInitials(name) {
+  const parts = String(name || 'ST')
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+  if (parts.length === 0) return 'ST';
+  return parts
+    .slice(0, 2)
+    .map((p) => p[0].toUpperCase())
+    .join('');
+}
+
+function mapBackendStatusToLabel(status) {
+  if (status === 'accepted' || status === 'converted') return 'Admitted';
+  if (status === 'rejected') return 'Rejected';
+  return 'Pending';
+}
+
+function mapBackendLeadToRow(lead, index) {
+  const student = lead.student || null;
+  const courses = Array.isArray(lead.interestedCourses)
+    ? lead.interestedCourses
+        .map((c) =>
+          typeof c === 'string' ? c : c?.courseName || c?.name || c?.title
+        )
+        .filter(Boolean)
+    : [];
+
+  const studentName = student?.fullName || 'Hidden until Accepted';
+  const studentId = student?.studentId || lead._id || `LEAD-${index + 1}`;
+  const createdDate = lead.createdAt
+    ? new Date(lead.createdAt).toLocaleDateString('en-IN', {
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+      })
+    : '-';
+
+  return {
+    id: index + 1,
+    leadId: lead._id,
+    studentId,
+    initials: getInitials(studentName),
+    name: studentName,
+    applicationDate: createdDate,
+    mobile:
+      student?.studentMobile ||
+      student?.parentUser?.mobileNumber ||
+      'Masked',
+    email: student?.email || 'Masked',
+    dob: '-',
+    gender: '-',
+    interestedCoursePrimary: courses.join(', ') || 'Not Specified',
+    allInterestedCourses: courses,
+    total10: '-',
+    percentage10: '-',
+    total12: '-',
+    percentage12: '-',
+    status: mapBackendStatusToLabel(lead.status),
+    backendStatus: lead.status,
+    reRequested: lead.status === 're_requested',
+    marks10: [],
+    marks12: [],
+    certificates: [],
+  };
+}
+
 export default function CollegeLeadsPage() {
   const [leads, setLeads] = useState(INITIAL_LEADS_DATA);
+  const [isBackendConnected, setIsBackendConnected] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
   const [previewStudent, setPreviewStudent] = useState(null);
   const [acceptedStudentPage, setAcceptedStudentPage] = useState(null);
   const [openReRequestPage, setOpenReRequestPage] = useState(false);
 
+  // Fetch assigned College Admin leads from backend
+  useEffect(() => {
+    let isMounted = true;
+
+    const fetchBackendLeads = async () => {
+      try {
+        const res = await fetch(LEADS_API_URL, {
+          method: 'GET',
+          credentials: 'include',
+        });
+
+        if (!res.ok) return;
+
+        const result = await res.json();
+        if (!isMounted || !result?.success) return;
+
+        const backendLeads = Array.isArray(result?.data?.leads)
+          ? result.data.leads
+          : Array.isArray(result?.leads)
+            ? result.leads
+            : Array.isArray(result?.data)
+              ? result.data
+              : [];
+
+        if (backendLeads.length === 0) return;
+
+        setLeads(backendLeads.map(mapBackendLeadToRow));
+        setIsBackendConnected(true);
+      } catch {
+        // Backend offline-aa irundhaa dummy data continue aagum
+      }
+    };
+
+    fetchBackendLeads();
+
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
+  const callBackendReview = async (leadId, decision, remarks = '') => {
+    if (!isBackendConnected || !leadId) return;
+    try {
+      await fetch(`${LEADS_API_URL}/${leadId}/review`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ decision, remarks }),
+      });
+    } catch {
+      // Keep UI responsive
+    }
+  };
+
   // Accept -> updates status to 'Admitted' & opens StudentFullDetailsPage
-  const handleAcceptApplication = (student) => {
-    const updatedStudent = { ...student, status: 'Admitted', reRequested: false };
+  const handleAcceptApplication = async (student) => {
+    await callBackendReview(student.leadId, 'accepted', 'Accepted by college admin');
+    const updatedStudent = {
+      ...student,
+      status: 'Admitted',
+      backendStatus: 'accepted',
+      reRequested: false,
+    };
     setLeads((prev) =>
       prev.map((item) => (item.id === student.id ? updatedStudent : item))
     );
@@ -187,10 +328,13 @@ export default function CollegeLeadsPage() {
   };
 
   // Reject -> updates status to 'Rejected' & closes modal (NO full details page shown)
-  const handleRejectApplication = (student) => {
+  const handleRejectApplication = async (student) => {
+    await callBackendReview(student.leadId, 'rejected', 'Rejected by college admin');
     setLeads((prev) =>
       prev.map((item) =>
-        item.id === student.id ? { ...item, status: 'Rejected' } : item
+        item.id === student.id
+          ? { ...item, status: 'Rejected', backendStatus: 'rejected' }
+          : item
       )
     );
     setPreviewStudent(null);
@@ -198,11 +342,23 @@ export default function CollegeLeadsPage() {
   };
 
   // Toggle Re-request flag on rejected lead
-  const handleReRequestStudent = (studentId) => {
+  const handleReRequestStudent = async (studentId) => {
+    const target = leads.find((item) => item.studentId === studentId);
+    if (target) {
+      await callBackendReview(
+        target.leadId,
+        're_requested',
+        'Re-requested by college admin'
+      );
+    }
     setLeads((prev) =>
       prev.map((item) =>
         item.studentId === studentId
-          ? { ...item, reRequested: !item.reRequested }
+          ? {
+              ...item,
+              reRequested: !item.reRequested,
+              backendStatus: !item.reRequested ? 're_requested' : item.backendStatus,
+            }
           : item
       )
     );

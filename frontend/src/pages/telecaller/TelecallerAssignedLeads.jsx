@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import './TelecallerAssignedLeads.css';
 import { telecallerApi } from '../../services/telecallerApi';
 import { leadApi } from '../../services/apiClient';
@@ -11,6 +11,9 @@ const CALL_STATUS_LABELS = {
   interested: 'Interested',
   not_interested: 'Not Interested',
   follow_up_required: 'Follow-up',
+  follow_up: 'Follow-up',
+  busy: 'Busy',
+  no_answer: 'No Answer',
 };
 
 const getStatusLabel = (callStatus) =>
@@ -20,7 +23,7 @@ const getStatusClass = (callStatus) => {
   if (callStatus === 'connected' || callStatus === 'interested') {
     return 'connected';
   }
-  if (callStatus === 'follow_up_required') {
+  if (callStatus === 'follow_up_required' || callStatus === 'follow_up') {
     return 'follow-up';
   }
   return 'pending';
@@ -50,6 +53,15 @@ const formatDateOnly = (value) => {
   });
 };
 
+const extractLeadsList = (res) => {
+  if (!res) return [];
+  if (Array.isArray(res)) return res;
+  if (Array.isArray(res?.data?.leads)) return res.data.leads;
+  if (Array.isArray(res?.leads)) return res.leads;
+  if (Array.isArray(res?.data)) return res.data;
+  return [];
+};
+
 const getCourseDisplay = (lead) => {
   const courses = Array.isArray(lead.interestedCourses)
     ? lead.interestedCourses
@@ -57,11 +69,12 @@ const getCourseDisplay = (lead) => {
   if (courses.length === 0) return '—';
 
   const names = courses
-    .map((c) =>
-      typeof c === 'object' && c !== null
-        ? c.courseName || c.name || c.title || c.code || null
-        : null
-    )
+    .map((c) => {
+      if (typeof c === 'object' && c !== null) {
+        return c.courseName || c.name || c.title || c.code || null;
+      }
+      return typeof c === 'string' && c.trim() ? c.trim() : null;
+    })
     .filter(Boolean);
 
   return names.length > 0 ? names.join(', ') : '—';
@@ -74,7 +87,12 @@ const getCollegeDisplay = (lead) => {
   if (colleges.length === 0) return '—';
 
   const names = colleges
-    .map((c) => (typeof c === 'object' && c !== null ? c.collegeName : null))
+    .map((c) => {
+      if (typeof c === 'object' && c !== null) {
+        return c.collegeName || c.name || null;
+      }
+      return typeof c === 'string' && c.trim() ? c.trim() : null;
+    })
     .filter(Boolean);
 
   return names.length > 0 ? names.join(', ') : '—';
@@ -107,10 +125,31 @@ export default function TelecallerAssignedLeads() {
   const [followUpNotes, setFollowUpNotes] = useState('');
   const [savingFollowUp, setSavingFollowUp] = useState(false);
 
+  const successTimerRef = useRef(null);
+
+  useEffect(() => {
+    return () => {
+      if (successTimerRef.current) {
+        clearTimeout(successTimerRef.current);
+      }
+    };
+  }, []);
+
   useEffect(() => {
     telecallerApi
       .getColleges()
-      .then((list) => setColleges(Array.isArray(list) ? list : []))
+      .then((res) => {
+        const list = Array.isArray(res)
+          ? res
+          : Array.isArray(res?.data?.colleges)
+            ? res.data.colleges
+            : Array.isArray(res?.data)
+              ? res.data
+              : Array.isArray(res?.colleges)
+                ? res.colleges
+                : [];
+        setColleges(list);
+      })
       .catch(() => {
         // Non-blocking: college dropdown will stay empty
       });
@@ -120,11 +159,11 @@ export default function TelecallerAssignedLeads() {
     setLoading(true);
     setError('');
     try {
-      const data = await telecallerApi.getAssignedLeads({
+      const res = await telecallerApi.getAssignedLeads({
         callStatus: statusFilter || undefined,
         collegeId: collegeFilter || undefined,
       });
-      setLeads(Array.isArray(data) ? data : []);
+      setLeads(extractLeadsList(res));
     } catch (err) {
       setError(err?.message || 'Failed to fetch assigned leads.');
     } finally {
@@ -138,7 +177,10 @@ export default function TelecallerAssignedLeads() {
 
   const showSuccess = (msg) => {
     setSuccessMsg(msg);
-    setTimeout(() => setSuccessMsg(''), 3000);
+    if (successTimerRef.current) {
+      clearTimeout(successTimerRef.current);
+    }
+    successTimerRef.current = setTimeout(() => setSuccessMsg(''), 3000);
   };
 
   const handleStatusChange = async (leadId, newCallStatus) => {
@@ -284,10 +326,14 @@ export default function TelecallerAssignedLeads() {
 
   const totalCount = normalizedLeads.length;
   const pendingCount = normalizedLeads.filter(
-    (l) => l.callStatus === 'not_called' || l.callStatus === 'not_connected'
+    (l) =>
+      l.callStatus === 'not_called' ||
+      l.callStatus === 'not_connected' ||
+      l.callStatus === 'busy' ||
+      l.callStatus === 'no_answer'
   ).length;
   const followUpCount = normalizedLeads.filter(
-    (l) => l.callStatus === 'follow_up_required'
+    (l) => l.callStatus === 'follow_up_required' || l.callStatus === 'follow_up'
   ).length;
   const connectedCount = normalizedLeads.filter(
     (l) =>
@@ -414,11 +460,14 @@ export default function TelecallerAssignedLeads() {
           className="tal-select"
         >
           <option value="">All Colleges</option>
-          {colleges.map((col) => (
-            <option key={col._id} value={col._id}>
-              {col.collegeName}
-            </option>
-          ))}
+          {colleges.map((col, idx) => {
+            const colId = col._id || col.id || String(idx);
+            return (
+              <option key={colId} value={colId}>
+                {col.collegeName || col.name || 'College'}
+              </option>
+            );
+          })}
         </select>
 
         <button

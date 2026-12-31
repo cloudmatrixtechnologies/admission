@@ -1,12 +1,13 @@
 const RAW_BASE_URL =
   import.meta.env.VITE_API_BASE_URL || "http://localhost:8000/api";
 
-const TOKEN_STORAGE_KEYS = [
-  "auth_token",
-  "token",
-  "accessToken",
-  "admin_token",
-];
+// Separate storage keys so Admin and Student sessions never collide
+const ADMIN_TOKEN_KEYS = ["admin_token", "admin_access_token"];
+const STUDENT_TOKEN_KEYS = ["student_token", "student_access_token"];
+const LEGACY_TOKEN_KEYS = ["auth_token", "token", "accessToken"];
+
+const ADMIN_SESSION_KEY = "admizan_admin_session_active";
+const STUDENT_SESSION_KEY = "admizan_student_session_active";
 
 const ROLE_LOGIN_ENDPOINTS = {
   student: "/auth/login",
@@ -19,14 +20,45 @@ const ROLE_LOGIN_ENDPOINTS = {
   consultationStaff: "/auth/consultationStaff/login",
 };
 
+const NORMALIZED_ROLE_ENDPOINTS = Object.fromEntries(
+  Object.entries(ROLE_LOGIN_ENDPOINTS).map(([key, path]) => [
+    key.replace(/[\s_-]+/g, "").toLowerCase(),
+    path,
+  ])
+);
+
 const ROLE_ADMIN_ENDPOINTS = {
   superAdmin: "/superAdmin/admins",
 };
 
-const ADMIN_LIST_ALLOWED_ROLES = new Set(["superAdmin"]);
+const ADMIN_LIST_ALLOWED_ROLES = new Set(["superAdmin", "managerAdmin"]);
 
-function getStoredAuthToken() {
-  for (const key of TOKEN_STORAGE_KEYS) {
+function resolveLoginEndpoint(role, isSuperAdmin = false) {
+  if (role) {
+    const normalized = String(role).replace(/[\s_-]+/g, "").toLowerCase();
+    if (NORMALIZED_ROLE_ENDPOINTS[normalized]) {
+      return NORMALIZED_ROLE_ENDPOINTS[normalized];
+    }
+    if (normalized === "manager") {
+      return ROLE_LOGIN_ENDPOINTS.managerAdmin;
+    }
+  }
+  return isSuperAdmin
+    ? ROLE_LOGIN_ENDPOINTS.superAdmin
+    : ROLE_LOGIN_ENDPOINTS.student;
+}
+
+function getKeysForScope(scope = "admin") {
+  return scope === "student" ? STUDENT_TOKEN_KEYS : ADMIN_TOKEN_KEYS;
+}
+
+function getSessionKeyForScope(scope = "admin") {
+  return scope === "student" ? STUDENT_SESSION_KEY : ADMIN_SESSION_KEY;
+}
+
+function getStoredToken(scope = "admin") {
+  const keys = [...getKeysForScope(scope), ...LEGACY_TOKEN_KEYS];
+  for (const key of keys) {
     try {
       const val =
         localStorage.getItem(key) || sessionStorage.getItem(key) || "";
@@ -38,15 +70,20 @@ function getStoredAuthToken() {
   return "";
 }
 
-export function setStoredAuthToken(token, { persist = true } = {}) {
+export function setStoredAuthToken(
+  token,
+  { persist = true, scope = "admin" } = {}
+) {
   if (!token) return;
   const primary = persist ? localStorage : sessionStorage;
   const secondary = persist ? sessionStorage : localStorage;
+  const scopeKeys = getKeysForScope(scope);
+  const primaryKey = scopeKeys[0];
 
   try {
-    primary.setItem("auth_token", token);
-    for (const key of TOKEN_STORAGE_KEYS) {
-      if (key !== "auth_token") {
+    primary.setItem(primaryKey, token);
+    for (const key of scopeKeys) {
+      if (key !== primaryKey) {
         localStorage.removeItem(key);
         sessionStorage.removeItem(key);
       }
@@ -57,8 +94,9 @@ export function setStoredAuthToken(token, { persist = true } = {}) {
   }
 }
 
-export function clearStoredAuthToken() {
-  for (const key of TOKEN_STORAGE_KEYS) {
+export function clearStoredAuthToken({ scope = "admin" } = {}) {
+  const scopeKeys = getKeysForScope(scope);
+  for (const key of scopeKeys) {
     try {
       localStorage.removeItem(key);
       sessionStorage.removeItem(key);
@@ -119,8 +157,14 @@ export function canListAdmins(role) {
 }
 
 export async function request(endpoint, options = {}) {
-  const { headers: rawHeaders, body: rawBody, method: rawMethod, ...rest } =
-    options;
+  const {
+    headers: rawHeaders,
+    body: rawBody,
+    method: rawMethod,
+    skipAuth = false,
+    authScope = "admin",
+    ...rest
+  } = options;
 
   const method = (rawMethod || "GET").toUpperCase();
   const isStateChanging = ["POST", "PUT", "PATCH", "DELETE"].includes(method);
@@ -132,14 +176,15 @@ export async function request(endpoint, options = {}) {
   const isBlobOrBuffer =
     hasBody &&
     ((typeof Blob !== "undefined" && rawBody instanceof Blob) ||
-      (typeof ArrayBuffer !== "undefined" && ArrayBuffer.isView(rawBody)));
+      (typeof ArrayBuffer !== "undefined" &&
+        (rawBody instanceof ArrayBuffer || ArrayBuffer.isView(rawBody))));
 
   const body =
     hasBody && !isFormData && !isBlobOrBuffer && typeof rawBody !== "string"
       ? JSON.stringify(rawBody)
       : rawBody;
 
-  const storedToken = getStoredAuthToken();
+  const storedToken = skipAuth ? "" : getStoredToken(authScope);
   const customHeaders = normalizeHeaders(rawHeaders);
 
   const headers = {
@@ -169,16 +214,28 @@ export async function request(endpoint, options = {}) {
       data?.message || `Request failed with status ${response.status}`
     );
     error.status = response.status;
+    error.code = data?.code || "";
     error.isUnauthorized = response.status === 401;
     error.isForbidden = response.status === 403;
     error.data = data;
     error.errors = Array.isArray(data?.errors) ? data.errors : [];
+
+    if (
+      error.code === "PASSWORD_CHANGE_REQUIRED" &&
+      typeof window !== "undefined"
+    ) {
+      window.dispatchEvent(new Event("admizan-password-change-required"));
+    }
+
     throw error;
   }
 
   return data;
 }
 
+// ==========================================
+// Admin Auth Helpers
+// ==========================================
 export async function loginAdmin({
   mobileNumber,
   mobileCountry = "IN",
@@ -186,15 +243,17 @@ export async function loginAdmin({
   role,
   isSuperAdmin = false,
 }) {
-  const endpoint =
-    (role && ROLE_LOGIN_ENDPOINTS[role]) ||
-    (isSuperAdmin ? "/auth/superAdmin/login" : "/auth/login");
+  const endpoint = resolveLoginEndpoint(role, isSuperAdmin);
+
+  clearStoredAuthToken({ scope: "admin" });
 
   const data = await request(endpoint, {
     method: "POST",
+    skipAuth: true,
+    authScope: "admin",
     body: {
-      mobileNumber,
-      mobileCountry,
+      mobileNumber: String(mobileNumber || "").trim(),
+      mobileCountry: String(mobileCountry || "IN").trim().toUpperCase(),
       password,
     },
   });
@@ -206,11 +265,11 @@ export async function loginAdmin({
     data?.data?.accessToken ||
     "";
   if (token) {
-    setStoredAuthToken(token);
+    setStoredAuthToken(token, { scope: "admin" });
   }
 
   try {
-    localStorage.setItem("admizan_session_active", "1");
+    localStorage.setItem(getSessionKeyForScope("admin"), "1");
   } catch {
     // Ignore storage access errors
   }
@@ -222,6 +281,7 @@ export async function logoutAdmin() {
   try {
     return await request("/auth/logout", {
       method: "POST",
+      authScope: "admin",
     });
   } catch (err) {
     if (err?.status === 401) {
@@ -229,9 +289,70 @@ export async function logoutAdmin() {
     }
     throw err;
   } finally {
-    clearStoredAuthToken();
+    clearStoredAuthToken({ scope: "admin" });
     try {
-      localStorage.removeItem("admizan_session_active");
+      localStorage.removeItem(getSessionKeyForScope("admin"));
+    } catch {
+      // Ignore storage access errors
+    }
+  }
+}
+
+// ==========================================
+// Student Auth Helpers (isolated from Admin)
+// ==========================================
+export async function loginStudent({
+  mobileNumber,
+  mobileCountry = "IN",
+  password,
+}) {
+  clearStoredAuthToken({ scope: "student" });
+
+  const data = await request(ROLE_LOGIN_ENDPOINTS.student, {
+    method: "POST",
+    skipAuth: true,
+    authScope: "student",
+    body: {
+      mobileNumber: String(mobileNumber || "").trim(),
+      mobileCountry: String(mobileCountry || "IN").trim().toUpperCase(),
+      password,
+    },
+  });
+
+  const token =
+    data?.token ||
+    data?.accessToken ||
+    data?.data?.token ||
+    data?.data?.accessToken ||
+    "";
+  if (token) {
+    setStoredAuthToken(token, { scope: "student" });
+  }
+
+  try {
+    localStorage.setItem(getSessionKeyForScope("student"), "1");
+  } catch {
+    // Ignore storage access errors
+  }
+
+  return data;
+}
+
+export async function logoutStudent() {
+  try {
+    return await request("/auth/logout", {
+      method: "POST",
+      authScope: "student",
+    });
+  } catch (err) {
+    if (err?.status === 401) {
+      return { success: true };
+    }
+    throw err;
+  } finally {
+    clearStoredAuthToken({ scope: "student" });
+    try {
+      localStorage.removeItem(getSessionKeyForScope("student"));
     } catch {
       // Ignore storage access errors
     }
@@ -250,6 +371,36 @@ export const apiClient = {
     request(endpoint, { ...options, method: "PATCH", body }),
   delete: (endpoint, options = {}) =>
     request(endpoint, { ...options, method: "DELETE" }),
+};
+
+export const studentApiClient = {
+  request: (endpoint, options = {}) =>
+    request(endpoint, { ...options, authScope: "student" }),
+  get: (endpoint, options = {}) =>
+    request(endpoint, { ...options, method: "GET", authScope: "student" }),
+  post: (endpoint, body, options = {}) =>
+    request(endpoint, {
+      ...options,
+      method: "POST",
+      body,
+      authScope: "student",
+    }),
+  put: (endpoint, body, options = {}) =>
+    request(endpoint, {
+      ...options,
+      method: "PUT",
+      body,
+      authScope: "student",
+    }),
+  patch: (endpoint, body, options = {}) =>
+    request(endpoint, {
+      ...options,
+      method: "PATCH",
+      body,
+      authScope: "student",
+    }),
+  delete: (endpoint, options = {}) =>
+    request(endpoint, { ...options, method: "DELETE", authScope: "student" }),
 };
 
 export const superAdminApi = {
@@ -298,27 +449,31 @@ export const superAdminConsultationApi = {
 };
 
 export const familyApi = {
-  getFamilyDetails: async (studentId) => {
+  getFamilyDetails: async (studentId, { authScope = "admin" } = {}) => {
     if (!studentId) throw new Error("Student ID is required.");
-    const response = await apiClient.get(`/students/${studentId}/family`);
+    const client = authScope === "student" ? studentApiClient : apiClient;
+    const response = await client.get(`/students/${studentId}/family`);
     return response?.data?.family ?? response?.family ?? null;
   },
 
-  updateFamilyDetails: async (studentId, payload) => {
+  updateFamilyDetails: async (
+    studentId,
+    payload,
+    { authScope = "admin" } = {}
+  ) => {
     if (!studentId) throw new Error("Student ID is required.");
-    const response = await apiClient.put(
-      `/students/${studentId}/family`,
-      payload
-    );
+    const client = authScope === "student" ? studentApiClient : apiClient;
+    const response = await client.put(`/students/${studentId}/family`, payload);
     return response?.data?.family ?? response?.family ?? null;
   },
 };
 
 export const documentsApi = {
-  listDocuments: async (studentId) => {
+  listDocuments: async (studentId, { authScope = "admin" } = {}) => {
     if (!studentId) return [];
+    const client = authScope === "student" ? studentApiClient : apiClient;
     try {
-      const response = await apiClient.get(`/students/${studentId}/documents`);
+      const response = await client.get(`/students/${studentId}/documents`);
       if (Array.isArray(response?.documents)) return response.documents;
       if (Array.isArray(response?.data)) return response.data;
       return [];
@@ -330,10 +485,11 @@ export const documentsApi = {
     }
   },
 
-  getViewUrl: async (studentId, docId) => {
+  getViewUrl: async (studentId, docId, { authScope = "admin" } = {}) => {
     if (!studentId || !docId) return null;
+    const client = authScope === "student" ? studentApiClient : apiClient;
     try {
-      const response = await apiClient.get(
+      const response = await client.get(
         `/students/${studentId}/documents/${docId}/view`
       );
       return response?.viewUrl || response?.url || response?.data?.url || null;
@@ -345,12 +501,11 @@ export const documentsApi = {
     }
   },
 
-  // Works for ALL admin/staff roles (binary stream) AND owner (JSON viewUrl)
-  getViewBlobUrl: async (studentId, docId) => {
+  getViewBlobUrl: async (studentId, docId, { authScope = "admin" } = {}) => {
     if (!studentId || !docId) return { url: null, isObjectUrl: false };
 
     const url = buildApiUrl(`/students/${studentId}/documents/${docId}/view`);
-    const storedToken = getStoredAuthToken();
+    const storedToken = getStoredToken(authScope);
 
     const response = await fetch(url, {
       method: "GET",
@@ -389,10 +544,11 @@ export const documentsApi = {
     };
   },
 
-  getDownloadUrl: async (studentId, docId) => {
+  getDownloadUrl: async (studentId, docId, { authScope = "admin" } = {}) => {
     if (!studentId || !docId) return null;
+    const client = authScope === "student" ? studentApiClient : apiClient;
     try {
-      const response = await apiClient.get(
+      const response = await client.get(
         `/students/${studentId}/documents/${docId}/download`
       );
       return (

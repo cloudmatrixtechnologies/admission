@@ -1,24 +1,30 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import './CollegeAdminDashboard.css';
 import CollegeLeadsPage from './CollegeLeadsPage';
 import AddCollegePage from './AddCollegePage';
 import MemberAccountsPage from './MemberAccountsPage';
+import { collegeApi } from '../../services/collegeApi';
 
-const COLLEGE_PROFILES = {
-  'ABC-ENG-001': {
-    collegeName: 'AVS Engineering College',
-    collegeCode: 'ABC-ENG-001',
-    establishedYear: 2004,
-    institutionType: 'Autonomous',
-    affiliatedUniversity: 'Anna University',
-    approvedBy: 'AICTE, New Delhi',
-    city: 'Salem',
-    state: 'Tamil Nadu',
-    totalStudents: 4500,
-    facultyCount: 280,
-    totalDepartments: 12,
-    bgImage: '/colleges/avs-engineering-college.jpg',
-  },
+const API_BASE = (
+  import.meta.env.VITE_API_URL || 'http://localhost:8000/api'
+).replace(/\/+$/, '');
+const LEADS_API_URL = `${API_BASE}/leads`;
+
+const EMPTY_COLLEGE = {
+  _id: null,
+  collegeName: 'College Portal',
+  collegeCode: '-',
+  establishedYear: '-',
+  institutionType: '-',
+  affiliatedUniversity: '-',
+  approvedBy: '-',
+  city: '-',
+  state: '-',
+  totalStudents: 0,
+  facultyCount: 0,
+  totalDepartments: 0,
+  bgImage: '',
+  approvalStatus: '',
 };
 
 const ADD_COLLEGE_SUB_ITEMS = [
@@ -29,53 +35,39 @@ const ADD_COLLEGE_SUB_ITEMS = [
   { id: 'upload-images', step: 5, label: 'Upload Images' },
 ];
 
-const MOCK_LEADS = [
-  {
-    personal_id: 'AP-1001',
-    student_name: 'Arun Kumar',
-    course_name: 'B.E. Computer Science and Engineering',
-    tenth_percentage: 85,
-    twelfth_percentage: 88,
-    status: 'Pending',
-    applicationDate: '15 Oct 2026',
-  },
-  {
-    personal_id: 'AP-1003',
-    student_name: 'Vignesh R',
-    course_name: 'B.E. Electronics & Communication',
-    tenth_percentage: 92,
-    twelfth_percentage: 90,
-    status: 'Approved',
-    applicationDate: '14 Oct 2026',
-  },
-  {
-    personal_id: 'AP-1004',
-    student_name: 'Kavya M',
-    course_name: 'B.E. Artificial Intelligence & Data Science',
-    tenth_percentage: 88,
-    twelfth_percentage: 91,
-    status: 'Under Review',
-    applicationDate: '14 Oct 2026',
-  },
-  {
-    personal_id: 'AP-1008',
-    student_name: 'Hari Prasath',
-    course_name: 'B.Tech Information Technology',
-    tenth_percentage: 90,
-    twelfth_percentage: 93,
-    status: 'Approved',
-    applicationDate: '13 Oct 2026',
-  },
-  {
-    personal_id: 'AP-1012',
-    student_name: 'Sneha P',
-    course_name: 'B.E. Electrical & Electronics',
-    tenth_percentage: 91,
-    twelfth_percentage: 94,
-    status: 'Approved',
-    applicationDate: '12 Oct 2026',
-  },
-];
+function mapLeadStatusLabel(status) {
+  if (status === 'accepted' || status === 'converted') return 'Approved';
+  if (status === 'under_review') return 'Under Review';
+  if (status === 'rejected') return 'Rejected';
+  return 'Pending';
+}
+
+function mapBackendLeadToDashboardRow(lead, index) {
+  const student = lead.student || null;
+  const courses = Array.isArray(lead.interestedCourses)
+    ? lead.interestedCourses
+        .map((c) =>
+          typeof c === 'string' ? c : c?.courseName || c?.name || c?.title
+        )
+        .filter(Boolean)
+    : [];
+
+  return {
+    personal_id: student?.studentId || lead._id || `LEAD-${index + 1}`,
+    student_name: student?.fullName || 'Hidden until Accepted',
+    course_name: courses.join(', ') || 'Not Specified',
+    tenth_percentage: '-',
+    twelfth_percentage: '-',
+    status: mapLeadStatusLabel(lead.status),
+    applicationDate: lead.createdAt
+      ? new Date(lead.createdAt).toLocaleDateString('en-IN', {
+          day: '2-digit',
+          month: 'short',
+          year: 'numeric',
+        })
+      : '-',
+  };
+}
 
 export default function CollegeAdminDashboard({ onLogout }) {
   const [activeMenu, setActiveMenu] = useState('c-dashboard');
@@ -84,27 +76,87 @@ export default function CollegeAdminDashboard({ onLogout }) {
   const [activeSubTab, setActiveSubTab] = useState('college-info');
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
-  const [collegeMap, setCollegeMap] = useState(COLLEGE_PROFILES);
-  const [selectedCode] = useState('ABC-ENG-001');
+  const [college, setCollege] = useState(EMPTY_COLLEGE);
   const [bgBroken, setBgBroken] = useState(false);
-  const [leads] = useState(MOCK_LEADS);
 
-  const college = collegeMap[selectedCode] || COLLEGE_PROFILES['ABC-ENG-001'];
+  const [leads, setLeads] = useState([]);
+  const [myColleges, setMyColleges] = useState([]);
+  const [dashboardStats, setDashboardStats] = useState(null);
+  const [loading, setLoading] = useState(true);
+
+  const loadDashboardData = useCallback(async () => {
+    setLoading(true);
+    try {
+      const [dashRes, colRes, leadsRes] = await Promise.allSettled([
+        collegeApi.getDashboard(),
+        collegeApi.getMyColleges(),
+        fetch(LEADS_API_URL, { method: 'GET', credentials: 'include' }).then((r) =>
+          r.ok ? r.json() : null
+        ),
+      ]);
+
+      if (dashRes.status === 'fulfilled' && dashRes.value?.data) {
+        setDashboardStats(dashRes.value.data);
+      }
+
+      if (
+        colRes.status === 'fulfilled' &&
+        Array.isArray(colRes.value?.data) &&
+        colRes.value.data.length > 0
+      ) {
+        const list = colRes.value.data;
+        setMyColleges(list);
+        const first = list[0];
+        setCollege({
+          ...EMPTY_COLLEGE,
+          _id: first._id || null,
+          collegeName: first.collegeName || 'College Portal',
+          collegeCode: first.collegeCode || '-',
+          establishedYear: first.establishedYear || '-',
+          institutionType: first.category || first.institutionType || '-',
+          affiliatedUniversity: first.affiliation || '-',
+          approvedBy: first.approvedBy || '-',
+          city: first.district || '-',
+          state: first.state || '-',
+          totalStudents: Number(first.totalStudents) || 0,
+          facultyCount: Number(first.facultyCount) || 0,
+          totalDepartments: Number(first.totalDepartments) || 0,
+          bgImage: first.coverImageUrl || '',
+          approvalStatus: first.approvalStatus || '',
+        });
+        setBgBroken(false);
+      } else {
+        setMyColleges([]);
+        setCollege(EMPTY_COLLEGE);
+      }
+
+      if (leadsRes.status === 'fulfilled' && leadsRes.value?.success) {
+        const backendLeads = Array.isArray(leadsRes.value?.data?.leads)
+          ? leadsRes.value.data.leads
+          : Array.isArray(leadsRes.value?.leads)
+            ? leadsRes.value.leads
+            : [];
+        setLeads(backendLeads.map(mapBackendLeadToDashboardRow));
+      } else {
+        setLeads([]);
+      }
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadDashboardData();
+  }, [loadDashboardData]);
 
   // Listen when "Set as Background" is clicked inside UploadImagesPage / AddCollegePage
   useEffect(() => {
     const handleAdminBgEvent = (event) => {
       const nextBg = event?.detail || '';
-      setCollegeMap((prev) => {
-        const current = prev[selectedCode] || COLLEGE_PROFILES['ABC-ENG-001'];
-        return {
-          ...prev,
-          [selectedCode]: {
-            ...current,
-            bgImage: nextBg,
-          },
-        };
-      });
+      setCollege((prev) => ({
+        ...prev,
+        bgImage: nextBg,
+      }));
       setBgBroken(false);
     };
 
@@ -112,7 +164,7 @@ export default function CollegeAdminDashboard({ onLogout }) {
     return () => {
       window.removeEventListener('setCollegeAdminBackground', handleAdminBgEvent);
     };
-  }, [selectedCode]);
+  }, []);
 
   const getStatusClass = (status) => {
     switch (status) {
@@ -125,25 +177,20 @@ export default function CollegeAdminDashboard({ onLogout }) {
     }
   };
 
-  // Syncs whatever College Name is entered in AddCollegePage across the entire dashboard
   const handleSyncCollegeName = (enteredName) => {
-    const nextName = (enteredName || '').trim() || COLLEGE_PROFILES[selectedCode].collegeName;
-    setCollegeMap((prev) => {
-      const current = prev[selectedCode] || COLLEGE_PROFILES['ABC-ENG-001'];
-      return {
-        ...prev,
-        [selectedCode]: {
-          ...current,
-          collegeName: nextName,
-        },
-      };
-    });
+    const nextName = (enteredName || '').trim();
+    if (!nextName) return;
+    setCollege((prev) => ({
+      ...prev,
+      collegeName: nextName,
+    }));
   };
 
   const handleCollegeSavedFromPage = (savedPayload) => {
     if (savedPayload?.collegeName) {
       handleSyncCollegeName(savedPayload.collegeName);
     }
+    loadDashboardData();
   };
 
   const handleAddCollegeParentClick = () => {
@@ -161,9 +208,13 @@ export default function CollegeAdminDashboard({ onLogout }) {
     setSidebarOpen(false);
   };
 
-  const totalLeads = leads.length;
-  const pendingCount = leads.filter((l) => l.status === 'Pending').length;
-  const approvedCount = leads.filter((l) => l.status === 'Approved').length;
+  const totalLeads = dashboardStats?.totalAllocatedLeads ?? leads.length;
+  const pendingCount =
+    dashboardStats?.pendingVerification ??
+    leads.filter((l) => l.status === 'Pending' || l.status === 'Under Review').length;
+  const approvedCount =
+    dashboardStats?.confirmedAdmission ??
+    leads.filter((l) => l.status === 'Approved').length;
 
   return (
     <div className="cad-container">
@@ -270,7 +321,7 @@ export default function CollegeAdminDashboard({ onLogout }) {
         <div className="cad-role-card">
           <p className="cad-role-title">{college.collegeName}</p>
           <p className="cad-role-desc">
-            Authorized management controller for {college.collegeName} ({college.collegeCode}) applications and course quota.
+            Manage college profile, assigned leads, and staff accounts.
           </p>
         </div>
       </aside>
@@ -302,7 +353,12 @@ export default function CollegeAdminDashboard({ onLogout }) {
 
           <div className="cad-header-actions">
             <div className="cad-preview-pill">
-              <span>{college.collegeName} • Portal Preview Active</span>
+              <span>
+                {college.collegeName}
+                {myColleges[0]?.approvalStatus
+                  ? ` • Status: ${myColleges[0].approvalStatus}`
+                  : ''}
+              </span>
             </div>
 
             <div className="cad-profile-pill">
@@ -313,7 +369,7 @@ export default function CollegeAdminDashboard({ onLogout }) {
                 </svg>
               </div>
               <div className="cad-profile-info">
-                <p className="cad-profile-name">Ramesh Kumar</p>
+                <p className="cad-profile-name">College Admin</p>
                 <p className="cad-profile-role">{college.collegeName}</p>
               </div>
             </div>
@@ -345,20 +401,26 @@ export default function CollegeAdminDashboard({ onLogout }) {
                 )}
                 <div className="cad-banner-content">
                   <div className="cad-banner-left">
-                    <span className="cad-badge-code">{college.collegeCode}</span>
+                    {college.collegeCode && college.collegeCode !== '-' && (
+                      <span className="cad-badge-code">{college.collegeCode}</span>
+                    )}
                     <h3 className="cad-banner-heading">
-                      {college.collegeName} ({college.institutionType})
+                      {college.collegeName}
+                      {college.institutionType !== '-'
+                        ? ` (${college.institutionType})`
+                        : ''}
                     </h3>
                     <p className="cad-banner-sub">
-                      Estd. {college.establishedYear} • {college.affiliatedUniversity} •{' '}
-                      {college.approvedBy} • {college.city}, {college.state}
+                      {myColleges.length > 0
+                        ? `Estd. ${college.establishedYear} • ${college.affiliatedUniversity} • ${college.city}, ${college.state}`
+                        : 'No college profile added yet. Go to Add College to submit your college.'}
                     </p>
                   </div>
 
                   <div className="cad-banner-metrics">
                     <div className="cad-banner-metric-item">
                       <p className="cad-banner-metric-lbl">STUDENTS</p>
-                      <p className="cad-banner-metric-val blue">{college.totalStudents}+</p>
+                      <p className="cad-banner-metric-val blue">{college.totalStudents}</p>
                     </div>
                     <div className="cad-banner-metric-item">
                       <p className="cad-banner-metric-lbl">FACULTY</p>
@@ -401,11 +463,10 @@ export default function CollegeAdminDashboard({ onLogout }) {
               <div className="cad-privacy-callout">
                 <div>
                   <h4 className="cad-privacy-title">
-                    {college.collegeName} — Student Privacy Protection Policy Active
+                    Student Privacy Protection Policy Active
                   </h4>
                   <p className="cad-privacy-desc">
-                    Personal contact numbers are masked for candidate security. Institutional
-                    verification for {college.collegeName} is conducted via Personal ID tokens.
+                    Personal contact numbers remain hidden until a lead is accepted.
                   </p>
                 </div>
               </div>
@@ -413,11 +474,9 @@ export default function CollegeAdminDashboard({ onLogout }) {
               <div className="cad-table-card">
                 <div className="cad-table-header">
                   <div>
-                    <h2 className="cad-table-title">
-                      Assigned Student Candidates — {college.collegeName}
-                    </h2>
+                    <h2 className="cad-table-title">Assigned Student Candidates</h2>
                     <p className="cad-table-sub">
-                      Showing latest candidates assigned to {college.collegeName} ({college.collegeCode})
+                      Showing latest candidates assigned to your account
                     </p>
                   </div>
 
@@ -437,38 +496,52 @@ export default function CollegeAdminDashboard({ onLogout }) {
                         <th>Action</th>
                         <th>Personal ID</th>
                         <th>Candidate Name</th>
-                        <th>Applied Engineering Stream</th>
+                        <th>Interested Courses</th>
                         <th>10th / 12th (%)</th>
                         <th>Application Date</th>
                         <th>Admission Status</th>
                       </tr>
                     </thead>
                     <tbody>
-                      {leads.map((item) => (
-                        <tr key={item.personal_id}>
-                          <td>
-                            <button
-                              type="button"
-                              onClick={() => setActiveMenu('c-leads')}
-                              className="cad-view-btn"
-                            >
-                              <span>View ID</span>
-                            </button>
-                          </td>
-                          <td className="cad-td-id">{item.personal_id}</td>
-                          <td className="cad-td-name">{item.student_name}</td>
-                          <td className="cad-td-course">{item.course_name}</td>
-                          <td>
-                            {item.tenth_percentage}% / {item.twelfth_percentage}%
-                          </td>
-                          <td className="cad-td-date">{item.applicationDate}</td>
-                          <td>
-                            <span className={`cad-badge ${getStatusClass(item.status)}`}>
-                              {item.status}
-                            </span>
+                      {loading ? (
+                        <tr>
+                          <td colSpan={7} style={{ textAlign: 'center', padding: '20px' }}>
+                            Loading assigned leads...
                           </td>
                         </tr>
-                      ))}
+                      ) : leads.length === 0 ? (
+                        <tr>
+                          <td colSpan={7} style={{ textAlign: 'center', padding: '20px' }}>
+                            No assigned leads yet.
+                          </td>
+                        </tr>
+                      ) : (
+                        leads.map((item) => (
+                          <tr key={item.personal_id}>
+                            <td>
+                              <button
+                                type="button"
+                                onClick={() => setActiveMenu('c-leads')}
+                                className="cad-view-btn"
+                              >
+                                <span>View ID</span>
+                              </button>
+                            </td>
+                            <td className="cad-td-id">{item.personal_id}</td>
+                            <td className="cad-td-name">{item.student_name}</td>
+                            <td className="cad-td-course">{item.course_name}</td>
+                            <td>
+                              {item.tenth_percentage} / {item.twelfth_percentage}
+                            </td>
+                            <td className="cad-td-date">{item.applicationDate}</td>
+                            <td>
+                              <span className={`cad-badge ${getStatusClass(item.status)}`}>
+                                {item.status}
+                              </span>
+                            </td>
+                          </tr>
+                        ))
+                      )}
                     </tbody>
                   </table>
                 </div>

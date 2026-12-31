@@ -101,12 +101,12 @@ export default function AssignLeadsPage() {
   const loadAssignmentData = useCallback(async () => {
     setLoading(true);
     try {
-      const [unassignedRes, assignedRes, tcRes, adminList] = await Promise.allSettled([
-        managerAdminApi.getUnassignedLeads(),
-        managerAdminApi.getAssignedLeads(),
-        managerAdminApi.getTelecallers(),
-        superAdminApi.listAdmins({}, { role: currentRole }),
-      ]);
+    const [unassignedRes, assignedRes, tcRes, adminList] = await Promise.allSettled([
+  managerAdminApi.getUnassignedLeads(),
+  managerAdminApi.getAssignedLeads(),
+  managerAdminApi.getTelecallers(),
+  superAdminApi.listAdmins({}, { role: currentRole }),
+]);
 
       const unassignedList =
         unassignedRes.status === 'fulfilled'

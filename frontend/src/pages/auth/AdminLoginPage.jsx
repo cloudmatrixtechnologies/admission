@@ -5,6 +5,16 @@ import { loginAdmin } from '../../services/apiClient';
 import { markSessionActive } from '../../services/authService';
 import './AdminLogin.css';
 
+const ADMIN_LOGIN_ROLES = [
+  'superAdmin',
+  'managerAdmin',
+  'telecaller',
+  'collegeAdmin',
+  'collegeStaff',
+  'consultationAdmin',
+  'consultationStaff',
+];
+
 const normalizePhone = (value) =>
   String(value || '').replace(/[\s\-()]/g, '').replace(/^\+91/, '');
 
@@ -75,26 +85,31 @@ export default function AdminLoginPage({ onLoginSuccess }) {
     setIsSubmitting(true);
 
     try {
-      let res;
-      try {
-        // Unified backend login (/api/auth/login) works for all roles except separate Super Admin check
-        res = await loginAdmin({
-          mobileNumber: normalizedInputPhone,
-          mobileCountry: 'IN',
-          password: trimmedPass,
-          isSuperAdmin: false,
-        });
-      } catch (primaryErr) {
-        if ([400, 401, 403, 404].includes(primaryErr?.status)) {
+      let res = null;
+      let lastError = null;
+
+      // Try only admin/staff role endpoints so Student/Parent /auth/login is never affected
+      for (const candidateRole of ADMIN_LOGIN_ROLES) {
+        try {
           res = await loginAdmin({
             mobileNumber: normalizedInputPhone,
             mobileCountry: 'IN',
             password: trimmedPass,
-            isSuperAdmin: true,
+            role: candidateRole,
           });
-        } else {
-          throw primaryErr;
+          if (res?.success !== false) {
+            break;
+          }
+        } catch (err) {
+          lastError = err;
+          if (![400, 401, 403, 404].includes(err?.status)) {
+            throw err;
+          }
         }
+      }
+
+      if (!res || res?.success === false) {
+        throw lastError || new Error('Invalid Mobile Number or Password.');
       }
 
       const loggedUser =

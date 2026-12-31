@@ -49,7 +49,7 @@ router.patch(
 router.get(
   "/admins",
   requireAuth,
-  allowRoles("superAdmin"),
+  allowRoles("superAdmin", "managerAdmin"),
   listAdminsController
 );
 

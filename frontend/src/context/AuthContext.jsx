@@ -142,7 +142,7 @@ export function AuthProvider({ children }) {
     [setUser]
   );
 
- const handleLogout = useCallback(async () => {
+  const handleLogout = useCallback(async () => {
     try {
       if (!userRef.current?.isDummy) {
         await logoutSession();
@@ -155,6 +155,27 @@ export function AuthProvider({ children }) {
       clearSessionState("");
     }
   }, [clearSessionState]);
+
+  // Listen for backend PASSWORD_CHANGE_REQUIRED (403) and force-open the modal
+  useEffect(() => {
+    const handlePasswordChangeRequired = () => {
+      setUser((prev) =>
+        prev && !prev.mustChangePassword
+          ? { ...prev, mustChangePassword: true }
+          : prev
+      );
+    };
+
+    window.addEventListener(
+      "admizan-password-change-required",
+      handlePasswordChangeRequired
+    );
+    return () =>
+      window.removeEventListener(
+        "admizan-password-change-required",
+        handlePasswordChangeRequired
+      );
+  }, [setUser]);
 
   // Only show "session expired" for Students & Parents, NOT for Admin panels
   useEffect(() => {

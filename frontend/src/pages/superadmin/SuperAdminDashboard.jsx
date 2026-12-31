@@ -14,6 +14,7 @@ import { superAdminApi } from '../../services/apiClient';
 import { reportApi } from '../../services/reportApi';
 import { useAuth } from '../../context/AuthContext';
 import AdminAccountSecurityModal from '../../components/modals/AdminAccountSecurityModal';
+import CollegeRequestsPage from './CollegeRequestsPage';
 
 const EMPTY_METRICS = {
   totalLeads: '0',
@@ -285,6 +286,7 @@ export default function SuperAdminDashboard({ onLogout }) {
     { id: 'admin-accounts', label: 'Admin Accounts' },
     { id: 'telecaller-activity', label: 'Telecaller Activity' },
     { id: 'follow-up-results', label: 'Follow-up Results' },
+    { id: 'college-requests', label: 'College Approvals' },
   ];
 
   const getStatusClass = (status) => {
@@ -882,6 +884,8 @@ export default function SuperAdminDashboard({ onLogout }) {
           )}
           {activeMenu === 'telecaller-activity' && <TelecallerActivityPage />}
           {activeMenu === 'follow-up-results' && <FollowUpResultsPage />}
+          {activeMenu === 'college-requests' && <CollegeRequestsPage />}
+          
         </main>
       </div>
 
